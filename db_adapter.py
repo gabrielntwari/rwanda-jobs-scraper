@@ -76,13 +76,13 @@ class SupabaseAdapter:
         self.conn.commit()
         logger.info(f"Completed run #{run_id}: {new} new, {updated} updated")
     
-    def save_jobs_from_dataframe(self, df: pd.DataFrame, source: str) -> Dict[str, int]:
+    def save_jobs_from_dataframe(self, df: pd.DataFrame, source: str, observed=None) -> Dict[str, int]:
         """
         Save jobs from pandas DataFrame (your schema format) to Supabase
         
         Returns: {'found': X, 'new': Y, 'updated': Z, 'skipped': W}
         """
-        stats = {'found': len(df), 'new': 0, 'updated': 0, 'skipped': 0}
+        stats = {'found': observed if observed is not None else len(df), 'new': 0, 'updated': 0, 'skipped': 0}
         
         if df.empty:
             logger.warning("Empty DataFrame, nothing to save")

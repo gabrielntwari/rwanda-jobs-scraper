@@ -1,0 +1,24 @@
+name: Rwanda employer and portal feeds
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '40 5,17 * * *'
+permissions:
+  contents: read
+concurrency: employer-collection
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install pandas==2.2.3 psycopg2-binary python-dotenv beautifulsoup4 certifi urllib3
+      - run: python -m unittest test_collect
+      - run: python -u collect.py --save
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}

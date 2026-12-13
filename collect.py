@@ -1,0 +1,190 @@
+"""Collect reviewed public feeds only. Run without --save for a read-only check."""
+import argparse
+import hashlib
+import json
+import re
+import time
+from datetime import date, datetime
+from urllib.parse import urljoin, urlsplit
+
+import pandas as pd
+from bs4 import BeautifulSoup
+from discover import fetch, permitted, records
+
+LOCAL = re.compile(r'\b(Rwanda|Kigali)\b', re.I)
+
+
+def day(value):
+    if not value:
+        return ''
+    try:
+        return date.fromisoformat(value[:10]).isoformat()
+    except ValueError:
+        return ''
+
+
+def closes(text):
+    m = re.search(r'(?:Closes|Closing at:)\s+(\d{1,2} [A-Za-z]{3} \d{4})', text)
+    if m:
+        return datetime.strptime(m[1], '%d %b %Y').date().isoformat()
+    return ''
+
+
+def postings(value):
+    if isinstance(value, list):
+        for v in value:
+            yield from postings(v)
+    elif isinstance(value, dict):
+        if value.get('@type') == 'JobPosting':
+            yield value
+        for k in ('@graph','itemListElement','item'):
+            yield from postings(value.get(k))
+
+
+def parse(feed, data):
+    url, kind = feed['url'], feed['parser']
+    host = urlsplit(url).hostname
+    rows = {}
+    empty = False
+
+    def add(title, href, company=None, location='Rwanda', posted='', deadline='', description=''):
+        if not href or not title or not LOCAL.search(location):
+            return
+        link = urljoin(url, href)
+        u = urlsplit(link)
+        domains = {host}
+        if kind == 'greenhouse':
+            domains.update(['job-boards.greenhouse.io','boards.greenhouse.io',
+                            'oneacrefund.org','www.zipline.com','job-boards.eu.greenhouse.io'])
+        if u.scheme != 'https' or u.netloc not in domains or link == url or len(link)>950:
+            return
+        key = hashlib.sha256(link.encode()).hexdigest()[:32]
+        rows[key] = dict(id=key, duplicate_hash=key, source_job_id=key,
+            title=' '.join(title.split())[:450], company=(company or feed['name'])[:240],
+            source=feed['key'], source_url=link, location_raw=location[:240],
+            district='Kigali' if 'kigali' in location.lower() else '',
+            posted_date=day(posted), deadline=day(deadline),description=description[:12000])
+
+    if kind == 'greenhouse':
+        jobs = json.loads(data)['jobs']
+        if not isinstance(jobs,list):
+            raise ValueError('Unexpected feed')
+        for job in jobs:
+            add(job['title'], job['absolute_url'], location=job['location']['name'],
+                posted=job.get('first_published'), deadline=job.get('application_deadline'))
+        empty = True
+    else:
+        soup = BeautifulSoup(data,'html.parser')
+        text = soup.get_text(' ',strip=True)
+        if kind == 'air':
+            for card in soup.select('.media-center-caption'):
+                a = card.select_one('a[href*="/careers/"]')
+                if a and card.h3:
+                    add(card.h3.get_text(strip=True),a['href'])
+        elif kind == 'unicef':
+            for card in soup.select('.job-search-results-card'):
+                a = card.select_one('h2 a[href]')
+                t = card.get_text(' ',strip=True)
+                if a and LOCAL.search(t):
+                    add(a.get_text(strip=True),a['href'],deadline=closes(t))
+        elif kind == 'unjobnet':
+            for card in soup.select('.job'):
+                a = card.select_one('a[href^="/jobs/detail/"]')
+                org = [x.get_text(strip=True) for x in card.select('a[href^="/organizations/"]') if x.text.strip()]
+                t = card.get_text(' ',strip=True)
+                if a and org and LOCAL.search(t):
+                    add(a.get_text(strip=True),a['href'],org[0],deadline=closes(t))
+        elif kind == 'jobrwanda':
+            for card in soup.select('article.js_result_row'):
+                a = card.select_one('.jobTitle a[href*="/jobs/"]')
+                loc = card.select_one('.location a[href*="/category/rwanda/"]')
+                if a and loc and card.time:
+                    snippet = card.select_one('.preview')
+                    add(a.get_text(strip=True),a['href'],'Not specified',
+                        loc.get_text(strip=True)+', Rwanda',card.time.get('datetime'),
+                        description=snippet.get_text(' ',strip=True) if snippet else '')
+        else:
+            for script in soup.select('script[type="application/ld+json"]'):
+                try:
+                    payload = json.loads(script.get_text())
+                except ValueError:
+                    continue
+                for job in postings(payload):
+                    loc = json.dumps(job.get('jobLocation',{}))
+                    if LOCAL.search(loc) or re.search(r'"addressCountry": "RW"',loc):
+                        add(job.get('title'),job.get('url'),posted=job.get('datePosted'),
+                            deadline=job.get('validThrough'))
+            empty = (kind=='reg' and 'No published job notices matched' in text) or (
+                kind=='rssb' and 'Showing 0 results of 0' in text)
+    if not rows and not empty:
+        raise ValueError('Review page layout or access')
+    return list(rows.values())
+
+
+def collect(feed):
+    url = feed['url']
+    time.sleep(permitted(url))
+    status, data, headers = fetch(url)
+    if status != 200:
+        raise PermissionError(f'HTTP {status}')
+    return parse(feed,data)
+
+
+def save(feed, rows, error):
+    from db_adapter import SupabaseAdapter
+    key = feed['key']
+    with SupabaseAdapter() as db:
+        if not rows:
+            run = db.start_run(key)
+            db.complete_run(run,0,0,0,error)
+            return 0
+        # Only suppress exact duplicate URLs or matching dated employer/title pairs.
+        db.cursor.execute("""SELECT source_url, lower(title), lower(company), deadline
+                            FROM jobs WHERE is_active OR deadline >= CURRENT_DATE""")
+        known = db.cursor.fetchall()
+        urls = {x[0] for x in known}
+        pairs = {(t,c,str(d)) for _,t,c,d in known if d and c and c!='not specified'}
+        fresh = []
+        for row in rows:
+            pair = (row['title'].lower(),row['company'].lower(),row['deadline'])
+            if row['source_url'] in urls or pair in pairs:
+                continue
+            if pair[2] and pair[1]!='not specified':
+                pairs.add(pair)
+            fresh.append(row)
+        if not fresh:
+            db.complete_run(db.start_run(key),len(rows),0,0)
+            return 0
+        stats = db.save_jobs_from_dataframe(pd.DataFrame(fresh),key,observed=len(rows))
+        return stats['new']
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--save',action='store_true')
+    args = parser.parse_args()
+    total = failures = 0
+    for feed in records('feeds'):
+        rows, error = [], None
+        try:
+            rows = collect(feed)
+        except (ValueError,PermissionError) as e:
+            error = str(e) if isinstance(e,PermissionError) else 'Review page layout or access'
+        except Exception as e:
+            error = type(e).__name__
+        try:
+            new = save(feed,rows,error) if args.save else 0
+        except Exception as e:
+            print(feed['key'],'Database error',type(e).__name__)
+            failures += 1
+            continue
+        total += len(rows)
+        print(feed['key'],error or 'OK',len(rows),'found',new,'new',flush=True)
+        if error:
+            print('::warning::'+feed['name']+' — '+error)
+    if not total or failures:
+        raise SystemExit(1)
+
+
+if __name__ == '__main__':
+    main()

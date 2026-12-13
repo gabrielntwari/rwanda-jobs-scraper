@@ -1,0 +1,17 @@
+key,name,kind,parser,url
+oneacrefund,One Acre Fund,Employer,greenhouse,https://boards-api.greenhouse.io/v1/boards/oneacrefund/jobs
+zipline,Zipline,Employer,greenhouse,https://boards-api.greenhouse.io/v1/boards/flyzipline/jobs
+givedirectly,GiveDirectly,Employer,greenhouse,https://boards-api.greenhouse.io/v1/boards/givedirectly/jobs
+irembo,Irembo,Employer,greenhouse,https://boards-api.greenhouse.io/v1/boards/iremboltd/jobs
+rwandair,RwandAir,Employer,air,https://www.rwandair.com/fr-en/information/about-us/careers
+unicef,UNICEF,Employer,unicef,https://jobs.unicef.org/jobs/search?country_codes%5B%5D=RW
+unjobnet,UNjobnet,Portal,unjobnet,https://www.unjobnet.org/countries/rwanda
+jobrwanda,Job Rwanda,Portal,jobrwanda,https://www.job-rwanda.com/
+rssb,Rwanda Social Security Board,Employer,rssb,https://www.rssb.rw/career
+reg,Rwanda Energy Group,Employer,reg,https://www.reg.rw/jobs/current
+bk,Bank of Kigali,Employer,structured,https://www.bk.rw/careers
+mtn,MTN Rwanda,Employer,structured,https://www.mtn.co.rw/
+wasac,WASAC,Employer,structured,https://www.wasac.rw/en/public-information/jobs/vacancies
+bnr,National Bank of Rwanda,Employer,structured,https://www.bnr.rw/
+rra,Rwanda Revenue Authority,Employer,structured,https://www.rra.gov.rw/
+rdb,Rwanda Development Board,Employer,structured,https://rdb.rw/
