@@ -139,5 +139,5 @@ Use Python 3.11 and install the dashboard dependencies with
 `python -m pip install -r requirements_render.txt`. Configure DATABASE_URL
 in the hosting environment and run `python multi_page_dashboard.py`.
 Open http://localhost:8050. Keep the assets folder next to the Python file.
-The job list displays active records with a known, unexpired deadline.
+The job list excludes expired deadlines. When the deadline is missing, it shows the last 30 calendar days by posting date or, if unavailable, first collection date. Confirm availability at the source.
 The archive is a placeholder. Font Awesome Free is bundled under assets/LICENSE.txt.

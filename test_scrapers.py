@@ -39,6 +39,7 @@ class ScraperTests(unittest.TestCase):
             with self.subTest(source=cls.__name__):
                 scraper = cls.__new__(cls)
                 scraper.max_archive_pages = 1
+                scraper._sitemap_jobs = Mock(return_value=[])
                 scraper._get = Mock(return_value=None)
                 with self.assertRaises(RuntimeError):
                     getattr(scraper, method)()
@@ -86,3 +87,15 @@ class ScraperTests(unittest.TestCase):
         home = BeautifulSoup('<article><h2 class="entry-title"><a href="/editor/">Editor at Daily (Deadline 21 Dec 2026)</a></h2></article>', "html.parser")
         scraper._get = Mock(side_effect=lambda url: home if url == "https://mucuruzi.com/" else None)
         self.assertEqual(scraper._collect_all_post_urls(), {"https://mucuruzi.com/editor/"})
+
+    def test_newtimes_sitemap_fallback(self):
+        x = runner.NewTimesScraper()
+        x._get = Mock(return_value=None)
+        host = "https://jobs.newtimes.co.rw"
+        index = Mock(content=f"<sitemapindex><loc>{host}/sitemaps/jobs/list.xml</loc></sitemapindex>".encode())
+        page = Mock(content=f"<urlset><loc>{host}/jobs/123-editor</loc><loc>https://example.org/jobs/100-other</loc></urlset>".encode())
+        x.session.get = Mock(side_effect=[index, page])
+        x._parse_detail = Mock(return_value={"title_detail": "Editor"})
+        result = x.scrape()
+        self.assertEqual(result.source_url.tolist(), [host + "/jobs/123-editor"])
+        self.assertEqual(result.title.tolist(), ["Editor"])

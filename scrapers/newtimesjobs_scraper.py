@@ -348,6 +348,28 @@ class NewTimesScraper:
             return {"title": clean(m.group(1)) or "", "company": clean(m.group(2)) or ""}
         return {"title": clean(core) or "", "company": ""}
 
+    def _sitemap_jobs(self):
+        """Use the publisher's public job index only when listing pages fail."""
+        def locations(url):
+            response = self.session.get(url, timeout=self.timeout)
+            response.raise_for_status()
+            return [node.get_text(strip=True) for node in BeautifulSoup(response.content, "xml").find_all("loc")]
+
+        urls = {}
+        try:
+            for index in locations(BASE_URL + "/sitemap.xml"):
+                if not index.startswith(BASE_URL + "/sitemaps/jobs/"):
+                    continue
+                for url in locations(index):
+                    if url.startswith(BASE_URL + "/jobs/") and re.match(r"^/jobs/\d+-", urlparse(url).path):
+                        urls[url] = {"source_url": url, "source_job_id": extract_id(url),
+                                     "listing_endpoint": index, "from_index": True}
+                    if len(urls) >= 100:
+                        return list(urls.values())
+        except requests.RequestException as exc:
+            logger.warning("New Times sitemap unavailable: %s", exc)
+        return list(urls.values())
+
     def collect_stubs(self) -> List[Dict]:
         all_stubs: List[Dict] = []
         seen: Set[str] = set()
@@ -389,8 +411,10 @@ class NewTimesScraper:
         if not all_stubs:
             home = self._get(BASE_URL + "/")
             if home:
-                return self._parse_cards(home, BASE_URL + "/")
-        if not received_page:
+                all_stubs = self._parse_cards(home, BASE_URL + "/")
+            if not all_stubs and not received_page and not home:
+                all_stubs = self._sitemap_jobs()
+        if not received_page and not all_stubs:
             raise RuntimeError("All listing requests failed. See HTTP errors above.")
 
         logger.info(f"Total stubs: {len(all_stubs)}")
@@ -609,7 +633,14 @@ class NewTimesScraper:
                     el = time.time()-t0; eta = (el/i)*(len(stubs)-i)
                     logger.info(f"  {i}/{len(stubs)} ({i/len(stubs)*100:.0f}%) elapsed={el:.0f}s ETA={eta:.0f}s")
 
-        records = [self._build(s, details.get(s.get("source_url",""), {})) for s in stubs]
+        records = []
+        for stub in stubs:
+            detail = details.get(stub["source_url"], {})
+            if stub.get("from_index") and not detail.get("title_detail"):
+                continue
+            records.append(self._build(stub, detail))
+        if not records:
+            raise RuntimeError("New Times sitemap links returned no readable postings")
         seen: Set[str] = set()
         unique = [r for r in records if r["source_url"] not in seen and not seen.add(r["source_url"])]
 

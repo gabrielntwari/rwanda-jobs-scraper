@@ -13,9 +13,7 @@ Prod: gunicorn multi_page_dashboard:server
 import os
 from datetime import datetime, timedelta
 import pandas as pd
-import plotly.express as px
 import plotly.graph_objects as go
-from plotly.subplots import make_subplots
 import dash
 from dash import dcc, html, Input, Output, State, dash_table, callback, ALL
 from dash.exceptions import PreventUpdate
@@ -87,6 +85,7 @@ def _load_jobs_from_db():
     with engine.connect() as conn:
         df = pd.read_sql(query, conn)
 
+    df['source'] = df['source'].str.strip().str.lower()
     df['posted_date'] = pd.to_datetime(df['posted_date'], errors='coerce')
     df['deadline'] = pd.to_datetime(df['deadline'], errors='coerce')
     df['scraped_at'] = pd.to_datetime(df["scraped_at"], utc=True).dt.tz_localize(None)
@@ -165,7 +164,7 @@ navbar = html.Div([
 
 app.layout = html.Div([
     dcc.Location(id='url', refresh=False),
-    dcc.Store(id='cards-shown', data=9),
+    dcc.Store(id='cards-shown', data=12),
     navbar,
     html.Div(id='page-content'),
 ], style={"width": "100%", "minHeight": "100vh", "overflowX": "hidden"})
@@ -195,9 +194,18 @@ def page_footer():
 # PAGE 1: JOB SEEKER PORTAL
 # ============================================================================
 
+def visible_listings(df):
+    """Keep future deadlines and recent listings whose closing date is unknown."""
+    today = pd.Timestamp.now("Africa/Kigali").tz_localize(None).normalize()
+    added = df.scraped_at + pd.Timedelta(hours=2)
+    published = df.posted_date.fillna(added) if "posted_date" in df else added
+    recent = published.between(today - pd.Timedelta(days=29), today + pd.Timedelta(days=1), inclusive="left")
+    return df.loc[df.days_to_deadline.ge(0) | (df.deadline.isna() & recent)]
+
+
 def create_job_seeker_page():
     df = get_jobs_data()
-    active_df = df[df['days_to_deadline'].notna() & (df['days_to_deadline'] >= 0)]
+    active_df = visible_listings(df)
     total_jobs = len(active_df)
     jobs_by_source = active_df['source'].value_counts()
     n_sources = active_df['source'].nunique()
@@ -212,8 +220,7 @@ def create_job_seeker_page():
 
         # ── HERO: headline + search + stat strip ──
         html.Div([
-            html.Div("Rwanda Jobs Portal", className="hero-eyebrow"),
-            html.H1(["Find your next ", html.Span("opportunity", className="accent")], className="hero-title"),
+            html.H1("Jobs in Rwanda", className="hero-title"),
             # Search
             html.Div([
                 html.I(className="fas fa-search"),
@@ -232,7 +239,7 @@ def create_job_seeker_page():
             html.Div([
                 html.Div([
                     html.Span(f"{total_jobs:,}", className="stat-number"),
-                    html.Span("open jobs", className="stat-label"),
+                    html.Span("listings", className="stat-label"),
                 ], className="stat-item"),
                 html.Div([
                     html.Span(f"{new_jobs_count}", className="stat-number stat-sun"),
@@ -244,7 +251,7 @@ def create_job_seeker_page():
                 ], className="stat-item"),
                 html.Div([
                     html.Span(str(n_sources), className="stat-number"),
-                    html.Span("job boards", className="stat-label"),
+                    html.Span("boards with listings", className="stat-label"),
                 ], className="stat-item"),
             ], className="stat-strip"),
         ], className="hero"),
@@ -255,7 +262,7 @@ def create_job_seeker_page():
             html.Div([
                 dcc.Dropdown(id='sector-dropdown',
                     options=[{'label': 'All sectors', 'value': 'all'}] +
-                            [{'label': s, 'value': s} for s in sorted(active_df.sector.dropna().unique()) if s and s != 'EMPTY'],
+                            [{'label': SECTOR_LABELS.get(s, s), 'value': s} for s in sorted(active_df.sector.dropna().unique()) if s and s != 'EMPTY'],
                     value='all', clearable=False),
             ]),
             html.Div([
@@ -267,13 +274,18 @@ def create_job_seeker_page():
             html.Div([
                 dcc.Dropdown(id='source-dropdown',
                     options=[{'label': 'All sources', 'value': 'all'}] +
-                            [{'label': SOURCE_LABELS.get(s, s), 'value': s} for s in sorted(jobs_by_source.index)],
+                            [{'label': f"{SOURCE_LABELS.get(s, s)} ({jobs_by_source.get(s, 0)})",
+                              'value': s, 'disabled': s not in jobs_by_source}
+                             for s in sorted(set(SOURCE_LABELS).union(jobs_by_source.index))],
+                    optionHeight=48,
                     value='all', clearable=False),
             ]),
             html.Div([
                 dcc.Dropdown(id='deadline-dropdown',
                     options=[
                         {'label': 'Any deadline', 'value': 'all'},
+                        {'label': 'Deadline listed', 'value': 'dated'},
+                        {'label': 'No deadline listed', 'value': 'unknown'},
                         {'label': 'Within 2 days', 'value': '2'},
                         {'label': 'Within 7 days', 'value': '7'},
                         {'label': 'Within 30 days', 'value': '30'},
@@ -296,7 +308,7 @@ def create_job_seeker_page():
         html.Div([
             # RESULTS
             html.Div([
-                html.Div([html.H2("Open positions"), html.Div(id="results-count", role="status")], className="list-head"),
+                html.Div([html.H2("Job listings"), html.Div(id="results-count", role="status")], className="list-head"),
                 dcc.Loading(html.Div(id="job-cards-container"),
                             type="circle", color=GREEN, delay_show=250),
                 html.Div([
@@ -311,6 +323,12 @@ def create_job_seeker_page():
             html.Div([
                 html.Div([
                     html.H3("Quick filters"),
+                    html.Details([
+                        html.Summary("Job board coverage"),
+                        html.P("Counts include listings with upcoming deadlines and recent listings without a deadline. For undated jobs, check the original posting before applying."),
+                        *[html.Div([html.Span(label), html.Strong(str(jobs_by_source.get(key, 0)))],
+                                   className="rank-label") for key, label in SOURCE_LABELS.items()],
+                    ], className="coverage"),
                     html.P("Location", className="sidebar-section-title"),
                     dcc.Checklist(
                         id='quick-location-filter',
@@ -378,7 +396,7 @@ def create_job_seeker_page():
 )
 def load_more(n_clicks, current_shown):
     if n_clicks:
-        return current_shown + 9
+        return current_shown + 12
     return current_shown
 
 
@@ -397,7 +415,7 @@ def load_more(n_clicks, current_shown):
     prevent_initial_call=True
 )
 def reset_cards_on_filter(*args):
-    return 9
+    return 12
 
 
 @callback(
@@ -459,7 +477,11 @@ def _deadline_presentation(job):
             text = f"Deadline: {job['deadline'].strftime('%b %d, %Y')}"
         return chip, text
     chip = html.Span("No deadline listed", className="deadline-chip chip-none")
-    return chip, "No deadline specified"
+    return chip, "Check availability at source"
+
+
+SECTOR_LABELS = {"HR": "Human resources", "IT": "Information technology",
+                 "NGO": "Non-governmental organizations"}
 
 
 def _job_badges(job):
@@ -471,7 +493,7 @@ def _job_badges(job):
     badges.append(html.Span([html.I(className="fas fa-map-marker-alt"), district],
                             className="job-badge badge-location"))
     if has(job['sector']):
-        badges.append(html.Span([html.I(className="fas fa-tag"), job['sector']],
+        badges.append(html.Span([html.I(className="fas fa-tag"), SECTOR_LABELS.get(job['sector'], job['sector'])],
                                 className="job-badge badge-sector"))
     if has(job['source']):
         badges.append(html.Span(SOURCE_LABELS.get(job['source'], job['source']), className="job-badge badge-source"))
@@ -497,16 +519,10 @@ def _job_badges(job):
 )
 def update_job_cards(search, sector, district, source, deadline, sort_by, reset_clicks, search_clicks, quick_locations, quick_sectors, cards_shown):
     if cards_shown is None:
-        cards_shown = 9
+        cards_shown = 12
     df = get_jobs_data()
 
-    filtered_df = df.copy()
-
-    # Only jobs with a future deadline
-    filtered_df = filtered_df[
-        (filtered_df['days_to_deadline'].notna()) &
-        (filtered_df['days_to_deadline'] >= 0)
-    ]
+    filtered_df = visible_listings(df)
 
     if search:
         mask = (filtered_df['title'].str.contains(search, case=False, na=False, regex=False) |
@@ -522,7 +538,11 @@ def update_job_cards(search, sector, district, source, deadline, sort_by, reset_
     if source != 'all':
         filtered_df = filtered_df[filtered_df['source'] == source]
 
-    if deadline != 'all':
+    if deadline == "unknown":
+        filtered_df = filtered_df[filtered_df.deadline.isna()]
+    elif deadline == "dated":
+        filtered_df = filtered_df[filtered_df.deadline.notna()]
+    elif deadline != 'all':
         days = int(deadline)
         filtered_df = filtered_df[filtered_df['time_to_deadline'] <= pd.Timedelta(days=days)]
 
@@ -564,14 +584,12 @@ def update_job_cards(search, sector, district, source, deadline, sort_by, reset_
 
         company = str(job["company"]).strip() if pd.notna(job["company"]) else ""
         company = company if company and company != "EMPTY" else "Employer unspecified"
-        initials = "".join(word[0] for word in company.split()[:2]).upper()
         requirements = []
         if education_value != "Not specified":
             requirements.append(str(education_value))
         if experience_value != "Not specified":
             requirements.append(experience_value + " experience")
         cards_list.append(html.Article([
-            html.Div(initials, className=f"avatar tone-{sum(map(ord, company)) % 5}", **{"aria-hidden":"true"}),
             html.Div([
                 html.Div(company, className="job-company"),
                 html.H3(job["title"], className="job-title"),
@@ -617,23 +635,6 @@ def update_job_cards(search, sector, district, source, deadline, sort_by, reset_
 # PAGE 2: MARKET INSIGHTS
 # ============================================================================
 
-CHART_FONT = dict(family="DM Sans, system-ui, sans-serif", size=13, color=INK)
-
-def _style_fig(fig, height=420):
-    """Apply the shared chart theme."""
-    fig.update_layout(
-        height=height,
-        plot_bgcolor='rgba(0,0,0,0)',
-        paper_bgcolor='rgba(0,0,0,0)',
-        font=CHART_FONT,
-        margin=dict(l=16, r=16, t=16, b=16),
-        xaxis=dict(gridcolor='rgba(18,33,26,0.08)', zeroline=False),
-        yaxis=dict(gridcolor='rgba(18,33,26,0.08)', zeroline=False),
-        hoverlabel=dict(font=CHART_FONT, bgcolor="#FFFFFF", bordercolor=LINE),
-    )
-    return fig
-
-
 def _metric_card(icon, value, label, icon_bg, icon_color):
     return html.Div([
         html.Div(html.I(className=f"fas {icon}"), className="metric-icon",
@@ -645,124 +646,97 @@ def _metric_card(icon, value, label, icon_bg, icon_color):
     ], className="metric-card")
 
 
-def _chart_card(icon, title, figure):
-    return html.Div([
-        html.Div([html.I(className=f"fas {icon}"), title], className="chart-head"),
-        dcc.Graph(figure=figure, config={'displayModeBar': False}),
-    ], className="chart-card")
+def _rankings(title, icon, values, color):
+    """Rank known labels, accounting for missing values separately."""
+    counts = values.value_counts()
+    missing = int(values.isna().sum())
+
+    def row(label, count):
+        return html.Li([
+            html.Div([html.Span(label), html.Strong(f"{count:,}")], className="rank-label"),
+            html.Div(html.Div(style={"width": f"{100 * count / counts.iloc[0]:.2f}%"}),
+                     className="rank-track", **{"aria-hidden": "true"}),
+        ])
+
+    items = [row(label, count) for label, count in counts.items()]
+    return html.Section([
+        html.H2([html.I(className="fas " + icon), title], className="chart-head"),
+        html.Ol(items[:6], className="rank-list") if items else html.P("No named entries available."),
+        html.Details([
+            html.Summary(f"More results ({len(items) - 6})"),
+            html.Ol(items[6:], start=7, className="rank-list"),
+        ]) if len(items) > 6 else None,
+        html.P(f"Unspecified on {missing:,} of {len(values):,} listings.", className="rank-note")
+        if missing else None,
+    ], className="chart-card", style={"--bar": color})
+
+
+def _known(values):
+    values = values.astype("string").str.strip()
+    return values.mask(values.str.lower().isin(["", "empty", "unknown", "n/a", "not specified"]))
 
 
 def create_market_insights_page():
     df = get_jobs_data()
-    active_df = df[df['days_to_deadline'].notna() & (df['days_to_deadline'] >= 0)]
-
-    jobs_by_sector = active_df['sector'].value_counts().reset_index()
-    jobs_by_sector.columns = ['sector', 'count']
-
-    jobs_by_source = active_df['source'].value_counts().reset_index()
-    jobs_by_source.columns = ['source', 'count']
-    jobs_by_source["source"] = jobs_by_source["source"].replace(SOURCE_LABELS)
-
-    jobs_by_district = df['district'].value_counts().reset_index()
-    jobs_by_district.columns = ['district', 'count']
-
-    df_timeline = df.groupby(df['scraped_at'].dt.date).size().reset_index()
-    df_timeline.columns = ['Date', 'Jobs']
-
-    top_companies = df['company'].value_counts().head(10).reset_index()
-    top_companies.columns = ['company', 'count']
-
-    # ── Figures ──
-    fig_sector = _style_fig(
-        px.bar(jobs_by_sector.sort_values('count'), x='count', y='sector', orientation='h',
-               labels={'sector': '', 'count': 'Jobs'},
-               color='count', color_continuous_scale=GREEN_SCALE),
-        height=460
-    ).update_layout(showlegend=False, coloraxis_showscale=False) \
-     .update_traces(marker_line_width=0,
-                    hovertemplate='<b>%{y}</b><br>Jobs: %{x}<extra></extra>')
-
-    fig_source = _style_fig(
-        px.pie(jobs_by_source, values='count', names='source', hole=0.55,
-               color_discrete_sequence=CHART_COLORS),
-        height=460
-    ).update_layout(legend=dict(orientation="h", yanchor="top", y=-0.04,
-                                xanchor="center", x=0.5)) \
-     .update_traces(textposition='inside', textinfo='percent',
-                    hovertemplate='<b>%{label}</b><br>Jobs: %{value}<br>Share: %{percent}<extra></extra>',
-                    marker=dict(line=dict(color='#FFFFFF', width=2)))
-
-    fig_timeline = _style_fig(
-        px.line(df_timeline, x='Date', y='Jobs', markers=True),
-        height=360
-    ).update_traces(line=dict(color=GREEN, width=3),
-                    marker=dict(size=7, color=GREEN_DEEP, line=dict(width=2, color='white')),
-                    hovertemplate='<b>%{x}</b><br>Jobs added: %{y}<extra></extra>',
-                    fill='tozeroy', fillcolor='rgba(14,122,84,0.10)')
-
-    fig_companies = _style_fig(
-        px.bar(top_companies.sort_values('count'), x='count', y='company', orientation='h',
-               labels={'company': '', 'count': 'Open positions'},
-               color='count', color_continuous_scale=GREEN_SCALE),
-        height=460
-    ).update_layout(showlegend=False, coloraxis_showscale=False) \
-     .update_traces(marker_line_width=0,
-                    hovertemplate='<b>%{y}</b><br>Positions: %{x}<extra></extra>')
-
-    fig_districts = _style_fig(
-        px.bar(jobs_by_district.head(10).sort_values('count'), x='count', y='district', orientation='h',
-               labels={'district': '', 'count': 'Jobs'},
-               color='count',
-               color_continuous_scale=[[0, SUN_TINT], [1, SUN]]),
-        height=460
-    ).update_layout(showlegend=False, coloraxis_showscale=False) \
-     .update_traces(marker_line_width=0,
-                    hovertemplate='<b>%{y}</b><br>Jobs: %{x}<extra></extra>')
-
-    return html.Div([
-        html.Div("Market Insights", className="hero-eyebrow"),
-        html.H1("Rwanda’s job market", className="section-title"),
-        html.P("Explore hiring activity by industry, employer and district.",
-               className="section-sub"),
-
-        # Key metrics
-        dbc.Row([
-            dbc.Col(_metric_card("fa-briefcase", f"{len(df):,}", "Total posted jobs",
-                                 GREEN_TINT, GREEN), lg=3, md=6, sm=6, xs=12, className="mb-3"),
-            dbc.Col(_metric_card("fa-industry", f"{len(jobs_by_sector)}", "Job sectors",
-                                 SUN_TINT, "#8C6D1F"), lg=3, md=6, sm=6, xs=12, className="mb-3"),
-            dbc.Col(_metric_card("fa-globe", f"{len(jobs_by_source)}", "Job sources",
-                                 GREEN_TINT, GREEN_DEEP), lg=3, md=6, sm=6, xs=12, className="mb-3"),
-            dbc.Col(_metric_card("fa-building", f"{df.company.nunique()}", "Employers",
-                                 CLAY_TINT, CLAY), lg=3, md=6, sm=6, xs=12, className="mb-3"),
-        ], className="mb-2 g-3"),
-
-        dbc.Row([
-            dbc.Col(_chart_card("fa-chart-bar", "Jobs by sector", fig_sector),
-                    md=6, className="mb-4"),
-            dbc.Col(_chart_card("fa-chart-pie", "Jobs by source", fig_source),
-                    md=6, className="mb-4"),
-        ]),
-
-        dbc.Row([
-            dbc.Col(_chart_card("fa-chart-line", "Jobs added over time", fig_timeline),
-                    md=12, className="mb-4"),
-        ]),
-
-        dbc.Row([
-            dbc.Col(_chart_card("fa-building", "Top 10 hiring companies", fig_companies),
-                    md=6, className="mb-4"),
-            dbc.Col(_chart_card("fa-map-marker-alt", "Top 10 locations", fig_districts),
-                    md=6, className="mb-4"),
-        ]),
-
+    active = visible_listings(df)
+    companies = _known(active.company)
+    sectors = _known(active.sector).replace(SECTOR_LABELS)
+    sources = _known(active.source).replace(SOURCE_LABELS)
+    locations = _known(active.district)
+    closing = active.time_to_deadline.le(pd.Timedelta(days=7)).sum()
+    return html.Main([
+        html.Div([
+            html.Div([
+                html.Div("Market insights", className="hero-eyebrow"),
+                html.H1("Rwanda’s job market", className="section-title"),
+                html.P("Includes listings with upcoming deadlines and those without a deadline posted or first seen in the last 30 days."),
+            ]),
+            dcc.Link(["Browse jobs ", html.I(className="fas fa-arrow-right")], href="/", className="apply-btn"),
+        ], className="market-intro"),
+        html.Div([
+            _metric_card("fa-briefcase", f"{len(active):,}", "Listings", GREEN_TINT, GREEN),
+            _metric_card("fa-building", f"{companies.nunique():,}", "Employer names", "#e7efff", "#345caa"),
+            _metric_card("fa-layer-group", f"{sectors.nunique():,}", "Sectors", "#f1eaff", "#6944ac"),
+            _metric_card("fa-clock", f"{closing:,}", "Closing in 7 days", SUN_TINT, "#905808"),
+        ], className="market-stats"),
+        html.Div([
+            _rankings("Listings by employer", "fa-building", companies, GREEN),
+            _rankings("Listings by sector", "fa-layer-group", sectors, "#5375bc"),
+            _rankings("Listings by location", "fa-location-dot", locations, "#7761b7"),
+            _rankings("Listings by job board", "fa-globe", sources, "#15848c"),
+        ], className="market-grid") if len(active) else html.Div("No open listings to compare.", className="empty-state"),
+        html.Section([
+            html.Div([
+                html.H2([html.I(className="fas fa-chart-column"), "Listing history"], className="chart-head"),
+                dcc.RadioItems(id="history-days", options=[{"label": f"{n} days", "value": n} for n in (7, 30, 90)],
+                               value=30, className="history-period"),
+            ], className="history-head"),
+            html.P("Listings added each day, including those now past deadline. Gaps can reflect missed scraper runs.",
+                   className="rank-note"),
+            dcc.Graph(id="history-chart", responsive=True, config={"displayModeBar": False},
+                      style={"height": "250px"}),
+        ], className="chart-card history"),
         page_footer(),
-    ], className="page-wrap")
+    ], className="page-wrap market")
 
 
-# ============================================================================
-# PAGE 3: HISTORICAL JOBS (placeholder, restyled)
-# ============================================================================
+@callback(Output("history-chart", "figure"), Input("history-days", "value"))
+def listing_history(days):
+    dates = pd.to_datetime(get_jobs_data().scraped_at, utc=True).dt.tz_convert("Africa/Kigali").dt.date
+    today = pd.Timestamp.now("Africa/Kigali").date()
+    period = pd.date_range(end=today, periods=days if days in (7, 30, 90) else 30)
+    counts = dates.value_counts().reindex(period.date, fill_value=0)
+    fig = go.Figure(go.Bar(x=period, y=counts.values, marker_color=GREEN,
+                           hovertemplate="%{x|%d %b %Y} · %{y} listings<extra></extra>"))
+    fig.update_layout(margin=dict(l=5, r=12, t=12, b=10), plot_bgcolor="white",
+                      font=dict(family="system-ui", color=MUTED), bargap=.24,
+                      xaxis=dict(tickformat="%d %b", nticks=6, automargin=True),
+                      yaxis=dict(rangemode="tozero", gridcolor="#e7eef2", automargin=True, dtick=1 if counts.max() < 6 else None, tickformat="d"))
+    if not counts.sum():
+        fig.add_annotation(text="No listings recorded in this period", showarrow=False,
+                           xref="paper", yref="paper", x=.5, y=.5)
+    return fig
+
 
 def create_historical_page():
     return html.Div([
