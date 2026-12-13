@@ -1,0 +1,152 @@
+"""Reversible standardization for every collection date. No writes to source rows."""
+import html
+import re
+import unicodedata
+from urllib.parse import urlsplit, parse_qsl, urlencode
+import pandas as pd
+
+DISTRICTS = """Gasabo Kicukiro Nyarugenge Bugesera Gatsibo Kayonza Kirehe Ngoma Nyagatare
+Rwamagana Burera Gakenke Gicumbi Musanze Rulindo Gisagara Huye Kamonyi Muhanga
+Nyamagabe Nyanza Nyaruguru Ruhango Karongi Ngororero Nyabihu Nyamasheke Rubavu
+Rusizi Rutsiro""".split()
+AREAS = {k.lower():k for k in DISTRICTS + ['Kigali']}
+AREAS.update({'kigali city':'Kigali','city of kigali':'Kigali','butare':'Huye',
+              'gisenyi':'Rubavu','ruhengeri':'Musanze','gitarama':'Muhanga'})
+SECTORS = {
+    'IT':['ict','technology','it & tech','information technology','information and communication technology'],
+    'Healthcare':['health','health care','medical','healthcare'],
+    'Education':['education','teaching','education and training'],
+    'Finance':['finance','accounting and finance','finance and accounting'],
+    'Banking':['banks','banking','banking and financial services'],
+    'NGO':['non-governmental organization','non governmental organization','ngos','ngo'],
+    'HR':['human resources','human resource management','hr'],
+    'Agriculture':['agriculture','agribusiness'],
+    'Telecommunications':['telecom','telecommunications'],
+}
+EMPLOYERS = {
+    'Bank of Kigali':['bk','bank of kigali','bank of kigali plc','bank of kigali (bk)'],
+    'MTN Rwanda':['mtn rwanda','mtn rwandacell plc','mtn rwandacell'],
+    'RSSB':['rssb','rwanda social security board','rwanda social security board (rssb)'],
+    'WASAC':['wasac','water and sanitation corporation','water and sanitation corporation (wasac)'],
+    'Rwanda Energy Group':['reg','rwanda energy group','rwanda energy group (reg)'],
+    'Rwanda Revenue Authority':['rra','rwanda revenue authority','rwanda revenue authority (rra)'],
+    'UNICEF':["united nations children's fund",'unicef',"united nations children's fund (unicef)"],
+    'One Acre Fund':['one acre fund','one acre fund (tubura)'],
+    'RwandAir':['rwandair','rwandair ltd'],
+}
+EDUCATION = {
+    "Bachelor’s":["bachelor","bachelors","bachelor's","bachelor's degree","bachelor degree","bsc","ba","a0"],
+    "Master’s":["master","masters","master's","master's degree","master degree","msc","ma","mba"],
+    "Doctorate":["phd","ph.d.","doctorate","doctoral degree"],
+    "Secondary":["high school","secondary school","secondary","a2"],
+    "Advanced diploma":["advanced diploma","a1"],
+    "Diploma":["diploma"],"Certificate":["certificate"],
+}
+TYPES = ['Employment','Internship','Consultancy','Tender','Scholarship','Training','Other / review']
+RULES = [
+    ('Other / review',r'\b(shortlist(?:ed)?|recruitment results?|exam results?|interview results?|notice of cancellation|prequalified|non.selected candidates)\b'),
+    ('Tender',r'\b(tenders?|rfp|rfq|eoi|ifb|invitation (?:to|for) bids?|expression[s]? of interest|request for (proposals?|quotations?|bids?)|supply (and delivery )?of|procurement of|appel d.offres?)\b'),
+    ('Scholarship',r'\b(scholarships?|bursar(?:y|ies)|fellowship programme?|fully funded)\b'),
+    ('Internship',r'\b(interns?|internships?|industrial attachment|stage professionnel)\b'),
+    ('Training',r'\b(training (opportunit(?:y|ies)|programme?|course|workshop)|short courses?|call for (trainees|participants)|bootcamp|course registration)\b'),
+    ('Consultancy',r'\b(consultants?|consultanc(?:y|ies)|consulting services|terms of reference|consultative services)\b'),
+    ('Other / review',r'\b(call for|announcements?|notices?|auction|grants?|prequalification|applications? for admission)\b'),
+    ('Employment',r'\b(officers?|managers?|specialists?|directors?|coordinators?|assistants?|engineers?|analysts?|accountants?|administrators?|advis[oe]rs?|teachers?|nurses?|drivers?|technicians?|leads?|supervisors?|agents?|developers?|architects?|designers?|scientists?|recruiters?|internship coordinator|cashiers?|doctors?|lecturers?|auditors?|head|chief|associate|vacanc(?:y|ies)|hiring|clerk|secretary|storekeeper|chef|staff|lawyer|representative|executive|trainer|professor|researcher|economist|pharmacist|enumerators?)\b')
+]
+
+
+def clean(value):
+    if pd.isna(value):
+        return ''
+    s = ' '.join(unicodedata.normalize('NFKC',html.unescape(str(value))).split())
+    return '' if s.casefold() in ('empty','unknown','n/a','not specified','none','nan','-') else s
+
+
+def key(s):
+    return clean(s).casefold().replace('’',"'").replace('&','and')
+
+
+def lookup(groups):
+    return {key(a):label for label,items in groups.items() for a in [label,*items]}
+
+
+EMP = lookup(EMPLOYERS)
+EDU = lookup(EDUCATION)
+SEC = lookup(SECTORS)
+
+
+def category(title, contract='', sector=''):
+    if key(sector) in ('tender','tenders','procurement notice'):
+        return 'Tender'
+    if re.search(r'\b(internship|scholarship|training) (coordinator|officer|manager|specialist)\b',title,re.I):
+        return 'Employment'
+    for label,pattern in RULES:
+        if re.search(pattern,title,re.I):
+            return label
+    return {'internship':'Internship','consultancy':'Consultancy','full time':'Employment',
+            'part time':'Employment','full-time':'Employment','part-time':'Employment'}.get(key(contract),'Other / review')
+
+
+def area(value):
+    s = re.sub(r'\s+district\b|,?\s+rwanda$', '', key(value)).strip()
+    return AREAS.get(s,clean(value))
+
+
+def role(title,company):
+    s = re.sub(r'^(?:job vacancy|job advert(?:isement)?|vacancy announcement)\s*[:–-]\s*','',clean(title),flags=re.I)
+    m = re.search(r'\s+(?:job\s+)?at\s+(.+)$',s,re.I)
+    if m and company and key(EMP.get(key(m[1]),m[1]))==key(company):
+        s=s[:m.start()]
+    return re.sub(r'\s+([,.;])',r'\1',s).strip()
+
+
+def identity(url):
+    try:
+        u=urlsplit(clean(url))
+    except ValueError:
+        return ''
+    if not u.hostname or (not u.path.strip('/') and not u.query and not u.fragment):
+        return ''
+    args=[(k,v) for k,v in parse_qsl(u.query,keep_blank_values=True)
+          if not k.lower().startswith('utm_') and k.lower() not in ('fbclid','gclid')]
+    return (u.hostname.removeprefix('www.'),u.path.rstrip('/'),urlencode(sorted(args)),u.fragment)
+
+
+def standardize(frame):
+    df=frame.copy()
+    for col,aliases in [('company',EMP),('education_level',EDU),('sector',SEC)]:
+        df[col]=df[col].map(lambda v: aliases.get(key(v),clean(v)))
+    df['district']=df.district.map(area)
+    df['title']=[role(t,c) for t,c in zip(df.title,df.company)]
+    df['category']=[category(t,e,s) for t,e,s in zip(df.title,df.employment_type,df.sector)]
+    return df
+
+
+def consolidate(frame, direct):
+    """Collapse high-confidence duplicates in a view. Keep every original in storage."""
+    if frame.empty or 'title' not in frame:
+        return frame
+    grouped={}
+    for i,row in enumerate(frame.itertuples()):
+        firm=key(row.company)
+        role_key=key(row.title)
+        deadline=str(row.deadline)[:10] if pd.notna(row.deadline) else ''
+        city=key(row.district)
+        sig=(firm,role_key,city,deadline,row.category)
+        if not (firm and role_key and city and deadline):
+            sig=('url',identity(row.source_url) or i,firm,role_key,deadline)
+        group=grouped.setdefault(sig,[])
+        group.append((row.source in direct, bool(row.is_active) if pd.notna(row.is_active) else False,
+                      row.source,i,row.source_url))
+    keep=[]
+    for rows in grouped.values():
+        # Ambiguous same-board requisitions remain separate.
+        if len(rows)>1 and len({r[2] for r in rows})!=len(rows):
+            keep.extend((r[3],[]) for r in rows)
+            continue
+        winner=max(rows,key=lambda r:(r[1],r[0],-r[3]))
+        keep.append((winner[3],[(r[2],r[4]) for r in rows if r!=winner]))
+    keep.sort()
+    result=frame.iloc[[i for i,_ in keep]].copy()
+    result['also_listed']=[links for _,links in keep]
+    return result

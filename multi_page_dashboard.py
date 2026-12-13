@@ -11,6 +11,7 @@ Prod: gunicorn multi_page_dashboard:server
 """
 
 import os
+from quality import TYPES, standardize, consolidate, category
 import csv
 from pathlib import Path
 from datetime import datetime, timedelta
@@ -109,6 +110,7 @@ def _load_jobs_from_db():
     df['time_to_deadline'] = df['deadline'] - pd.Timestamp.now('Africa/Kigali').tz_localize(None)
     df['days_to_deadline'] = df['time_to_deadline'].dt.days
 
+    df = standardize(df)
     with _cache_lock:
         _data_cache["df"] = df
         _data_cache["ts"] = time.time()
@@ -218,11 +220,16 @@ def visible_listings(df):
     return df.loc[df.is_active.eq(True) & available]
 
 
+def collapse(df):
+    return consolidate(df, {k for k,v in FEEDS.items() if v['kind']=='Employer'})
+
+
 def create_job_seeker_page():
     df = get_jobs_data()
     active_df = visible_listings(df)
     total_jobs = len(active_df)
     jobs_by_source = active_df['source'].value_counts()
+    active_df = collapse(active_df)
     n_sources = active_df['source'].nunique()
 
     three_days_ago = pd.Timestamp.now("UTC").tz_localize(None) - pd.Timedelta(days=3)
@@ -275,6 +282,12 @@ def create_job_seeker_page():
         html.Div([
             html.Span([html.I(className="fas fa-sliders"), " Filters"], className="filter-label"),
             html.Div([
+                dcc.Dropdown(id='type-dropdown',
+                    options=[{'label':'All types','value':'all'}] +
+                            [{'label':v,'value':v} for v in TYPES],
+                    value='all',clearable=False)
+            ]),
+            html.Div([
                 dcc.Dropdown(id='sector-dropdown',
                     options=[{'label': 'All sectors', 'value': 'all'}] +
                             [{'label': SECTOR_LABELS.get(s, s), 'value': s} for s in sorted(active_df.sector.dropna().unique()) if s and s != 'EMPTY'],
@@ -325,13 +338,13 @@ def create_job_seeker_page():
         html.Div([
             # RESULTS
             html.Div([
-                html.Div([html.H2("Job listings"), html.Div(id="results-count", role="status")], className="list-head"),
+                html.Div([html.H2("Opportunities"), html.Div(id="results-count", role="status")], className="list-head"),
                 dcc.Loading(html.Div(id="job-cards-container"),
                             type="circle", color=GREEN, delay_show=250),
                 html.Div([
                     dbc.Button([
                         html.I(className="fas fa-chevron-down me-2"),
-                        html.Span(id="load-more-label", children="Show more jobs")
+                        html.Span(id="load-more-label", children="Show more listings")
                     ], id="load-more-btn", n_clicks=0, className="load-more-btn")
                 ], id="load-more-container"),
             ], className="results-col"),
@@ -428,7 +441,7 @@ def load_more(n_clicks, current_shown):
      Input("reset-btn", "n_clicks"),
      Input("search-btn-vis", "n_clicks"),
      Input("quick-location-filter", "value"),
-     Input("quick-sector-filter", "value")],
+     Input("quick-sector-filter", "value"), Input("type-dropdown", "value")],
     prevent_initial_call=True
 )
 def reset_cards_on_filter(*args):
@@ -452,11 +465,12 @@ def trend_to_search(clicks):
     Output("search-input", "value", allow_duplicate=True),
     *[Output(name + "-dropdown", "value") for name in ("sector", "district", "source", "deadline", "sort")],
     Output("quick-location-filter", "value"), Output("quick-sector-filter", "value"),
+    Output("type-dropdown", "value"),
     Input("reset-btn", "n_clicks"), prevent_initial_call=True)
 def clear_filters(clicks):
     if not clicks:
         raise PreventUpdate
-    return "", "all", "all", "all", "all", "deadline", [], []
+    return "", "all", "all", "all", "all", "deadline", [], [], "all"
 
 
 def _deadline_presentation(job):
@@ -505,7 +519,7 @@ def _job_badges(job):
     """Location / sector / source pills — skip anything empty instead of showing blank chips."""
     def has(v):
         return pd.notna(v) and str(v).strip() != '' and str(v).strip().upper() != 'EMPTY'
-    badges = []
+    badges = [html.Span(job.get("category","Other / review"), className="job-badge kind-tag")]
     district = job['district'] if has(job['district']) else 'Rwanda'
     badges.append(html.Span([html.I(className="fas fa-map-marker-alt"), district],
                             className="job-badge badge-location"))
@@ -532,15 +546,17 @@ def _job_badges(job):
      Input("search-btn-vis", "n_clicks"),
      Input("quick-location-filter", "value"),
      Input("quick-sector-filter", "value"),
-     Input("cards-shown", "data")]
+     Input("cards-shown", "data"), Input("type-dropdown", "value")]
 )
-def update_job_cards(search, sector, district, source, deadline, sort_by, reset_clicks, search_clicks, quick_locations, quick_sectors, cards_shown):
+def update_job_cards(search, sector, district, source, deadline, sort_by, reset_clicks, search_clicks, quick_locations, quick_sectors, cards_shown, listing_type="all"):
     if cards_shown is None:
         cards_shown = 12
     df = get_jobs_data()
 
     filtered_df = visible_listings(df)
 
+    if listing_type != "all":
+        filtered_df = filtered_df[filtered_df.category == listing_type]
     if search:
         mask = (filtered_df['title'].str.contains(search, case=False, na=False, regex=False) |
                 filtered_df['company'].str.contains(search, case=False, na=False, regex=False))
@@ -570,9 +586,10 @@ def update_job_cards(search, sector, district, source, deadline, sort_by, reset_
         filtered_df = filtered_df[filtered_df['district'].isin(quick_locations)]
 
     if quick_sectors:
-        sector_mask = filtered_df['sector'].str.contains('|'.join(quick_sectors), case=False, na=False)
+        sector_mask = filtered_df['sector'].isin(quick_sectors)
         filtered_df = filtered_df[sector_mask]
 
+    filtered_df = collapse(filtered_df)
     # Sort: most urgent deadlines first (default), or newest scrapes first
     if sort_by == 'newest':
         filtered_df = filtered_df.sort_values('scraped_at', ascending=False)
@@ -614,6 +631,10 @@ def update_job_cards(search, sector, district, source, deadline, sort_by, reset_
                 html.Div(company, className="job-company"),
                 html.H3(job["title"], className="job-title"),
                 html.Div(_job_badges(job), className="badges-row"),
+                html.Div(["Also listed by ", *[html.A(SOURCE_LABELS.get(src,src),href=href,
+                    target="_blank",rel="noopener noreferrer",style={"marginRight":"8px"})
+                    for src,href in job.get('also_listed',[]) if str(href).startswith('https://')]],
+                    className="job-meta") if job.get('also_listed') else None,
                 html.Div(" · ".join(requirements), className="job-meta") if requirements else None,
             ], className="job-info"),
             html.Div([
@@ -630,7 +651,7 @@ def update_job_cards(search, sector, district, source, deadline, sort_by, reset_
         html.Span([
             "Showing ",
             html.Span(f"{len(cards_list)}", className="count-strong"),
-            f" of {total_filtered} jobs"
+            f" of {total_filtered} listings"
         ]),
     ], className="results-count")
 
@@ -638,16 +659,16 @@ def update_job_cards(search, sector, district, source, deadline, sort_by, reset_
         return [
             html.Div([
                 html.I(className="fas fa-seedling"),
-                html.H4("No jobs match these filters"),
+                html.H4("No listings match these filters"),
                 html.P("Try a different keyword or reset the filters."),
             ], className="empty-state")
         ], html.Div([
-            html.Span("0 jobs", className="results-count")
-        ]), {'display': 'none'}, "Show more jobs"
+            html.Span("0 listings", className="results-count")
+        ]), {'display': 'none'}, "Show more listings"
 
     shown = min(cards_shown, total_filtered)
     remaining = total_filtered - shown
-    btn_label = f"Show more jobs ({remaining} remaining)" if remaining > 0 else "All jobs loaded"
+    btn_label = f"Show more listings ({remaining} remaining)" if remaining > 0 else "All listings loaded"
     btn_style = {'display': 'block' if remaining > 0 else 'none'}
     return cards_row, results_text, btn_style, btn_label
 
@@ -787,21 +808,12 @@ def skills_panel(df):
 
 
 def labour_patterns(df):
-    titles = df.get('title', pd.Series('',index=df.index)).fillna('').astype(str)
-    groups = pd.Series('Other listing', index=df.index)
-    for name, pattern in [
-        ('Consultancy', r'consultant|consultancy'),
-        ('Internship', r'\binterns?\b|internship'),
-        ('Training', r'training opportunity|training program|short course'),
-        ('Scholarship', r'scholarship|bursary'),
-        ('Procurement', r'tender|request for (?:proposals?|quotation)|invitation (?:for|to) bid|expression of interest|\brfp\b|\brfq\b'),
-    ]:
-        groups.loc[titles.str.contains(pattern,case=False)] = name
+    groups = df['category'] if 'category' in df else pd.Series('Other / review',index=df.index)
     channels = df.source.map({k:f['kind'] for k,f in FEEDS.items()}).fillna('Portal')
     education = _known(df.get('education_level', pd.Series('',index=df.index)))
     return html.Div([
         _distribution("Listing categories","fa-tags",groups.value_counts(),
-                      "Title keywords only. Other listings may include non-job notices.", GREEN),
+                      "Rule-based estimates from titles, sectors and contract types. Unclear cases stay in Other / review.", GREEN),
         _distribution("Collection channels","fa-globe",channels.value_counts(),
                       "Direct employer feeds versus listings collected through portals.", "#5375bc"),
         _distribution("Education requirements","fa-graduation-cap",education.value_counts().head(6),
@@ -858,7 +870,7 @@ def source_page():
         ],className="market-stats"),
         html.Section([
             html.H2("Collection results",className="chart-head"),
-            html.P("Found counts include repeats. Added counts precede duplicate cleanup. Older collectors may only log successful imports. Check the run date for stale records.",className="rank-note"),
+            html.P("Found counts include repeats. Visible counts are per source before duplicate grouping. Older collectors may only log successful imports. Check the run date for stale records.",className="rank-note"),
             dash_table.DataTable(data=rows,columns=[{'name':k,'id':k,'type':'numeric' if k in ['Visible','Found','Added'] else 'text'} for k in rows[0]],
                 page_size=12, sort_action='native',filter_action='native',
                 style_table={'overflowX':'auto'},
@@ -892,7 +904,8 @@ def directory_summary():
 
 
 def create_market_insights_page():
-    df = get_jobs_data()
+    raw = get_jobs_data()
+    df = collapse(raw)
     companies = _known(df.company)
     sectors = _known(df.sector).replace(SECTOR_LABELS)
     sources = _known(df.source).replace(SOURCE_LABELS)
@@ -902,7 +915,7 @@ def create_market_insights_page():
             html.Div([
                 html.Div("Market insights", className="hero-eyebrow"),
                 html.H1("Rwanda’s job market", className="section-title"),
-                html.P("All listings in the database, including expired, inactive and undated records."),
+                html.P(f"All history including expired, inactive and undated records. {len(raw):,} source records · {len(raw)-len(df):,} duplicate copies grouped."),
             ]),
             dcc.Link(["Browse jobs ", html.I(className="fas fa-arrow-right")], href="/", className="apply-btn"),
         ], className="market-intro"),
@@ -939,7 +952,7 @@ def create_market_insights_page():
 
 @callback(Output("history-chart", "figure"), Input("history-days", "value"))
 def listing_history(days):
-    dates = pd.to_datetime(get_jobs_data().scraped_at, utc=True, errors="coerce").dropna()
+    dates = pd.to_datetime(collapse(get_jobs_data()).scraped_at, utc=True, errors="coerce").dropna()
     dates = dates.dt.tz_convert("Africa/Kigali").dt.tz_localize(None)
     today = pd.Timestamp.now("Africa/Kigali").tz_localize(None).normalize()
     if days in (7, 30, 90):

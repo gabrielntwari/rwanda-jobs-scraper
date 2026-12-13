@@ -23,7 +23,7 @@ jobs:
         with:
           python-version: '3.11'
       - run: pip install pandas==2.2.3 psycopg2-binary python-dotenv beautifulsoup4 certifi urllib3
-      - run: python -m unittest test_collect
+      - run: python -m unittest test_collect test_quality
       - run: |
           if [ -n "$SOURCE" ]; then
             python -u collect.py --save --source "$SOURCE"

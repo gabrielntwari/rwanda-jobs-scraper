@@ -4,12 +4,12 @@ import hashlib
 import json
 import re
 import time
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from urllib.parse import quote, urljoin, urlsplit
 
 import pandas as pd
 from bs4 import BeautifulSoup
-from discover import fetch, permitted, records
+from discover import read_page, records
 
 LOCAL = re.compile(r'\b(Rwanda|Kigali)\b', re.I)
 
@@ -53,6 +53,10 @@ def parse(feed, data):
         link = urljoin(url, href)
         u = urlsplit(link)
         domains = {host,host.removeprefix('www.')}
+        if kind == 'sonarwa':
+            domains.add('api.sonarwalife.co.rw')
+        if kind == 'cmu':
+            domains.add('cmu.wd115.myworkdayjobs.com')
         if kind == 'greenhouse':
             domains.update(['job-boards.greenhouse.io','boards.greenhouse.io',
                             'oneacrefund.org','www.zipline.com','job-boards.eu.greenhouse.io'])
@@ -65,7 +69,35 @@ def parse(feed, data):
             district='Kigali' if 'kigali' in location.lower() else '',
             posted_date=day(posted), deadline=day(deadline),description=description[:12000])
 
-    if kind == 'rightseat':
+    if kind == 'workable':
+        jobs=json.loads(data)['jobs']
+        if not isinstance(jobs,list):
+            raise ValueError('Invalid feed')
+        for job in jobs:
+            loc=', '.join(v for v in (job.get('city'),job.get('country')) if v)
+            add(job['title'],job['url'],location=loc,posted=job.get('published_on'))
+        empty=True
+    elif kind in ('himalayas','remotive'):
+        jobs = json.loads(data)['jobs']
+        if not isinstance(jobs,list):
+            raise ValueError('Invalid job feed')
+        for job in jobs:
+            if kind == 'himalayas':
+                if 'Rwanda' not in job['locationRestrictions']:
+                    continue
+                posted = datetime.fromtimestamp(job['pubDate'],timezone.utc).date()
+                expiry = job.get('expiryDate')
+                if expiry and datetime.fromtimestamp(expiry,timezone.utc).date() < datetime.now(timezone.utc).date():
+                    continue
+                add(job['title'],job['guid'],job['companyName'],'Remote · Rwanda eligible',
+                    posted.isoformat(),description=job.get('excerpt') or '')
+            elif LOCAL.search(job['candidate_required_location']):
+                add(job['title'],job['url'],job['company_name'],'Remote · Rwanda eligible',
+                    job['publication_date'])
+        for row in rows.values():
+            row['is_remote']=True
+        empty = True
+    elif kind == 'rightseat':
         for row in data:
             add(**row)
     elif kind == 'greenhouse':
@@ -86,7 +118,62 @@ def parse(feed, data):
     else:
         soup = BeautifulSoup(data,'html.parser')
         text = soup.get_text(' ',strip=True)
-        if kind == 'ngo':
+        if kind == 'sonarwa':
+            for a in soup.select('a[href$=".pdf"]'):
+                box=a.parent
+                match=re.search(r'Deadline\s*:\s*(\d+ \w+ \d{4})',box.get_text(' ',strip=True),re.I)
+                if box.h3 and match:
+                    end=datetime.strptime(match[1],'%d %B %Y').date()
+                    add(box.h3.get_text(strip=True),a['href'],deadline=end.isoformat(),
+                        location='Kigali, Rwanda' if 'Kigali' in box.text else 'Rwanda')
+        elif kind == 'cmu':
+            for a in soup.select('a[href*="myworkdayjobs.com/CMU/job/Kigali-Rwanda/"]'):
+                title=a.find_previous(['h2','h3','h4'])
+                if a.get_text(strip=True) and title:
+                    add(title.get_text(' ',strip=True),a['href'],location='Kigali, Rwanda')
+        elif kind == 'igire':
+            for a in soup.select('a[href^="/jobs/"]'):
+                parts=list(a.stripped_strings)
+                if len(parts)>1 and LOCAL.search(' '.join(parts[1:])):
+                    add(parts[0],a['href'],location=parts[1])
+        elif kind == 'mrservice':
+            for a in soup.select('a[href^="/job/"]'):
+                if a.h3 and 'apply' in a.text.lower():
+                    add(a.h3.get_text(strip=True),a['href'],description=a.p.get_text(' ',strip=True) if a.p else '')
+        elif kind == 'reliefweb':
+            for card in soup.select('article'):
+                a=card.select_one('h3 a[href*="/job/"],h2 a[href*="/job/"]')
+                place=card.select_one('a[href$="/country/rwa"]')
+                org=card.select_one('a[href*="/organization/"]')
+                if a and place and org:
+                    add(a.get_text(' ',strip=True),a['href'],org.get_text(' ',strip=True))
+        elif kind == 'wasac':
+            notices = soup.select('tr.job')
+            for card in notices:
+                cells = [c.get_text(' ',strip=True) for c in card.select('td')]
+                if len(cells)<4 or not card.a:
+                    continue
+                title, _, closing, summary = cells[:4]
+                # WASAC mixes dated vacancies with exam results and invitations.
+                if re.search(r'short.?list|results?|assessment|selected|interview|internal|exam(?:ination)?|cancel', title+' '+summary,re.I):
+                    continue
+                if not re.search(r'vacanc|job advert|recruitment notice|call for applications', title, re.I):
+                    continue
+                end = datetime.strptime(closing.split()[0],'%d/%m/%Y').date()
+                if end >= datetime.now(timezone.utc).date():
+                    add(title, card.a.get('href'),deadline=end.isoformat(),description=summary)
+            empty = bool(notices and soup.select_one('tr.job td a[href]') and 'Deadline' in text)
+        elif kind == 'untalent':
+            cards = soup.select('.job-card-meta')
+            for card in cards:
+                a = card.select_one('.job-title a[href]')
+                org = card.select_one('.organisation')
+                loc = card.select_one('.locations')
+                if a and org and loc and 'deadline passed' not in card.parent.get_text(' ',strip=True).lower():
+                    add(a.get_text(' ',strip=True),a['href'],org.get_text(' ',strip=True),
+                        loc.get_text(' ',strip=True))
+            empty = bool(cards and all('deadline passed' in c.parent.get_text(' ',strip=True).lower() for c in cards))
+        elif kind == 'ngo':
             for card in soup.select('article.noo_job.job_location-rwanda'):
                 a = card.select_one('.loop-item-title a[href]')
                 org = card.select_one('.job-company')
@@ -151,7 +238,7 @@ def parse(feed, data):
                             location='Kigali, Rwanda' if 'Kigali' in loc else 'Rwanda',
                             posted=job.get('datePosted'),
                             deadline=job.get('validThrough'))
-            empty = (kind=='uok' and 'Vacancies currently unavailable' in text) or (
+            empty = (kind=='memorial' and 'No positions presently advertised' in text) or (kind=='uok' and 'Vacancies currently unavailable' in text) or (
                 kind=='ktrn' and 'No Open Vacancy' in ' '.join(text.split())) or (kind=='reg' and 'No published job notices matched' in text) or (
                 kind=='rssb' and 'Showing 0 results of 0' in text)
     if not rows and not empty:
@@ -171,11 +258,27 @@ def collect(feed, saving=False):
                     WHERE source=%s AND length(trim(description))>0""", (feed['key'],))
                 completed = {r[0] for r in db.cursor.fetchall()}
         return parse(feed,collect_board(url,completed))
-    time.sleep(permitted(url))
-    status, data, headers = fetch(url)
+    cache = {}
+    final, status, data, headers = read_page(url,cache)
     if status != 200:
         raise PermissionError(f'HTTP {status}')
-    return parse(feed,data)
+    feed = dict(feed,url=final)
+    if feed['parser'] not in ('ngo','untalent'):
+        return parse(feed,data)
+    combined = {}
+    for number in range(1,11):
+        for row in parse(feed,data):
+            combined[row['source_url']] = row
+        if number==10:
+            break
+        path = f"page/{number+1}/" if feed['parser']=='ngo' else f"?page={number+1}"
+        nxt = urljoin(final,path)
+        if not any(urljoin(final,a['href'])==nxt for a in BeautifulSoup(data,'html.parser').select('a[href]')):
+            break
+        _,code,data,_ = read_page(nxt,cache)
+        if code!=200:
+            raise PermissionError(f'HTTP {code}')
+    return list(combined.values())
 
 
 def save(feed, rows, error, direct):

@@ -1,0 +1,62 @@
+import unittest
+import pandas as pd
+from collect import parse
+from discover import records,redirect
+from quality import area, category, consolidate, standardize, DISTRICTS
+from survey import assess, targets
+
+
+class QualityTests(unittest.TestCase):
+    def test_types(self):
+        for title,expected in [
+            ('Procurement Officer','Employment'), ('Invitation for bids','Tender'),
+            ('Vacancy for Senior Consultant','Consultancy'),('Training Officer','Employment'),
+            ('Short course in data analysis','Training'), ('Accounting internship','Internship'),
+            ('PhD Scholarship','Scholarship'), ('Interview Results for Accountant','Other / review'),
+            ('RFQ for training services','Tender'), ('Public notice','Other / review')]:
+            with self.subTest(title=title):
+                self.assertEqual(category(title),expected)
+
+    def test_geography(self):
+        self.assertEqual(len(set(DISTRICTS)),30)
+        self.assertEqual(area(' Gisenyi '),'Rubavu')
+        self.assertEqual(area('MUSANZE DISTRICT'),'Musanze')
+        self.assertEqual(area(None),'')
+
+    def test_reversible_matching(self):
+        base=dict(company='Bank of Kigali plc',title=' Analyst job at BK ',sector='ICT',
+                  district='Kigali city',education_level='BSc',employment_type='',deadline='2027-01-10',
+                  source='portal',source_url='https://portal.org/jobs/1',is_active=True)
+        frame=pd.DataFrame([base,dict(base,company='BK',source='bk',source_url='https://bk.rw/1'),
+            dict(base,source='third',source_url='https://third.org/3',deadline='2027-02-01'),dict(base,source='another',source_url='https://another.org/4',district='Huye')])
+        view=consolidate(standardize(frame),{'bk'})
+        self.assertEqual(len(view),3)
+        row=view.iloc[0]
+        self.assertEqual((row.title,row.company,row.sector,row.education_level),
+                         ('Analyst','Bank of Kigali','IT','Bachelor’s'))
+        self.assertEqual(row.source,'bk')
+        self.assertEqual(row.also_listed,[('portal',base['source_url'])])
+        self.assertEqual(frame.iloc[0].company,base['company'])
+        self.assertEqual(len(consolidate(standardize(frame.assign(deadline=None)),{'bk'})),4)
+
+    def test_redirect_safety(self):
+        self.assertEqual(redirect('https://example.org/',{'location':'https://www.example.org/a'}),'https://www.example.org/a')
+        for target in ('http://example.org/','https://other.org','https://127.0.0.1'):
+            with self.assertRaises(PermissionError):
+                redirect('https://example.org/',{'location':target})
+
+    def test_survey(self):
+        self.assertTrue(all(p['host'] in targets() for p in records('portals')))
+        data=assess('https://example.org/','<a href="/jobs/1">Associate - Kigali</a>')
+        self.assertEqual(data['local'],['https://example.org/jobs/1'])
+
+    def test_wasac(self):
+        f=next(f for f in records('feeds') if f['key']=='wasac')
+        def notice(title):
+            return f'<tr class="job"><td><a href="/jobs/1">{title}</a></td><td>Group</td><td>01/01/2099</td><td>Apply</td></tr>'
+        self.assertEqual(parse(f,'Deadline'+notice('Interview results for job vacancy')),[])
+        self.assertEqual(parse(f,'Deadline'+notice('Job vacancy - Manager'))[0]['deadline'],'2099-01-01')
+
+    def test_remote(self):
+        f=next(f for f in records('feeds') if f['key']=='himalayas')
+        self.assertEqual(parse(f,'{"jobs":[{"locationRestrictions":["USA"]}]}'),[])
