@@ -1,143 +1,56 @@
-# 🇷🇼 Rwanda Jobs Scraper
+# Rwanda Jobs
 
-Automated job scraping system for Rwanda with multi-page dashboard.
+[Find jobs](https://rwanda-jobs-scraper.onrender.com/) · [Market Insights](https://rwanda-jobs-scraper.onrender.com/insights) · [Collection runs](https://github.com/gabrielntwari/rwanda-jobs-scraper/actions/workflows/scrape_jobs.yml)
 
-## 📊 Features
+Search current opportunities in Rwanda or explore the history of listings collected across job boards. The dashboard includes tenders and public notices, so a listing count cannot be interpreted as a count of vacancies.
 
-- **10 Job Sources**: JobInRwanda, NewTimes, GreatRwandaJobs, Mucuruzi, MIFOTRA
-- **Automated Scraping**: Runs daily at 6 AM EAT via GitHub Actions
-- **Auto-Deduplication**: Removes duplicate jobs automatically
-- **Beautiful Dashboard**: Multi-page Plotly Dash interface
-- **Database**: Supabase PostgreSQL
+[![Market Insights showing coverage, application windows and posting patterns](docs/market-insights.png)](https://rwanda-jobs-scraper.onrender.com/insights)
 
-## 🚀 Live Dashboard
+*Dashboard snapshot. Live figures change as records arrive and duplicates are removed.*
 
-🌐 **Dashboard URL**: [https://rwanda-jobs-scraper.onrender.com/]
+## What the views measure
 
-## 📦 Project Structure
+- **Find Jobs** filters active listings by deadline. For missing deadlines it uses a 30-day window based on posting or collection date. Confirm availability with the publisher.
+- **Market Insights** includes expired, inactive and undated records. The history chart groups by collection date. The application window uses valid posting and deadline pairs. Each chart can therefore cover a different subset.
+- **Archive** is a placeholder.
 
-```
-rwanda_jobs/
-├── scrapers/
-│   ├── jobinrwanda_scraper.py
-│   ├── newtimesjobs_scraper.py
-│   ├── greatrwandajobs_scraper.py
-│   ├── mucuruzi_scraper.py
-│   └── mifotra_scraper.py
-├── db_adapter.py
-├── run_all_5_scrapers.py         # Master scraper with auto-dedup
-├── multi_page_dashboard.py       # Dashboard
-├── requirements.txt              # Dependencies
-└── .github/workflows/
-    └── scrape_jobs.yml           # Automated scheduling
+## How collection works
+
+```mermaid
+flowchart LR
+    A[GitHub Actions] --> B[Source scrapers]
+    B --> C[Normalize fields]
+    C --> D[(PostgreSQL)]
+    D --> E[Duplicate cleanup]
+    D --> F[Dash and Plotly]
 ```
 
-## ⚙️ Setup
+The [runner](run_all_5_scrapers.py) supports JobInRwanda, New Times, Great Rwanda Jobs, Mucuruzi, MIFOTRA, JobsKazi, UNJobs, ImpactPool, JobNziza and JobWebRwanda. Source availability varies. New Times can supply dated titles and employers through its sitemap even when descriptions are unavailable.
 
-### 1. Clone Repository
+The [workflow](.github/workflows/scrape_jobs.yml) is scheduled daily at 03:00 UTC (05:00 in Kigali). A manual run with `pair_only` selected collects JobInRwanda and New Times. Both modes run database-wide duplicate cleanup. Successful inserts can persist when another source fails. Compare the per-source summary with the final totals.
+
+## Local setup
+
+Use Python 3.11 and an isolated environment. Set `DATABASE_URL` outside version control. The dashboard expects an existing PostgreSQL `jobs` table. Collection also needs `scraper_runs`. See [database operations](db_adapter.py) and [dashboard queries](multi_page_dashboard.py) for required columns. An empty database requires schema setup first.
 
 ```bash
-git clone https://github.com/gabrielntwari/rwanda-jobs-scraper.git
-cd rwanda-jobs-scraper
-```
-
-### 2. Install Dependencies
-
-```bash
-pip install -r requirements.txt
-```
-
-### 3. Set Database URL
-
-```bash
-# Windows
-set DATABASE_URL=your_postgresql_url
-
-# Linux/Mac
-export DATABASE_URL=your_postgresql_url
-```
-
-### 4. Run Scrapers
-
-```bash
-python run_all_5_scrapers.py
-```
-
-### 5. Run Dashboard
-
-```bash
+python -m pip install -r requirements_render.txt
 python multi_page_dashboard.py
-# Open http://localhost:8050
 ```
 
-## 🤖 Automated Scraping
+Open [localhost:8050](http://localhost:8050). Keep the assets folder beside the dashboard script.
 
-GitHub Actions runs the scrapers **daily at 6:00 AM EAT** automatically.
+### Test and collect
 
-To enable:
-1. Add `DATABASE_URL` secret in GitHub Settings → Secrets
-2. Push code to GitHub
-3. GitHub Actions will run automatically
+```bash
+python -m pip install -r requirements.txt
+python -m unittest test_dashboard test_scrapers
+```
 
-## 📊 Database Schema
+To write to a prepared development database, verify the connection target and run `python run_all_5_scrapers.py`. The runner inserts records and deletes matching duplicates. Use a backup before running against important data.
 
-**Table**: `jobs`
+## Credits
 
-Key columns:
-- `title`, `company`, `source`, `sector`
-- `district`, `employment_type`, `job_level`
-- `experience_years`, `education_level`
-- `description`, `posted_date`, `deadline`
-- `source_url`, `scraped_at`, `is_active`
+[Gabriel Ntwari](https://github.com/gabrielntwari) · MIT License · [Bundled Font Awesome license](assets/LICENSE.txt)
 
-## 🎨 Dashboard Pages
-
-1. **Job Search Portal** - Browse and filter jobs
-2. **Market Insights** - Charts and analytics
-3. **Historical Jobs** - Wayback Machine integration (coming soon)
-
-## 📈 Statistics
-
-- **Total Jobs**: 550+
-- **Active Sources**: 5
-- **Update Frequency**: Daily
-- **Duplicate Removal**: Automatic
-
-## 🛠️ Technologies
-
-- **Python 3.11**
-- **Scrapers**: BeautifulSoup, Cloudscraper
-- **Database**: PostgreSQL (Supabase)
-- **Dashboard**: Plotly Dash, Bootstrap
-- **Automation**: GitHub Actions
-- **Hosting**: Render.com (dashboard), GitHub (scrapers)
-
-## 📝 License
-
-MIT License - Feel free to use for your projects!
-
-## 👨‍💻 Author
-
-**Gabriel Ntwari**
-- GitHub: [@gabrielntwari](https://github.com/gabrielntwari)
-
-## 🤝 Contributing
-
-Pull requests welcome! For major changes, please open an issue first.
-
-## 📧 Contact
-
-For questions or suggestions, open an issue on GitHub.
-
----
-
-**⭐ Star this repo if you find it useful!**
-
-## Running the redesigned dashboard
-
-Use Python 3.11 and install the dashboard dependencies with
-`python -m pip install -r requirements_render.txt`. Configure DATABASE_URL
-in the hosting environment and run `python multi_page_dashboard.py`.
-Open http://localhost:8050. Keep the assets folder next to the Python file.
-The job list excludes expired deadlines. When the deadline is missing, it shows the last 30 calendar days by posting date or, if unavailable, first collection date. Confirm availability at the source.
-The archive is a placeholder. Font Awesome Free is bundled under assets/LICENSE.txt.
+For issues, include the source, date and relevant error with credentials removed.
