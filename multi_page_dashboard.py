@@ -11,6 +11,8 @@ Prod: gunicorn multi_page_dashboard:server
 """
 
 import os
+import csv
+from pathlib import Path
 from datetime import datetime, timedelta
 import pandas as pd
 import plotly.graph_objects as go
@@ -111,7 +113,14 @@ def _load_jobs_from_db():
 
 
 # Display names for the source keys stored in jobs.source
+def read_registry(name):
+    with (Path(__file__).parent / 'registry' / (name+'.csv')).open() as f:
+        return list(csv.DictReader(f))
+
+
+FEEDS = {r['key']:r for r in read_registry('feeds')}
 SOURCE_LABELS = {
+    **{key:feed['name'] for key,feed in FEEDS.items()},
     'jobinrwanda': 'JobInRwanda', 'newtimes': 'New Times Jobs', 'greatrwandajobs': 'Great Rwanda Jobs',
     'mucuruzi': 'Mucuruzi', 'mifotra': 'MIFOTRA', 'jobskazi': 'JobsKazi', 'unjobs': 'UN Jobs',
     'impactpool': 'ImpactPool', 'jobnziza': 'JobNziza', 'jobwebrwanda': 'JobWebRwanda',
@@ -154,6 +163,8 @@ navbar = html.Div([
                      href="/", className="nav-pill", id="nav-jobs"),
             dcc.Link([html.I(className="fas fa-chart-line"), " Market Insights"],
                      href="/insights", className="nav-pill", id="nav-insights"),
+            dcc.Link([html.I(className="fas fa-signal"), " Sources"],
+                     href="/sources", className="nav-pill", id="nav-sources"),
             dcc.Link([html.I(className="fas fa-history"), " Archive"],
                      href="/historical", className="nav-pill", id="nav-historical"),
         ], className="nav-links"),
@@ -171,7 +182,7 @@ app.layout = html.Div([
 
 @callback(Output("navigation", "className"), Input("url", "pathname"))
 def active_nav(pathname):
-    page = {"/insights": "insights", "/historical": "historical"}.get(pathname, "jobs")
+    page = {"/sources":"sources", "/insights": "insights", "/historical": "historical"}.get(pathname, "jobs")
     return "top-navbar on-" + page
 
 
@@ -251,7 +262,7 @@ def create_job_seeker_page():
                 ], className="stat-item"),
                 html.Div([
                     html.Span(str(n_sources), className="stat-number"),
-                    html.Span("boards with listings", className="stat-label"),
+                    html.Span("sources with listings", className="stat-label"),
                 ], className="stat-item"),
             ], className="stat-strip"),
         ], className="hero"),
@@ -324,7 +335,7 @@ def create_job_seeker_page():
                 html.Div([
                     html.H3("Quick filters"),
                     html.Details([
-                        html.Summary("Job board coverage"),
+                        html.Summary("Source coverage"),
                         html.P("Counts include listings with upcoming deadlines and recent listings without a deadline. For undated jobs, check the original posting before applying."),
                         *[html.Div([html.Span(label), html.Strong(str(jobs_by_source.get(key, 0)))],
                                    className="rank-label") for key, label in SOURCE_LABELS.items()],
@@ -753,6 +764,109 @@ def _market_patterns(df, sectors, locations):
     ]
 
 
+def labour_patterns(df):
+    titles = df.get('title', pd.Series('',index=df.index)).fillna('').astype(str)
+    groups = pd.Series('Other listing', index=df.index)
+    for name, pattern in [
+        ('Consultancy', r'consultant|consultancy'),
+        ('Internship', r'\binterns?\b|internship'),
+        ('Training', r'training opportunity|training program|short course'),
+        ('Scholarship', r'scholarship|bursary'),
+        ('Procurement', r'tender|request for (?:proposals?|quotation)|invitation (?:for|to) bid|expression of interest|\brfp\b|\brfq\b'),
+    ]:
+        groups.loc[titles.str.contains(pattern,case=False)] = name
+    channels = df.source.map({k:f['kind'] for k,f in FEEDS.items()}).fillna('Portal')
+    education = _known(df.get('education_level', pd.Series('',index=df.index)))
+    return html.Div([
+        _distribution("Listing categories","fa-tags",groups.value_counts(),
+                      "Title keywords only. Other listings may include non-job notices.", GREEN),
+        _distribution("Collection channels","fa-globe",channels.value_counts(),
+                      "Direct employer feeds versus listings collected through portals.", "#5375bc"),
+        _distribution("Education requirements","fa-graduation-cap",education.value_counts().head(6),
+                      f"Top labels among {education.notna().sum():,} listings with recorded education.", "#7761b7"),
+    ], className="patterns")
+
+
+def source_rows():
+    with _get_engine().connect() as conn:
+        runs = pd.read_sql("""
+            SELECT DISTINCT ON (lower(source)) lower(source) AS source,
+                started_at, status, jobs_found, jobs_new, error_message
+            FROM scraper_runs ORDER BY lower(source), started_at DESC
+        """, conn)
+    latest = runs.set_index('source').to_dict('index')
+    counts = visible_listings(get_jobs_data()).source.value_counts()
+    rows = []
+    for key, name in SOURCE_LABELS.items():
+        entry = latest.get(key,{})
+        status = entry.get('status')
+        found = entry.get('jobs_found')
+        if status == 'completed':
+            state = 'Listings found' if found else 'No matches'
+        elif status == 'failed':
+            message = str(entry.get('error_message'))
+            state = 'Restricted' if message in ('HTTP 403','HTTP 401','robots policy') else 'Check failed'
+        else:
+            state = 'Running' if status == 'running' else 'No run logged'
+        stamp = pd.to_datetime(entry.get('started_at'),utc=True)
+        rows.append({'Source':name,'Channel':FEEDS.get(key,{}).get('kind','Portal'),
+            'Latest record':state, 'Found':int(found) if status=='completed' else None,
+            'Added':int(entry['jobs_new'] or 0) if status=='completed' else None,
+            'Visible':int(counts.get(key,0)),
+            'Run (Kigali)':stamp.tz_convert('Africa/Kigali').strftime('%Y-%m-%d %H:%M') if stamp is not None else '—'})
+    return rows
+
+
+def source_page():
+    rows = source_rows()
+    directory = directory_summary()
+    return html.Main([
+        html.Div([html.Div([
+            html.Div("Collection monitoring",className="hero-eyebrow"),
+            html.H1("Source coverage",className="section-title"),
+            html.P("The latest recorded run for each source. Visible listings use the Find Jobs date filters."),
+        ]),html.A("Workflow history ↗",href="https://github.com/gabrielntwari/rwanda-jobs-scraper/actions",
+                  className="apply-btn")],className="market-intro"),
+        html.Div([
+            _metric_card("fa-building",f"{len(read_registry('candidates')):,}","Candidate sites",GREEN_TINT,GREEN),
+            _metric_card("fa-globe",len(read_registry('portals')),"Portal leads","#e7efff","#345caa"),
+            _metric_card("fa-list",len(rows),"Configured sources","#f1eaff","#6944ac"),
+            _metric_card("fa-circle-check",sum(r['Latest record']=='Listings found' for r in rows),
+                         "Last run found listings",SUN_TINT,"#905808"),
+        ],className="market-stats"),
+        html.Section([
+            html.H2("Collection results",className="chart-head"),
+            html.P("Found counts include repeats. Added counts precede duplicate cleanup. Older collectors may only log successful imports. Check the run date for stale records.",className="rank-note"),
+            dash_table.DataTable(data=rows,columns=[{'name':k,'id':k,'type':'numeric' if k in ['Visible','Found','Added'] else 'text'} for k in rows[0]],
+                page_size=12, sort_action='native',filter_action='native',
+                style_table={'overflowX':'auto'},
+                style_cell={'fontFamily':'inherit','fontSize':14,'padding':'12px','textAlign':'left','border':'none','borderBottom':'1px solid #e3ebf1'},
+                style_header={'fontWeight':700,'backgroundColor':'#edf4f8'},
+                style_data_conditional=[{'if':{'column_id':'Latest record','filter_query':'{Latest record} = "'+label+'"'},'color':color,'fontWeight':700}
+                    for label,color in [('Listings found',GREEN),('Check failed','#b33f27'),('Restricted','#975c10')]])
+        ],className="chart-card"),
+        directory, page_footer()
+    ],className="page-wrap market")
+
+
+def directory_summary():
+    checks = read_registry('discovery')
+    leads = [r for r in checks if r['candidate_link']]
+    return html.Section([
+        html.H2("Career page discovery",className="chart-head"),
+        html.P("Candidate sites include Rwanda-based organizations and international charities reporting work in Rwanda. Portal leads can overlap. A career link requires review before it becomes a feed."),
+        html.P(f"13 December 2026 · {len(checks):,} distinct hosts checked · {len(leads):,} with possible links. Filter by domain or status to review the snapshot. Redirects, network errors and missing links do not establish vacancy counts.", className="rank-note"),
+        dash_table.DataTable(
+            data=sorted(checks,key=lambda r:not r['candidate_link']),
+            columns=[{'name':label,'id':key} for key,label in [('host','Website'),('status','Discovery result'),('candidate_link','First potential link')]],
+            page_size=8, sort_action='native',filter_action='native',
+            style_table={'overflowX':'auto'},
+            style_cell={'fontFamily':'inherit','fontSize':13,'textAlign':'left','padding':'10px','border':'none','borderBottom':'1px solid #e3ebf1','maxWidth':'420px','whiteSpace':'normal','overflowWrap':'anywhere'},
+            style_header={'fontWeight':700,'backgroundColor':'#edf4f8'}),
+        html.A("View the directory ↗",href="https://github.com/gabrielntwari/rwanda-jobs-scraper/tree/main/registry"),
+    ],className="chart-card",style={'marginTop':'18px'})
+
+
 def create_market_insights_page():
     df = get_jobs_data()
     companies = _known(df.company)
@@ -772,9 +886,10 @@ def create_market_insights_page():
             _metric_card("fa-briefcase", f"{len(df):,}", "Total listings", GREEN_TINT, GREEN),
             _metric_card("fa-building", f"{companies.nunique():,}", "Employer names", "#e7efff", "#345caa"),
             _metric_card("fa-layer-group", f"{sectors.nunique():,}", "Sectors", "#f1eaff", "#6944ac"),
-            _metric_card("fa-globe", f"{sources.nunique():,}", "Job boards", SUN_TINT, "#905808"),
+            _metric_card("fa-globe", f"{sources.nunique():,}", "Sources", SUN_TINT, "#905808"),
         ], className="market-stats"),
         *_market_patterns(df, sectors, locations),
+        labour_patterns(df),
         html.Section([
             html.Div([
                 html.H2([html.I(className="fas fa-chart-column"), "Listing history"], className="chart-head"),
@@ -791,7 +906,7 @@ def create_market_insights_page():
             _rankings("Listings by employer", "fa-building", companies, GREEN),
             _rankings("Listings by sector", "fa-layer-group", sectors, "#5375bc"),
             _rankings("Listings by location", "fa-location-dot", locations, "#7761b7"),
-            _rankings("Listings by job board", "fa-globe", sources, "#15848c"),
+            _rankings("Listings by source", "fa-globe", sources, "#15848c"),
         ], className="market-grid") if len(df) else html.Div("No listings recorded yet.", className="empty-state"),
         page_footer(),
     ], className="page-wrap market")
@@ -853,6 +968,8 @@ def create_historical_page():
           Input('url', 'pathname'))
 def display_page(pathname):
     try:
+        if pathname == '/sources':
+            return source_page()
         if pathname == '/insights':
             return create_market_insights_page()
         elif pathname == '/historical':

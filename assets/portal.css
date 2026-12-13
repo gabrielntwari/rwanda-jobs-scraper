@@ -238,3 +238,5 @@ h2{font-size:19px}
 .patterns .rank-note{margin-top:6px}
 @media(max-width:1100px){.patterns{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:740px){.insight{padding:12px}.insight strong{font-size:17px}.history-period label{padding:6px}}
+.on-sources #nav-sources{border-color:var(--teal);color:var(--teal)}
+@media(max-width:480px){.nav-links{width:100%;justify-content:space-between;gap:2px}.nav-pill{font-size:clamp(10px,3.1vw,13px);padding-inline:1px}}
