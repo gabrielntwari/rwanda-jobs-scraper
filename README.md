@@ -6,7 +6,7 @@ Search current opportunities in Rwanda or explore the history of listings collec
 
 [![Market Insights showing coverage, application windows and posting patterns](docs/market-insights.png)](https://rwanda-jobs-scraper.onrender.com/insights)
 
-*Dashboard snapshot. Live figures change as records arrive and duplicates are removed.*
+*Dashboard snapshot. Live figures change as records arrive and duplicate copies are grouped.*
 
 ## What the views measure
 
@@ -21,13 +21,13 @@ flowchart LR
     A[GitHub Actions] --> B[Source scrapers]
     B --> C[Normalize fields]
     C --> D[(PostgreSQL)]
-    D --> E[Duplicate cleanup]
+    D --> E[Duplicate review]
     D --> F[Dash and Plotly]
 ```
 
 The [runner](run_all_5_scrapers.py) supports JobInRwanda, New Times, Great Rwanda Jobs, Mucuruzi, MIFOTRA, JobsKazi, UNJobs, ImpactPool, JobNziza and JobWebRwanda. Source availability varies. New Times can supply dated titles and employers through its sitemap even when descriptions are unavailable.
 
-The [workflow](.github/workflows/scrape_jobs.yml) is scheduled daily at 03:00 UTC (05:00 in Kigali). A manual run with `pair_only` selected collects JobInRwanda and New Times. Both modes run database-wide duplicate cleanup. Successful inserts can persist when another source fails. Compare the per-source summary with the final totals.
+The [workflow](.github/workflows/scrape_jobs.yml) is scheduled daily at 03:00 UTC (05:00 in Kigali). A manual run with `pair_only` selected collects JobInRwanda and New Times. Both modes retain previous records. Successful inserts can persist when another source fails. Compare the per-source summary with the final totals.
 
 ## Local setup
 
@@ -47,7 +47,7 @@ python -m pip install -r requirements.txt
 python -m unittest test_dashboard test_scrapers
 ```
 
-To write to a prepared development database, verify the connection target and run `python run_all_5_scrapers.py`. The runner inserts records and deletes matching duplicates. Use a backup before running against important data.
+To write to a prepared development database, verify the connection target and run `python run_all_5_scrapers.py`. The runner inserts records and reports potential duplicates. Use a backup before running against important data.
 
 ## Credits
 
@@ -59,9 +59,15 @@ For issues, include the source, date and relevant error with credentials removed
 
 [Source coverage](https://rwanda-jobs-scraper.onrender.com/sources) separates the latest logged collection from a dated directory survey. A failed check can coexist with previously imported jobs. Counts are advertised listings, not people hired. Multi-country listings can include Rwanda as one eligible location.
 
-- [Directory](registry/README.md) lists provenance. Discovery runs monthly in four batches, then checks the first potential career link per site, limiting repeated requests to shared hosts. Public HTTPS requests validate DNS and certificates, respect robots rules and do not follow redirects. Results go to Actions artifacts for review. The checked-in dashboard snapshot is updated separately.
+- [Directory](registry/README.md) lists provenance. Discovery runs monthly in four batches, then checks the first potential career link per site, limiting repeated requests to shared hosts. Public HTTPS requests validate DNS and certificates, respect robots rules and allow limited same-site redirects between HTTPS pages. Results go to Actions artifacts for review. The checked-in dashboard snapshot is updated separately.
 - [Reviewed feeds](registry/feeds.csv) run daily at 05:40 and 17:40 UTC. Some rows are monitoring checks for job markup that may require a site-specific parser. A workflow can succeed with source warnings. Check the individual results.
 - Run `python collect.py` for a network check without database writes. Use `python collect.py --save` with the appropriate database only after testing. This workflow leaves the existing scraper schedule unchanged. The database also needs the existing `job_sources` table.
 - Run `python -m unittest test_dashboard test_scrapers test_collect` for offline tests. Add new parsers with saved examples for positive, empty, and inaccessible pages. Never treat an unreadable page as an empty list.
 
 The importer processes employer feeds before portals and suppresses identical title and employer pairs from a portal in the same batch. It checks exact links and dated matches against active records. Matching remains approximate. Listings may be repeated across websites and the legacy cleanup job may retain a different copy. Listings without dates need verification with the employer.
+
+### Coverage and data quality
+
+The weekly Saturday survey checks candidate career links, portal leads and prior failures without database credentials. The Sources page shows a reviewed snapshot separately from actual feed results. To refresh it, download all four JSONL artifacts from the same survey run and run `python survey_summary.py survey-*.jsonl > snapshot.csv`. Review the result before replacing `registry/survey.csv` and updating the date. A possible link is neither a verified vacancy nor a working feed.
+
+Market Insights uses the full stored history. The dashboard standardizes known employer, education, sector and place aliases, removes redundant employer suffixes from titles and groups duplicate listings for display. The original rows remain available. Listing type is estimated from title, sector and contract clues. Ambiguous listings can appear under Other / review.

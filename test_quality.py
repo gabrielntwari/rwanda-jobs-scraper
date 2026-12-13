@@ -60,3 +60,14 @@ class QualityTests(unittest.TestCase):
     def test_remote(self):
         f=next(f for f in records('feeds') if f['key']=='himalayas')
         self.assertEqual(parse(f,'{"jobs":[{"locationRestrictions":["USA"]}]}'),[])
+
+    def test_cmu(self):
+        f=next(f for f in records('feeds') if f['key']=='cmuafrica')
+        template='<h3>Lecturer</h3><a href="https://{}/CMU/job/Kigali-Rwanda/123">Apply</a>'
+        data=template.format('cmu.wd115.myworkdayjobs.com')+template.format('example.org')
+        self.assertEqual([r['title'] for r in parse(f,data)],['Lecturer'])
+
+    def test_workable_location(self):
+        f=next(f for f in records('feeds') if f['key']=='inkomoko')
+        data='{"jobs":[{"title":"Officer","country":"Rwanda","url":"/jobs/1"},{"title":"Director","country":"Kenya","url":"/jobs/2"}]}'
+        self.assertEqual([r['title'] for r in parse(f,data)],['Officer'])
