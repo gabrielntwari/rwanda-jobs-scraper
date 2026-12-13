@@ -10,6 +10,7 @@ class CoverageTests(unittest.TestCase):
         old = today - pd.Timedelta(days=45)
         future = today + pd.Timedelta(days=4)
         df = pd.DataFrame({
+            "is_active": [True] * 6,
             "deadline": [future, old, None, None, None, None],
             "posted_date": [old, today, today, old, None, None],
             "scraped_at": [today, today, old, today, today, old],
@@ -23,3 +24,42 @@ class CoverageTests(unittest.TestCase):
                 with patch.object(app, "_deadline_presentation", return_value=(None, None)) as render:
                     app.update_job_cards("", "all", "all", "all", mode, "deadline", 0, 0, [], [], 12)
                     self.assertEqual(render.call_count, num)
+
+    def test_insights_include_every_record_while_search_only_shows_available(self):
+        today = pd.Timestamp.now("Africa/Kigali").tz_localize(None).normalize()
+        old = today - pd.Timedelta(days=180)
+        future = today + pd.Timedelta(days=5)
+        df = pd.DataFrame({
+            "posted_date": [today, old, old, None],
+            "employment_type": ["Full-time", "Full time", "Contract", None],
+            "company": ["Current", "Expired Co", "Inactive Co", "Undated Co"],
+            "is_active": [True, True, False, True],
+            "deadline": [future, old, future, None],
+            "scraped_at": [today, old, old, old],
+            "district": ["Huye"] * 4, "sector": ["IT"] * 4,
+            "source": ["unjobs", "jobnziza", "newtimes", "impactpool"],
+        })
+        df["days_to_deadline"] = (df.deadline - today).dt.days
+        self.assertEqual(app.visible_listings(df).company.tolist(), ["Current"])
+        with patch.object(app, "get_jobs_data", return_value=df):
+            page = app.create_market_insights_page()
+            for name in df.company:
+                self.assertIn(name, str(page))
+            self.assertEqual(next(c for c in page._traverse() if getattr(c, "id", "") == "history-days").value, "all")
+            self.assertEqual(sum(app.listing_history("all").data[0].y), 4)
+            self.assertEqual(sum(app.listing_history(90).data[0].y), 1)
+
+    def test_patterns(self):
+        dates = pd.to_datetime(["2025-01-01", "2025-01-01", "2025-01-01", None])
+        df = pd.DataFrame({"posted_date": dates, "deadline": dates + pd.to_timedelta([0, 7, -1, 10], unit="D"),
+                           "employment_type": ["Full-time", "Full time", "EMPTY", None]})
+        for frame in (df, df.iloc[:0]):
+            labels = pd.Series(["A", "B", None, None], dtype="string").iloc[:len(frame)]
+            cards, charts = app._market_patterns(frame, labels, labels)
+            if frame.empty:
+                self.assertIn("Unavailable", str(cards))
+                self.assertIn("No usable data", str(charts))
+            else:
+                self.assertIn("2 tied", str(cards))
+                self.assertIn("3.5 days", str(cards))
+                self.assertEqual([sum(panel.children[-1].figure.data[0].x) for panel in charts.children], [3, 2, 2])

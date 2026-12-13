@@ -52,7 +52,7 @@ _cache_lock = threading.Lock()
 CACHE_TTL = 60   # refresh every 1 minute
 
 def get_jobs_data():
-    """Fetch jobs from DB, cached"""
+    """Cache all stored records. Only Find Jobs applies the availability filter."""
     with _cache_lock:
         if _data_cache["df"] is not None and (time.time() - _data_cache["ts"]) < CACHE_TTL:
             return _data_cache["df"]
@@ -78,7 +78,6 @@ def _load_jobs_from_db():
         employment_type, job_level, experience_years, education_level,
         posted_date, deadline, scraped_at, is_active, source_url
     FROM jobs
-    WHERE is_active = true
     ORDER BY scraped_at DESC
     """
 
@@ -200,7 +199,8 @@ def visible_listings(df):
     added = df.scraped_at + pd.Timedelta(hours=2)
     published = df.posted_date.fillna(added) if "posted_date" in df else added
     recent = published.between(today - pd.Timedelta(days=29), today + pd.Timedelta(days=1), inclusive="left")
-    return df.loc[df.days_to_deadline.ge(0) | (df.deadline.isna() & recent)]
+    available = df.days_to_deadline.ge(0) | (df.deadline.isna() & recent)
+    return df.loc[df.is_active.eq(True) & available]
 
 
 def create_job_seeker_page():
@@ -676,61 +676,149 @@ def _known(values):
     return values.mask(values.str.lower().isin(["", "empty", "unknown", "n/a", "not specified"]))
 
 
+def _insight(label, value, detail):
+    return html.Article([html.Div(label), html.Strong(value), html.Small(detail)],
+                        className="insight")
+
+
+def _leader(label, values):
+    counts = values.value_counts()
+    if counts.empty:
+        return _insight(label, "Unavailable", "No labels recorded")
+    top = counts.max()
+    leaders = counts[counts == top]
+    if len(leaders) > 1:
+        return _insight(label, f"{len(leaders):,} tied", f"{top:,} listings each")
+    return _insight(label, leaders.index[0], f"{top:,} listings · {top / len(values):.1%} of all listings")
+
+
+def _distribution(title, icon, counts, note, color):
+    """Show exact counts alongside the bars, including on narrow screens."""
+    total = int(counts.sum())
+    if total:
+        bars = go.Bar(
+            x=counts.values, y=counts.index.tolist(), orientation="h",
+            text=[f"{n:,}" for n in counts], textposition="outside", cliponaxis=False,
+            marker_color=color, customdata=counts.values / total,
+            hovertemplate="%{y}<br>%{x:,} listings · %{customdata:.1%}<extra></extra>",
+        )
+        fig = go.Figure(bars)
+        fig.update_layout(
+            margin=dict(l=5, r=52, t=8, b=8), plot_bgcolor="white", bargap=.42,
+            font=dict(family="system-ui", color=INK, size=12),
+            xaxis=dict(visible=False, rangemode="tozero"),
+            yaxis=dict(autorange="reversed", type="category", automargin=True, ticks="outside",
+                       ticklen=8, tickcolor="white", fixedrange=True),
+        )
+        chart = dcc.Graph(figure=fig, responsive=True, config={"displayModeBar": False},
+                          style={"height": "244px"})
+    else:
+        chart = html.P("No usable data yet.", className="rank-note")
+    return html.Section([
+        html.H2([html.I(className="fas " + icon), title], className="chart-head"),
+        html.P(note, className="rank-note"), chart,
+    ], className="chart-card", style={"--bar": color})
+
+
+def _market_patterns(df, sectors, locations):
+    posted = pd.to_datetime(df.posted_date, errors="coerce").dt.normalize()
+    window = (df.deadline.dt.normalize() - posted).dt.days
+    window = window[window.ge(0)]
+    groups = pd.cut(window, [-1, 0, 3, 7, 14, 30, float("inf")],
+                    labels=["Same day", "1–3 days", "4–7 days", "8–14 days", "15–30 days", "31+ days"])
+    weekdays = posted.dt.day_name().value_counts().reindex(
+        ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"], fill_value=0)
+    contracts = _known(df.employment_type).str.replace("-", " ", regex=False).str.lower().str.capitalize()
+    types = contracts.value_counts()
+    if len(types) > 7:
+        types = pd.concat([types.iloc[:6], pd.Series({"Remaining types": types.iloc[6:].sum()})])
+    median = window.median() if len(window) else None
+    return [
+        html.Div([
+            _leader("Most listed sector", sectors),
+            _leader("Most listed location", locations),
+            _insight("Median application window", f"{median:g} days" if median is not None else "Unavailable",
+                     f"{len(window):,} listings with valid date pairs"),
+            _insight("Deadline coverage", f"{df.deadline.notna().mean():.1%}" if len(df) else "Unavailable",
+                     f"{df.deadline.notna().sum():,} of {len(df):,} listings have a deadline"),
+        ], className="market-stats insights"),
+        html.Div([
+            _distribution("Posting weekday", "fa-calendar-days", weekdays,
+                          f"{posted.count():,} listings with a publication date.", GREEN),
+            _distribution("Time to apply", "fa-hourglass-half", groups.value_counts(sort=False),
+                          f"{len(window):,} listings with a deadline on or after publication.", "#5375bc"),
+            _distribution("Employment type", "fa-briefcase", types,
+                          f"{contracts.count():,} listings specify an employment type.", "#7761b7"),
+        ], className="patterns"),
+    ]
+
+
 def create_market_insights_page():
     df = get_jobs_data()
-    active = visible_listings(df)
-    companies = _known(active.company)
-    sectors = _known(active.sector).replace(SECTOR_LABELS)
-    sources = _known(active.source).replace(SOURCE_LABELS)
-    locations = _known(active.district)
-    closing = active.time_to_deadline.le(pd.Timedelta(days=7)).sum()
+    companies = _known(df.company)
+    sectors = _known(df.sector).replace(SECTOR_LABELS)
+    sources = _known(df.source).replace(SOURCE_LABELS)
+    locations = _known(df.district)
     return html.Main([
         html.Div([
             html.Div([
                 html.Div("Market insights", className="hero-eyebrow"),
                 html.H1("Rwanda’s job market", className="section-title"),
-                html.P("Includes listings with upcoming deadlines and those without a deadline posted or first seen in the last 30 days."),
+                html.P("All listings in the database, including expired, inactive and undated records."),
             ]),
             dcc.Link(["Browse jobs ", html.I(className="fas fa-arrow-right")], href="/", className="apply-btn"),
         ], className="market-intro"),
         html.Div([
-            _metric_card("fa-briefcase", f"{len(active):,}", "Listings", GREEN_TINT, GREEN),
+            _metric_card("fa-briefcase", f"{len(df):,}", "Total listings", GREEN_TINT, GREEN),
             _metric_card("fa-building", f"{companies.nunique():,}", "Employer names", "#e7efff", "#345caa"),
             _metric_card("fa-layer-group", f"{sectors.nunique():,}", "Sectors", "#f1eaff", "#6944ac"),
-            _metric_card("fa-clock", f"{closing:,}", "Closing in 7 days", SUN_TINT, "#905808"),
+            _metric_card("fa-globe", f"{sources.nunique():,}", "Job boards", SUN_TINT, "#905808"),
         ], className="market-stats"),
+        *_market_patterns(df, sectors, locations),
+        html.Section([
+            html.Div([
+                html.H2([html.I(className="fas fa-chart-column"), "Listing history"], className="chart-head"),
+                dcc.RadioItems(id="history-days", options=[{"label": "All time", "value": "all"}] +
+                               [{"label": f"{n} days", "value": n} for n in (7, 30, 90)],
+                               value="all", className="history-period"),
+            ], className="history-head"),
+            html.P("Based on collection dates. All time shows monthly totals. Shorter periods show daily totals. Listings without collection dates are excluded from this chart.",
+                   className="rank-note"),
+            dcc.Graph(id="history-chart", responsive=True, config={"displayModeBar": False},
+                      style={"height": "250px"}),
+        ], className="chart-card history"),
         html.Div([
             _rankings("Listings by employer", "fa-building", companies, GREEN),
             _rankings("Listings by sector", "fa-layer-group", sectors, "#5375bc"),
             _rankings("Listings by location", "fa-location-dot", locations, "#7761b7"),
             _rankings("Listings by job board", "fa-globe", sources, "#15848c"),
-        ], className="market-grid") if len(active) else html.Div("No open listings to compare.", className="empty-state"),
-        html.Section([
-            html.Div([
-                html.H2([html.I(className="fas fa-chart-column"), "Listing history"], className="chart-head"),
-                dcc.RadioItems(id="history-days", options=[{"label": f"{n} days", "value": n} for n in (7, 30, 90)],
-                               value=30, className="history-period"),
-            ], className="history-head"),
-            html.P("Listings added each day, including those now past deadline. Gaps can reflect missed scraper runs.",
-                   className="rank-note"),
-            dcc.Graph(id="history-chart", responsive=True, config={"displayModeBar": False},
-                      style={"height": "250px"}),
-        ], className="chart-card history"),
+        ], className="market-grid") if len(df) else html.Div("No listings recorded yet.", className="empty-state"),
         page_footer(),
     ], className="page-wrap market")
 
 
 @callback(Output("history-chart", "figure"), Input("history-days", "value"))
 def listing_history(days):
-    dates = pd.to_datetime(get_jobs_data().scraped_at, utc=True).dt.tz_convert("Africa/Kigali").dt.date
-    today = pd.Timestamp.now("Africa/Kigali").date()
-    period = pd.date_range(end=today, periods=days if days in (7, 30, 90) else 30)
-    counts = dates.value_counts().reindex(period.date, fill_value=0)
+    dates = pd.to_datetime(get_jobs_data().scraped_at, utc=True, errors="coerce").dropna()
+    dates = dates.dt.tz_convert("Africa/Kigali").dt.tz_localize(None)
+    today = pd.Timestamp.now("Africa/Kigali").tz_localize(None).normalize()
+    if days in (7, 30, 90):
+        period = pd.date_range(end=today, periods=days)
+        buckets = dates.dt.normalize()
+        label = "%d %b %Y"
+        tick = "%d %b"
+    else:
+        buckets = dates.dt.to_period("M").dt.to_timestamp()
+        month = today.replace(day=1)
+        start = buckets.min() if not buckets.empty else month
+        period = pd.date_range(start, max(month, start, buckets.max()), freq="MS")
+        label = tick = "%b %Y"
+    counts = buckets.value_counts().reindex(period, fill_value=0)
     fig = go.Figure(go.Bar(x=period, y=counts.values, marker_color=GREEN,
-                           hovertemplate="%{x|%d %b %Y} · %{y} listings<extra></extra>"))
+                           hovertemplate="%{x|" + label + "} · %{y} listings<extra></extra>"))
     fig.update_layout(margin=dict(l=5, r=12, t=12, b=10), plot_bgcolor="white",
                       font=dict(family="system-ui", color=MUTED), bargap=.24,
-                      xaxis=dict(tickformat="%d %b", nticks=6, automargin=True),
+                      xaxis=dict(tickformat=tick, nticks=6, automargin=True),
                       yaxis=dict(rangemode="tozero", gridcolor="#e7eef2", automargin=True, dtick=1 if counts.max() < 6 else None, tickformat="d"))
     if not counts.sum():
         fig.add_annotation(text="No listings recorded in this period", showarrow=False,

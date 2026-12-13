@@ -223,3 +223,18 @@ h2{font-size:19px}
 .job-card{padding:14px}
 .actions .apply-btn{font-size:12px;padding:9px}
 }
+.history-period{flex-wrap:wrap}
+.market-intro{padding:20px 26px}
+.market-intro .section-title{font-size:28px;margin:3px 0 5px;letter-spacing:-1px}
+.market-stats,.patterns{gap:14px;margin:14px 0}
+.insight{background:#e4f3f1;border-radius:14px;padding:16px 20px;overflow-wrap:anywhere}
+.insight:nth-child(2){background:#e8effc}
+.insight:nth-child(3){background:#efeafa}
+.insight:nth-child(4){background:#fff2d9}
+.insight div{font-size:13px;font-weight:600}
+.insight strong{display:block;font-size:21px;letter-spacing:-.45px;margin:4px 0}
+.insight small{color:#41586b}
+.patterns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.patterns .rank-note{margin-top:6px}
+@media(max-width:1100px){.patterns{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:740px){.insight{padding:12px}.insight strong{font-size:17px}.history-period label{padding:6px}}
