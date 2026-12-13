@@ -54,12 +54,28 @@ def fetch(url):
         pool.close()
 
 
+def redirect(url, headers):
+    target = urlsplit(urljoin(url, headers.get('location','')))
+    if (target.scheme != 'https' or target.netloc != target.hostname or
+            target.hostname.removeprefix('www.') != urlsplit(url).hostname.removeprefix('www.')):
+        raise PermissionError('External redirect')
+    return target._replace(fragment='').geturl()
+
+
 def permitted(url, cache=None):
     root = urljoin(url, '/robots.txt')
     if cache is not None and root in cache:
         code, data, _ = cache[root]
     else:
-        code, data, headers = fetch(root)
+        policy = root
+        for _ in range(4):
+            code, data, headers = fetch(policy)
+            if code not in (301,302,303,307,308):
+                break
+            policy = redirect(policy, headers)
+            if urlsplit(policy).path != '/robots.txt':
+                raise PermissionError('robots redirect')
+
         if cache is not None:
             cache[root] = code, data, headers
     if code in (404, 410):
@@ -75,6 +91,17 @@ def permitted(url, cache=None):
     if not rules.can_fetch(AGENT,url) or delay > 15:
         raise PermissionError('robots policy')
     return delay
+
+
+def read_page(url, cache=None):
+    cache = {} if cache is None else cache
+    for _ in range(4):
+        time.sleep(permitted(url,cache))
+        code, body, headers = fetch(url)
+        if code not in (301,302,303,307,308):
+            return url,code,body,headers
+        url = redirect(url,headers)
+    raise PermissionError('Redirect limit')
 
 
 def links(data, url):
@@ -101,8 +128,7 @@ def check(row):
     url = 'https://'+row['host']+'/'
     result = dict(host=row['host'], links=[])
     try:
-        time.sleep(permitted(url))
-        code, body, headers = fetch(url)
+        url, code, body, headers = read_page(url)
         if code == 200 and 'html' in headers.get('content-type',''):
             result['links'] = links(body,url)
             result['status'] = 'Review links' if result['links'] else 'No link detected'

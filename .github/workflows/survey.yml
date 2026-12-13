@@ -1,0 +1,29 @@
+name: Weekly Rwanda career and portal survey
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '20 0 * * 6'
+permissions:
+  contents: read
+concurrency: career-survey
+jobs:
+  assess:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install beautifulsoup4 urllib3 certifi
+      - run: python survey.py ${{ matrix.part }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: survey-${{ matrix.part }}
+          path: survey-*.jsonl
