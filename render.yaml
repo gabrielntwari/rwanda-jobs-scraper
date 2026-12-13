@@ -3,7 +3,7 @@ services:
     name: rwanda-jobs-dashboard
     runtime: python
     plan: free
-    buildCommand: pip install -r requirements_dashboard.txt
+    buildCommand: pip install -r requirements_render.txt
     startCommand: gunicorn multi_page_dashboard:server --bind 0.0.0.0:$PORT
     envVars:
       - key: DATABASE_URL

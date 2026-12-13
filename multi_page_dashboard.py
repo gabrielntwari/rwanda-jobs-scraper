@@ -89,7 +89,7 @@ def _load_jobs_from_db():
 
     df['posted_date'] = pd.to_datetime(df['posted_date'], errors='coerce')
     df['deadline'] = pd.to_datetime(df['deadline'], errors='coerce')
-    df['scraped_at'] = pd.to_datetime(df['scraped_at'])
+    df['scraped_at'] = pd.to_datetime(df["scraped_at"], utc=True).dt.tz_localize(None)
 
     # Midnight deadlines are really "end of that day"
     midnight_mask = (
@@ -102,7 +102,7 @@ def _load_jobs_from_db():
         df.loc[midnight_mask, 'deadline'] + pd.Timedelta(hours=23, minutes=59, seconds=59)
     )
 
-    df['time_to_deadline'] = df['deadline'] - pd.Timestamp.now()
+    df['time_to_deadline'] = df['deadline'] - pd.Timestamp.now('Africa/Kigali').tz_localize(None)
     df['days_to_deadline'] = df['time_to_deadline'].dt.days
 
     with _cache_lock:
@@ -126,10 +126,10 @@ SOURCE_LABELS = {
 INK        = "#12211A"   # green-black text
 PAPER      = "#F6F5EF"   # warm paper background
 CARD       = "#FFFFFF"
-GREEN      = "#0E7A54"   # primary — Rwanda green
-GREEN_DEEP = "#0A3D2C"   # navbar / footer / display headings
+GREEN      = "#007E75"   # primary — Rwanda green
+GREEN_DEEP = "#12324C"   # navbar / footer / display headings
 GREEN_TINT = "#E4F0E9"
-SUN        = "#F2B705"   # accent — sun yellow (used sparingly)
+SUN        = "#EEAC38"   # accent — sun yellow (used sparingly)
 SUN_TINT   = "#FBF1D3"
 CLAY       = "#C43D2E"   # urgency red
 CLAY_TINT  = "#FAE9E6"
@@ -137,670 +137,30 @@ MUTED      = "#5E6E64"
 LINE       = "#E3E5DD"
 
 # Categorical palette for charts
-CHART_COLORS = [GREEN, SUN, "#2E9E6F", CLAY, GREEN_DEEP, "#7FC29B", "#8C6D1F", MUTED]
-GREEN_SCALE  = [[0, "#BFE3D0"], [0.5, "#2E9E6F"], [1, GREEN_DEEP]]
+CHART_COLORS = [GREEN, SUN, "#249D99", CLAY, GREEN_DEEP, "#7FC29B", "#8C6D1F", MUTED]
+GREEN_SCALE  = [[0, "#BFE3D0"], [0.5, "#249D99"], [1, GREEN_DEEP]]
 
-# Imigongo-inspired chevron band (alternating sun / green triangles)
-IMIGONGO_SVG = (
-    "data:image/svg+xml,"
-    "%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='10' viewBox='0 0 28 10'%3E"
-    "%3Cpath d='M0 10 L7 1 L14 10 Z' fill='%23F2B705'/%3E"
-    "%3Cpath d='M14 10 L21 1 L28 10 Z' fill='%230E7A54'/%3E"
-    "%3C/svg%3E"
-)
-
-# ============================================================================
-# APP INIT
-# ============================================================================
-
-app = dash.Dash(__name__, external_stylesheets=[
-    dbc.themes.BOOTSTRAP,
-    "https://use.fontawesome.com/releases/v6.1.1/css/all.css",
-], suppress_callback_exceptions=True,
-   meta_tags=[{"name": "viewport", "content": "width=device-width, initial-scale=1"},
-              {"name": "theme-color", "content": "#0A3D2C"}])
+app = dash.Dash(__name__, suppress_callback_exceptions=True,
+    meta_tags=[{"name": "viewport", "content": "width=device-width, initial-scale=1"}])
 app.title = "Rwanda Jobs Portal"
 server = app.server  # Required for Gunicorn: gunicorn multi_page_dashboard:server
-
-app.index_string = '''
-<!DOCTYPE html>
-<html>
-    <head>
-        {%metas%}
-        <title>{%title%}</title>
-        {%favicon%}
-        {%css%}
-        <style>
-            @import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700;12..96,800&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap');
-
-            :root {
-                --ink: #12211A;
-                --paper: #F6F5EF;
-                --card: #FFFFFF;
-                --green: #0E7A54;
-                --green-deep: #0A3D2C;
-                --green-tint: #E4F0E9;
-                --sun: #F2B705;
-                --sun-tint: #FBF1D3;
-                --clay: #C43D2E;
-                --clay-tint: #FAE9E6;
-                --muted: #5E6E64;
-                --line: #E3E5DD;
-                --radius: 14px;
-                --shadow-sm: 0 1px 2px rgba(18,33,26,0.05);
-                --shadow-md: 0 10px 30px rgba(10,61,44,0.10);
-                --display: 'Bricolage Grotesque', 'DM Sans', sans-serif;
-                --body: 'DM Sans', system-ui, sans-serif;
-                --pad-x: clamp(1rem, 4vw, 3.5rem);
-            }
-
-            *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-            /* Fluid type: 15px on small phones -> 16px at 1200px -> 18px at 1920px -> caps at 20px.
-               Everything is sized in rem, so the whole UI scales with this one rule. */
-            html { font-size: clamp(15px, 12.7px + 0.28vw, 20px); }
-            body {
-                background: var(--paper);
-                font-family: var(--body);
-                color: var(--ink);
-                min-height: 100vh;
-                -webkit-font-smoothing: antialiased;
-            }
-            h1, h2, h3, h4, h5 { font-family: var(--display); color: var(--ink); }
-            a { color: var(--green); }
-            :focus-visible { outline: 3px solid var(--sun); outline-offset: 2px; border-radius: 4px; }
-
-            /* ══ SIGNATURE: imigongo chevron band ══ */
-            .imigongo-band {
-                height: 10px;
-                background-color: var(--green-deep);
-                background-image: url("''' + IMIGONGO_SVG + '''");
-                background-repeat: repeat-x;
-                background-position: bottom left;
-            }
-
-            /* ══ NAVBAR ══ */
-            .top-navbar {
-                background: var(--green-deep);
-                padding: 0 var(--pad-x);
-                min-height: 62px;
-                display: flex;
-                align-items: center;
-                justify-content: space-between;
-                gap: 1rem;
-                position: sticky;
-                top: 0;
-                z-index: 1000;
-                flex-wrap: wrap;
-            }
-            .nav-brand {
-                font-family: var(--display);
-                font-size: 1.15rem;
-                font-weight: 700;
-                color: #fff;
-                text-decoration: none;
-                display: flex;
-                align-items: center;
-                gap: 0.55rem;
-                letter-spacing: -0.01em;
-                padding: 0.6rem 0;
-            }
-            .nav-brand:hover { color: #fff; }
-            .nav-brand .brand-mark {
-                width: 30px; height: 30px;
-                border-radius: 8px;
-                background: var(--sun);
-                color: var(--green-deep);
-                display: flex; align-items: center; justify-content: center;
-                font-size: 0.85rem;
-            }
-            .nav-brand .brand-accent { color: var(--sun); }
-            .nav-links { display: flex; gap: 0.25rem; overflow-x: auto; }
-            .nav-pill {
-                color: rgba(255,255,255,0.72);
-                text-decoration: none;
-                font-size: 0.9rem;
-                font-weight: 500;
-                padding: 0.45rem 0.9rem;
-                border-radius: 999px;
-                transition: background 0.15s, color 0.15s;
-                display: flex;
-                align-items: center;
-                gap: 6px;
-                white-space: nowrap;
-            }
-            .nav-pill:hover { background: rgba(255,255,255,0.10); color: #fff; }
-
-            /* ══ PAGE SHELL ══ */
-            .page-wrap {
-                width: 100%;
-                max-width: 1720px;
-                margin: 0 auto;
-                padding: clamp(1.25rem, 3vw, 2.5rem) var(--pad-x) 0;
-                min-height: calc(100vh - 72px);
-            }
-
-            /* ══ HERO ══ */
-            .hero {
-                position: relative;
-                background: var(--card);
-                border: 1px solid var(--line);
-                border-radius: 20px;
-                padding: clamp(1.5rem, 4vw, 3rem);
-                margin-bottom: 1.5rem;
-                overflow: hidden;
-                box-shadow: var(--shadow-sm);
-            }
-            .hero::after {           /* faint chevron watermark, hero corner */
-                content: "";
-                position: absolute;
-                right: -40px; top: -20px;
-                width: 340px; height: 220px;
-                background-image: url("''' + IMIGONGO_SVG + '''");
-                background-size: 56px 20px;
-                opacity: 0.07;
-                transform: rotate(-8deg);
-                pointer-events: none;
-            }
-            .hero-eyebrow {
-                font-size: 0.78rem;
-                font-weight: 700;
-                letter-spacing: 0.14em;
-                text-transform: uppercase;
-                color: var(--green);
-                margin-bottom: 0.6rem;
-                display: flex; align-items: center; gap: 0.6rem;
-            }
-            .hero-eyebrow::before {
-                content: "";
-                width: 26px; height: 10px;
-                background-image: url("''' + IMIGONGO_SVG + '''");
-                background-size: 28px 10px;
-                display: inline-block;
-            }
-            .hero-title {
-                font-size: clamp(1.9rem, 4.5vw, 3.1rem);
-                font-weight: 800;
-                letter-spacing: -0.02em;
-                line-height: 1.08;
-                color: var(--green-deep);
-                margin-bottom: 0.6rem;
-            }
-            .hero-title .accent {
-                color: var(--green);
-                font-style: italic;
-            }
-            .hero-sub {
-                font-size: 1.02rem;
-                color: var(--muted);
-                margin-bottom: 1.4rem;
-                max-width: 56ch;
-            }
-
-            /* Search inside hero */
-            .search-hero {
-                background: var(--paper);
-                border: 2px solid var(--line);
-                border-radius: 999px;
-                padding: 0.3rem 0.3rem 0.3rem 1.25rem;
-                display: flex;
-                align-items: center;
-                gap: 0.75rem;
-                max-width: 720px;
-                transition: border-color 0.2s, box-shadow 0.2s;
-            }
-            .search-hero:focus-within {
-                border-color: var(--green);
-                box-shadow: 0 0 0 4px rgba(14,122,84,0.12);
-            }
-            .search-hero .fa-search { color: var(--muted); flex-shrink: 0; }
-            .search-hero input {
-                border: none !important;
-                outline: none !important;
-                box-shadow: none !important;
-                font-size: 1rem !important;
-                font-family: var(--body);
-                color: var(--ink) !important;
-                background: transparent !important;
-                flex: 1;
-                min-width: 0;
-                padding: 0.6rem 0 !important;
-            }
-            .search-hero input::placeholder { color: #9AA69E; }
-            .search-btn {
-                background: var(--green) !important;
-                border: none !important;
-                border-radius: 999px !important;
-                color: #fff !important;
-                font-weight: 600 !important;
-                font-size: 0.95rem !important;
-                padding: 0.65rem 1.6rem !important;
-                white-space: nowrap;
-                transition: background 0.2s !important;
-            }
-            .search-btn:hover { background: var(--green-deep) !important; }
-
-            /* Stat strip inside hero */
-            .stat-strip {
-                display: flex;
-                flex-wrap: wrap;
-                gap: 0.5rem 2.25rem;
-                margin-top: 1.4rem;
-            }
-            .stat-item { display: flex; align-items: baseline; gap: 0.5rem; }
-            .stat-number {
-                font-family: var(--display);
-                font-size: clamp(1.5rem, 3vw, 2.1rem);
-                font-weight: 800;
-                letter-spacing: -0.02em;
-                color: var(--green-deep);
-                line-height: 1;
-            }
-            .stat-number.stat-sun  { color: #8C6D1F; }
-            .stat-number.stat-clay { color: var(--clay); }
-            .stat-label { font-size: 0.9rem; color: var(--muted); font-weight: 500; }
-
-            /* ══ FILTER ROW ══ */
-            .filter-row {
-                background: var(--card);
-                border: 1px solid var(--line);
-                border-radius: var(--radius);
-                padding: 0.85rem 1.1rem;
-                display: flex;
-                align-items: center;
-                gap: 0.6rem;
-                flex-wrap: wrap;
-                margin-bottom: 1.5rem;
-                box-shadow: var(--shadow-sm);
-            }
-            .filter-label {
-                font-size: 0.82rem;
-                font-weight: 700;
-                letter-spacing: 0.1em;
-                text-transform: uppercase;
-                color: var(--muted);
-                white-space: nowrap;
-                margin-right: 0.25rem;
-            }
-            .filter-row > div { flex: 1 1 160px; min-width: 150px; }
-            #reset-btn {
-                flex: 0 0 auto !important;
-                background: transparent !important;
-                border: 1.5px solid var(--line) !important;
-                color: var(--muted) !important;
-                border-radius: 999px !important;
-                font-size: 0.85rem !important;
-                font-weight: 600 !important;
-                padding: 0.42rem 1rem !important;
-                white-space: nowrap;
-                transition: border-color 0.15s, color 0.15s !important;
-            }
-            #reset-btn:hover { border-color: var(--green) !important; color: var(--green) !important; }
-
-            /* ══ MAIN SPLIT: sidebar + results ══ */
-            .main-split {
-                display: flex;
-                gap: 1.5rem;
-                align-items: flex-start;
-                width: 100%;
-            }
-            .side-col { width: clamp(220px, 18vw, 280px); flex-shrink: 0; }
-            .results-col { flex: 1; min-width: 0; }
-
-            /* ══ SIDEBAR ══ */
-            .sidebar-panel {
-                background: var(--card);
-                border: 1px solid var(--line);
-                border-radius: var(--radius);
-                padding: 1.25rem;
-                box-shadow: var(--shadow-sm);
-            }
-            .sidebar-section-title {
-                font-size: 0.78rem;
-                font-weight: 700;
-                letter-spacing: 0.12em;
-                text-transform: uppercase;
-                color: var(--green);
-                margin: 1.1rem 0 0.5rem;
-                padding-top: 1rem;
-                border-top: 1px dashed var(--line);
-            }
-            .sidebar-panel .sidebar-section-title:first-child { margin-top: 0; padding-top: 0; border-top: none; }
-            .sidebar-panel label {
-                display: flex; align-items: center;
-                font-size: 0.95rem; color: var(--ink);
-                padding: 0.22rem 0; cursor: pointer;
-            }
-            .trend-badge {
-                display: inline-block;
-                background: var(--green-tint);
-                color: var(--green-deep);
-                font-size: 0.85rem;
-                font-weight: 600;
-                padding: 0.3em 0.75em;
-                border-radius: 999px;
-                margin: 0 4px 6px 0;
-                cursor: pointer;
-                transition: background 0.15s, color 0.15s;
-            }
-            .trend-badge:hover { background: var(--green); color: #fff; }
-
-            .contact-card {
-                background: var(--green-deep);
-                border-radius: var(--radius);
-                padding: 1.25rem;
-                margin-top: 1rem;
-                background-image: url("''' + IMIGONGO_SVG + '''");
-                background-repeat: repeat-x;
-                background-position: bottom left;
-            }
-            .contact-title {
-                font-size: 0.72rem;
-                font-weight: 700;
-                color: rgba(255,255,255,0.75);
-                text-transform: uppercase;
-                letter-spacing: 0.1em;
-                margin-bottom: 0.8rem;
-            }
-            .contact-icons { display: flex; gap: 8px; padding-bottom: 0.6rem; }
-            .contact-icon {
-                width: 2.4rem; height: 2.4rem;
-                border-radius: 10px;
-                display: flex; align-items: center; justify-content: center;
-                font-size: 1rem;
-                color: var(--green-deep);
-                background: rgba(255,255,255,0.92);
-                text-decoration: none;
-                transition: transform 0.15s, background 0.15s;
-            }
-            .contact-icon:hover { transform: translateY(-2px); background: var(--sun); color: var(--green-deep); }
-
-            /* ══ RESULTS BAR ══ */
-            .results-count {
-                font-size: 0.98rem;
-                font-weight: 500;
-                color: var(--muted);
-                margin-bottom: 1.1rem;
-            }
-            .results-count .count-strong {
-                font-family: var(--display);
-                font-weight: 700;
-                color: var(--green);
-            }
-
-            /* ══ JOB CARDS ══ */
-            .job-card {
-                background: var(--card) !important;
-                border: 1px solid var(--line) !important;
-                border-radius: var(--radius) !important;
-                height: 100%;
-                transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
-                overflow: hidden;
-            }
-            .job-card:hover {
-                transform: translateY(-3px);
-                border-color: var(--green) !important;
-                box-shadow: var(--shadow-md);
-            }
-            .job-card .card-body {
-                padding: 1.4rem !important;
-                display: flex;
-                flex-direction: column;
-                height: 100%;
-            }
-            .deadline-chip {
-                align-self: flex-start;
-                font-size: 0.8rem;
-                font-weight: 700;
-                padding: 0.3em 0.85em;
-                border-radius: 999px;
-                margin-bottom: 0.8rem;
-                white-space: nowrap;
-            }
-            .chip-urgent  { background: var(--clay-tint); color: var(--clay); }
-            .chip-warning { background: var(--sun-tint);  color: #8C6D1F; }
-            .chip-ok      { background: var(--green-tint); color: var(--green); }
-            .chip-none    { background: #EEF0EA; color: var(--muted); }
-            .chip-urgent .fa-circle, .pulse { animation: pulse 1.5s infinite; }
-            .chips-top { display: flex; flex-wrap: wrap; gap: 6px; }
-            .chip-new { background: var(--sun); color: var(--green-deep); }
-
-            .job-title {
-                font-family: var(--display);
-                font-size: 1.15rem !important;
-                font-weight: 700 !important;
-                letter-spacing: -0.01em;
-                color: var(--green-deep) !important;
-                line-height: 1.3 !important;
-                margin-bottom: 0.25rem !important;
-            }
-            .job-company {
-                font-size: 0.95rem;
-                color: var(--muted);
-                font-weight: 500;
-                margin-bottom: 0.85rem;
-                display: flex; align-items: center; gap: 6px;
-            }
-            .badges-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 0.9rem; }
-            .job-badge {
-                font-size: 0.8rem;
-                font-weight: 600;
-                padding: 0.32em 0.8em;
-                border-radius: 999px;
-                white-space: nowrap;
-                display: inline-flex; align-items: center; gap: 4px;
-            }
-            .badge-sector   { background: var(--green-tint); color: var(--green-deep); }
-            .badge-location { background: var(--sun-tint); color: #8C6D1F; }
-            .badge-source   { background: #EEF0EA; color: var(--muted); }
-
-            .job-meta {
-                font-size: 0.88rem;
-                color: var(--muted);
-                line-height: 1.55;
-                margin-bottom: 1rem;
-            }
-            .job-meta strong { color: var(--ink); font-weight: 600; }
-
-            .apply-btn {
-                display: block;
-                text-align: center;
-                text-decoration: none;
-                background: var(--green);
-                color: #fff !important;
-                border-radius: 10px;
-                font-weight: 600;
-                font-size: 0.98rem;
-                padding: 0.7rem 1rem;
-                margin-top: auto;
-                transition: background 0.2s;
-            }
-            .apply-btn:hover { background: var(--green-deep); }
-            .deadline-line {
-                font-size: 0.8rem;
-                color: #9AA69E;
-                text-align: center;
-                margin-top: 0.55rem;
-                margin-bottom: 0;
-            }
-
-            /* ══ LOAD MORE ══ */
-            .load-more-btn {
-                background: transparent !important;
-                border: 2px solid var(--green) !important;
-                border-radius: 999px !important;
-                color: var(--green) !important;
-                font-weight: 600 !important;
-                font-size: 0.95rem !important;
-                padding: 0.75rem 1.5rem !important;
-                width: 100%;
-                transition: background 0.2s, color 0.2s !important;
-                margin-top: 0.75rem;
-            }
-            .load-more-btn:hover { background: var(--green) !important; color: #fff !important; }
-
-            /* ══ EMPTY STATE ══ */
-            .empty-state {
-                background: var(--card);
-                border: 1px dashed var(--line);
-                border-radius: var(--radius);
-                padding: 3rem 1.5rem;
-                text-align: center;
-                color: var(--muted);
-            }
-            .empty-state .fa-seedling { font-size: 2rem; color: var(--green); margin-bottom: 0.8rem; }
-            .empty-state h4 { color: var(--green-deep); margin-bottom: 0.4rem; }
-
-            /* ══ INSIGHTS PAGE ══ */
-            .section-title {
-                font-size: clamp(1.5rem, 3vw, 2.1rem);
-                font-weight: 800;
-                letter-spacing: -0.02em;
-                color: var(--green-deep);
-                margin-bottom: 0.3rem;
-            }
-            .section-sub { color: var(--muted); margin-bottom: 1.5rem; }
-            .metric-card {
-                background: var(--card);
-                border: 1px solid var(--line);
-                border-radius: var(--radius);
-                padding: 1.25rem 1.4rem;
-                height: 100%;
-                box-shadow: var(--shadow-sm);
-                display: flex; align-items: center; gap: 1rem;
-            }
-            .metric-icon {
-                width: 46px; height: 46px; border-radius: 12px;
-                display: flex; align-items: center; justify-content: center;
-                font-size: 1.1rem; flex-shrink: 0;
-            }
-            .metric-num {
-                font-family: var(--display);
-                font-size: 1.7rem; font-weight: 800; letter-spacing: -0.02em;
-                color: var(--green-deep); line-height: 1.1;
-            }
-            .metric-label { font-size: 0.85rem; color: var(--muted); font-weight: 500; }
-            .chart-card {
-                background: var(--card);
-                border: 1px solid var(--line);
-                border-radius: var(--radius);
-                box-shadow: var(--shadow-sm);
-                height: 100%;
-                overflow: hidden;
-            }
-            .chart-card .chart-head {
-                padding: 1rem 1.4rem 0.25rem;
-                font-family: var(--display);
-                font-weight: 700;
-                font-size: 1.05rem;
-                color: var(--green-deep);
-                display: flex; align-items: center; gap: 8px;
-            }
-            .chart-card .chart-head i { color: var(--green); font-size: 0.9rem; }
-
-            /* ══ FOOTER ══ */
-            .page-footer {
-                margin-top: 3rem;
-                background: var(--green-deep);
-                margin-left: calc(-1 * var(--pad-x));
-                margin-right: calc(-1 * var(--pad-x));
-                padding: 1.4rem var(--pad-x);
-                display: flex;
-                justify-content: space-between;
-                align-items: center;
-                gap: 1rem;
-                flex-wrap: wrap;
-            }
-            .footer-text { font-size: 0.85rem; color: rgba(255,255,255,0.65); }
-            .footer-links { display: flex; gap: 1.25rem; flex-wrap: wrap; }
-            .footer-link { font-size: 0.85rem; color: rgba(255,255,255,0.85); text-decoration: none; font-weight: 500; }
-            .footer-link:hover { color: var(--sun); }
-
-            /* ══ SCROLLBAR ══ */
-            ::-webkit-scrollbar { width: 8px; height: 8px; }
-            ::-webkit-scrollbar-track { background: var(--paper); }
-            ::-webkit-scrollbar-thumb { background: #C9D4CC; border-radius: 4px; }
-            ::-webkit-scrollbar-thumb:hover { background: var(--green); }
-
-            /* ══ DASH DROPDOWNS ══ */
-            .Select-control, .Select--single > .Select-control {
-                border: 1.5px solid var(--line) !important;
-                border-radius: 10px !important;
-                font-size: 0.92rem !important;
-                min-height: 40px !important;
-                background: var(--paper) !important;
-            }
-            .Select-value-label, .Select-placeholder { font-size: 0.92rem !important; color: var(--ink) !important; line-height: 38px !important; }
-            .Select-control:hover, .is-focused:not(.is-open) > .Select-control { border-color: var(--green) !important; box-shadow: none !important; }
-            .Select-menu-outer { border-radius: 10px !important; border-color: var(--line) !important; font-size: 0.92rem !important; z-index: 1050 !important; }
-            .VirtualizedSelectFocusedOption { background: var(--green-tint) !important; }
-
-            /* ══ ANIMATIONS ══ */
-            @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.45} }
-            @keyframes fadeUp {
-                from { opacity: 0; transform: translateY(10px); }
-                to   { opacity: 1; transform: translateY(0); }
-            }
-            .job-card { animation: fadeUp 0.25s ease both; }
-            @media (prefers-reduced-motion: reduce) {
-                *, *::before, *::after { animation: none !important; transition: none !important; }
-            }
-
-            /* ══ RESPONSIVE ══ */
-            @media (min-width: 1600px) {
-                :root { --pad-x: clamp(2rem, 4vw, 5rem); }
-                .side-col { width: clamp(260px, 16vw, 330px); }
-                .search-hero { max-width: 860px; }
-                .hero-sub { font-size: 1.1rem; }
-                .main-split { gap: 2rem; }
-            }
-            @media (max-width: 991px) {
-                .main-split { flex-direction: column; }
-                .side-col { width: 100%; order: 2; }
-                .results-col { width: 100%; order: 1; }
-                .sidebar-panel { display: flex; flex-wrap: wrap; gap: 0 2rem; }
-                .sidebar-panel > * { flex: 1 1 40%; }
-                .sidebar-section-title { border-top: none; padding-top: 0; }
-            }
-            @media (max-width: 575px) {
-                .search-btn .btn-text { display: none; }
-                .search-btn { padding: 0.65rem 1rem !important; }
-                .stat-strip { gap: 0.4rem 1.5rem; }
-                .filter-row > div { flex: 1 1 100%; }
-                .page-footer { justify-content: center; text-align: center; }
-            }
-        </style>
-    </head>
-    <body>
-        {%app_entry%}
-        <footer>
-            {%config%}
-            {%scripts%}
-            {%renderer%}
-        </footer>
-    </body>
-</html>
-'''
-
-# ============================================================================
-# NAVBAR + APP SHELL
-# ============================================================================
 
 navbar = html.Div([
     html.Div([
         html.A([
             html.Span(html.I(className="fas fa-briefcase"), className="brand-mark"),
-            html.Span(["Rwanda", html.Span("Jobs", className="brand-accent"), " Portal"])
+            html.Span(["Rwanda", html.Span("Jobs", className="brand-accent"), ""])
         ], href="/", className="nav-brand"),
         html.Div([
             dcc.Link([html.I(className="fas fa-search"), " Find Jobs"],
                      href="/", className="nav-pill", id="nav-jobs"),
             dcc.Link([html.I(className="fas fa-chart-line"), " Market Insights"],
                      href="/insights", className="nav-pill", id="nav-insights"),
-            dcc.Link([html.I(className="fas fa-history"), " Historical"],
+            dcc.Link([html.I(className="fas fa-history"), " Archive"],
                      href="/historical", className="nav-pill", id="nav-historical"),
         ], className="nav-links"),
-    ], className="top-navbar"),
-    html.Div(className="imigongo-band"),
+    ], className="top-navbar", id="navigation"),
+
 ])
 
 app.layout = html.Div([
@@ -809,6 +169,12 @@ app.layout = html.Div([
     navbar,
     html.Div(id='page-content'),
 ], style={"width": "100%", "minHeight": "100vh", "overflowX": "hidden"})
+
+
+@callback(Output("navigation", "className"), Input("url", "pathname"))
+def active_nav(pathname):
+    page = {"/insights": "insights", "/historical": "historical"}.get(pathname, "jobs")
+    return "top-navbar on-" + page
 
 
 def page_footer():
@@ -836,26 +202,18 @@ def create_job_seeker_page():
     jobs_by_source = active_df['source'].value_counts()
     n_sources = active_df['source'].nunique()
 
-    three_days_ago = pd.Timestamp.now() - pd.Timedelta(days=3)
+    three_days_ago = pd.Timestamp.now("UTC").tz_localize(None) - pd.Timedelta(days=3)
     new_jobs_count = len(active_df[active_df['scraped_at'] >= three_days_ago])
 
     expiring_soon_count = len(active_df[
-        (active_df['days_to_deadline'] <= 2) & (active_df['days_to_deadline'] >= 0)])
+        (active_df['time_to_deadline'] <= pd.Timedelta(hours=48)) & (active_df['days_to_deadline'] >= 0)])
 
     return html.Div([
 
         # ── HERO: headline + search + stat strip ──
         html.Div([
-            html.Div("Akazi · Jobs · Umurimo", className="hero-eyebrow"),
-            html.H1([
-                "Find work ",
-                html.Span("in Rwanda", className="accent"),
-            ], className="hero-title"),
-            html.P(
-                f"Live openings from {max(n_sources, 1)} Rwandan job boards in one place ",
-                className="hero-sub"
-            ),
-
+            html.Div("Rwanda Jobs Portal", className="hero-eyebrow"),
+            html.H1(["Find your next ", html.Span("opportunity", className="accent")], className="hero-title"),
             # Search
             html.Div([
                 html.I(className="fas fa-search"),
@@ -863,11 +221,11 @@ def create_job_seeker_page():
                     id="search-input",
                     type="text",
                     debounce=True,
-                    placeholder="Job title, company, or keyword…",
+                    placeholder="Search by job title or company",
                 ),
                 dbc.Button([html.I(className="fas fa-search me-md-2"),
                             html.Span("Search", className="btn-text")],
-                           id="search-btn-vis", className="search-btn"),
+                           id="search-btn-vis", title="Search jobs", className="search-btn"),
             ], className="search-hero"),
 
             # Stat strip
@@ -878,35 +236,32 @@ def create_job_seeker_page():
                 ], className="stat-item"),
                 html.Div([
                     html.Span(f"{new_jobs_count}", className="stat-number stat-sun"),
-                    html.Span("new in 3 days", className="stat-label"),
+                    html.Span("added in 3 days", className="stat-label"),
                 ], className="stat-item"),
                 html.Div([
                     html.Span(f"{expiring_soon_count}", className="stat-number stat-clay"),
                     html.Span("closing in 48 h", className="stat-label"),
                 ], className="stat-item"),
                 html.Div([
-                    html.Span(
-                        jobs_by_source.index[0] if len(jobs_by_source) else "—",
-                        className="stat-number", style={'fontSize': '1.15rem', 'alignSelf': 'center'}),
-                    html.Span("top source", className="stat-label"),
+                    html.Span(str(n_sources), className="stat-number"),
+                    html.Span("job boards", className="stat-label"),
                 ], className="stat-item"),
             ], className="stat-strip"),
         ], className="hero"),
 
         # ── FILTER ROW ──
         html.Div([
-            html.Span("Refine", className="filter-label"),
+            html.Span([html.I(className="fas fa-sliders"), " Filters"], className="filter-label"),
             html.Div([
                 dcc.Dropdown(id='sector-dropdown',
                     options=[{'label': 'All sectors', 'value': 'all'}] +
-                            [{'label': s, 'value': s} for s in ['IT & Technology', 'Healthcare', 'Education',
-                             'Finance', 'Agriculture', 'Construction', 'Logistics', 'HR', 'Legal', 'NGO / Development']],
+                            [{'label': s, 'value': s} for s in sorted(active_df.sector.dropna().unique()) if s and s != 'EMPTY'],
                     value='all', clearable=False),
             ]),
             html.Div([
                 dcc.Dropdown(id='district-dropdown',
                     options=[{'label': 'All locations', 'value': 'all'}] +
-                            [{'label': d, 'value': d} for d in ['Kigali', 'Huye', 'Musanze', 'Rubavu', 'Nyagatare', 'Muhanga']],
+                            [{'label': d, 'value': d} for d in sorted(active_df.district.dropna().unique()) if d and d != 'EMPTY'],
                     value='all', clearable=False),
             ]),
             html.Div([
@@ -919,9 +274,9 @@ def create_job_seeker_page():
                 dcc.Dropdown(id='deadline-dropdown',
                     options=[
                         {'label': 'Any deadline', 'value': 'all'},
-                        {'label': 'Closing in 2 days', 'value': '2'},
-                        {'label': 'Closing this week', 'value': '7'},
-                        {'label': 'Closing this month', 'value': '30'},
+                        {'label': 'Within 2 days', 'value': '2'},
+                        {'label': 'Within 7 days', 'value': '7'},
+                        {'label': 'Within 30 days', 'value': '30'},
                     ],
                     value='all', clearable=False),
             ]),
@@ -941,7 +296,7 @@ def create_job_seeker_page():
         html.Div([
             # RESULTS
             html.Div([
-                html.Div(id="results-count"),
+                html.Div([html.H2("Open positions"), html.Div(id="results-count", role="status")], className="list-head"),
                 dcc.Loading(html.Div(id="job-cards-container"),
                             type="circle", color=GREEN, delay_show=250),
                 html.Div([
@@ -955,6 +310,7 @@ def create_job_seeker_page():
             # SIDEBAR
             html.Div([
                 html.Div([
+                    html.H3("Quick filters"),
                     html.P("Location", className="sidebar-section-title"),
                     dcc.Checklist(
                         id='quick-location-filter',
@@ -979,9 +335,9 @@ def create_job_seeker_page():
                         value=[],
                         inputStyle={'marginRight': '8px', 'accentColor': GREEN}
                     ),
-                    html.P("Trending", className="sidebar-section-title"),
+                    html.P("Quick searches", className="sidebar-section-title"),
                     html.Div([
-                        html.Span(term, className="trend-badge", n_clicks=0,
+                        html.Button(term, className="trend-badge", n_clicks=0,
                                   id={'type': 'trend-badge', 'term': term})
                         for term in ["Manager", "Developer", "Officer", "Nurse", "Driver"]
                     ]),
@@ -1057,6 +413,17 @@ def trend_to_search(clicks):
     return triggered_id['term']
 
 
+@callback(
+    Output("search-input", "value", allow_duplicate=True),
+    *[Output(name + "-dropdown", "value") for name in ("sector", "district", "source", "deadline", "sort")],
+    Output("quick-location-filter", "value"), Output("quick-sector-filter", "value"),
+    Input("reset-btn", "n_clicks"), prevent_initial_call=True)
+def clear_filters(clicks):
+    if not clicks:
+        raise PreventUpdate
+    return "", "all", "all", "all", "all", "deadline", [], []
+
+
 def _deadline_presentation(job):
     """Return (chip_component, deadline_text) for a job row."""
     if pd.notna(job['time_to_deadline']):
@@ -1107,7 +474,7 @@ def _job_badges(job):
         badges.append(html.Span([html.I(className="fas fa-tag"), job['sector']],
                                 className="job-badge badge-sector"))
     if has(job['source']):
-        badges.append(html.Span(job['source'], className="job-badge badge-source"))
+        badges.append(html.Span(SOURCE_LABELS.get(job['source'], job['source']), className="job-badge badge-source"))
     return badges
 
 
@@ -1133,42 +500,38 @@ def update_job_cards(search, sector, district, source, deadline, sort_by, reset_
         cards_shown = 9
     df = get_jobs_data()
 
-    ctx = dash.callback_context
-    if ctx.triggered and ctx.triggered[0]['prop_id'] == 'reset-btn.n_clicks':
-        filtered_df = df.copy()
-    else:
-        filtered_df = df.copy()
+    filtered_df = df.copy()
 
-        # Only jobs with a future deadline
-        filtered_df = filtered_df[
-            (filtered_df['days_to_deadline'].notna()) &
-            (filtered_df['days_to_deadline'] >= 0)
-        ]
+    # Only jobs with a future deadline
+    filtered_df = filtered_df[
+        (filtered_df['days_to_deadline'].notna()) &
+        (filtered_df['days_to_deadline'] >= 0)
+    ]
 
-        if search:
-            mask = (filtered_df['title'].str.contains(search, case=False, na=False) |
-                    filtered_df['company'].str.contains(search, case=False, na=False))
-            filtered_df = filtered_df[mask]
+    if search:
+        mask = (filtered_df['title'].str.contains(search, case=False, na=False, regex=False) |
+                filtered_df['company'].str.contains(search, case=False, na=False, regex=False))
+        filtered_df = filtered_df[mask]
 
-        if sector != 'all':
-            filtered_df = filtered_df[filtered_df['sector'] == sector]
+    if sector != 'all':
+        filtered_df = filtered_df[filtered_df['sector'] == sector]
 
-        if district != 'all':
-            filtered_df = filtered_df[filtered_df['district'] == district]
+    if district != 'all':
+        filtered_df = filtered_df[filtered_df['district'] == district]
 
-        if source != 'all':
-            filtered_df = filtered_df[filtered_df['source'] == source]
+    if source != 'all':
+        filtered_df = filtered_df[filtered_df['source'] == source]
 
-        if deadline != 'all':
-            days = int(deadline)
-            filtered_df = filtered_df[filtered_df['days_to_deadline'] <= days]
+    if deadline != 'all':
+        days = int(deadline)
+        filtered_df = filtered_df[filtered_df['time_to_deadline'] <= pd.Timedelta(days=days)]
 
-        if quick_locations:
-            filtered_df = filtered_df[filtered_df['district'].isin(quick_locations)]
+    if quick_locations:
+        filtered_df = filtered_df[filtered_df['district'].isin(quick_locations)]
 
-        if quick_sectors:
-            sector_mask = filtered_df['sector'].str.contains('|'.join(quick_sectors), case=False, na=False)
-            filtered_df = filtered_df[sector_mask]
+    if quick_sectors:
+        sector_mask = filtered_df['sector'].str.contains('|'.join(quick_sectors), case=False, na=False)
+        filtered_df = filtered_df[sector_mask]
 
     # Sort: most urgent deadlines first (default), or newest scrapes first
     if sort_by == 'newest':
@@ -1193,45 +556,43 @@ def update_job_cards(search, sector, district, source, deadline, sort_by, reset_
                             else 'Not specified')
 
         is_new = pd.notna(job['scraped_at']) and \
-                 (pd.Timestamp.now() - job['scraped_at']).total_seconds() < 48 * 3600
+                 (pd.Timestamp.now("UTC").tz_localize(None) - job['scraped_at']).total_seconds() < 48 * 3600
         top_chips = [chip]
         if is_new:
             top_chips.append(html.Span([html.I(className="fas fa-bolt me-1"), "New"],
                                        className="deadline-chip chip-new"))
 
-        card = dbc.Col([
-            dbc.Card([
-                dbc.CardBody([
-                    html.Div(top_chips, className="chips-top"),
-                    html.H5(job['title'], className="job-title"),
-                    html.Div([
-                        html.I(className="fas fa-building", style={'fontSize': '0.8rem'}),
-                        html.Span(job['company'])
-                    ], className="job-company"),
-                    html.Div(_job_badges(job), className="badges-row"),
-                    html.Div([
-                        html.Div([html.Strong("Education: "), education_value]),
-                        html.Div([html.Strong("Experience: "), experience_value]),
-                    ], className="job-meta"),
-                    html.A([
-                        html.I(className="fas fa-arrow-up-right-from-square me-2"),
-                        "View & apply"
-                    ], href=job['source_url'], target="_blank", className="apply-btn"),
-                    html.P([html.I(className="far fa-calendar me-1"), deadline_text],
-                           className="deadline-line"),
-                ])
-            ], className="job-card border-0 h-100")
-        ], xl=4, lg=6, md=6, sm=12, className="mb-3")
+        company = str(job["company"]).strip() if pd.notna(job["company"]) else ""
+        company = company if company and company != "EMPTY" else "Employer unspecified"
+        initials = "".join(word[0] for word in company.split()[:2]).upper()
+        requirements = []
+        if education_value != "Not specified":
+            requirements.append(str(education_value))
+        if experience_value != "Not specified":
+            requirements.append(experience_value + " experience")
+        cards_list.append(html.Article([
+            html.Div(initials, className=f"avatar tone-{sum(map(ord, company)) % 5}", **{"aria-hidden":"true"}),
+            html.Div([
+                html.Div(company, className="job-company"),
+                html.H3(job["title"], className="job-title"),
+                html.Div(_job_badges(job), className="badges-row"),
+                html.Div(" · ".join(requirements), className="job-meta") if requirements else None,
+            ], className="job-info"),
+            html.Div([
+                html.Div(top_chips, className="chips-top"),
+                html.Div(deadline_text, className="deadline-line"),
+                html.A(["View & apply ", html.I(className="fas fa-arrow-up-right-from-square")],
+                       href=job["source_url"], target="_blank", rel="noopener noreferrer", className="apply-btn"),
+            ], className="actions"),
+        ], className="job-card"))
 
-        cards_list.append(card)
-
-    cards_row = dbc.Row(cards_list, className="g-3") if cards_list else []
+    cards_row = html.Div(cards_list, className="job-list")
 
     results_text = html.Div([
         html.Span([
             "Showing ",
             html.Span(f"{len(cards_list)}", className="count-strong"),
-            f" of {total_filtered} matching jobs"
+            f" of {total_filtered} jobs"
         ]),
     ], className="results-count")
 
@@ -1240,10 +601,10 @@ def update_job_cards(search, sector, district, source, deadline, sort_by, reset_
             html.Div([
                 html.I(className="fas fa-seedling"),
                 html.H4("No jobs match these filters"),
-                html.P("Clear a filter or check back tomorrow — new jobs arrive every morning at 6 AM."),
+                html.P("Try a different keyword or reset the filters."),
             ], className="empty-state")
         ], html.Div([
-            html.Span("0 matching jobs", className="results-count")
+            html.Span("0 jobs", className="results-count")
         ]), {'display': 'none'}, "Show more jobs"
 
     shown = min(cards_shown, total_filtered)
@@ -1300,6 +661,7 @@ def create_market_insights_page():
 
     jobs_by_source = active_df['source'].value_counts().reset_index()
     jobs_by_source.columns = ['source', 'count']
+    jobs_by_source["source"] = jobs_by_source["source"].replace(SOURCE_LABELS)
 
     jobs_by_district = df['district'].value_counts().reset_index()
     jobs_by_district.columns = ['district', 'count']
@@ -1324,8 +686,8 @@ def create_market_insights_page():
         px.pie(jobs_by_source, values='count', names='source', hole=0.55,
                color_discrete_sequence=CHART_COLORS),
         height=460
-    ).update_layout(legend=dict(orientation="v", yanchor="middle", y=0.5,
-                                xanchor="left", x=1.02)) \
+    ).update_layout(legend=dict(orientation="h", yanchor="top", y=-0.04,
+                                xanchor="center", x=0.5)) \
      .update_traces(textposition='inside', textinfo='percent',
                     hovertemplate='<b>%{label}</b><br>Jobs: %{value}<br>Share: %{percent}<extra></extra>',
                     marker=dict(line=dict(color='#FFFFFF', width=2)))
@@ -1359,8 +721,8 @@ def create_market_insights_page():
 
     return html.Div([
         html.Div("Market Insights", className="hero-eyebrow"),
-        html.H1("The Rwandan job market, in numbers", className="section-title"),
-        html.P("What's hiring, where, and how fast — from every scrape since day one.",
+        html.H1("Rwanda’s job market", className="section-title"),
+        html.P("Explore hiring activity by industry, employer and district.",
                className="section-sub"),
 
         # Key metrics
@@ -1371,7 +733,7 @@ def create_market_insights_page():
                                  SUN_TINT, "#8C6D1F"), lg=3, md=6, sm=6, xs=12, className="mb-3"),
             dbc.Col(_metric_card("fa-globe", f"{len(jobs_by_source)}", "Job sources",
                                  GREEN_TINT, GREEN_DEEP), lg=3, md=6, sm=6, xs=12, className="mb-3"),
-            dbc.Col(_metric_card("fa-building", f"{len(top_companies)}", "Top employers",
+            dbc.Col(_metric_card("fa-building", f"{df.company.nunique()}", "Employers",
                                  CLAY_TINT, CLAY), lg=3, md=6, sm=6, xs=12, className="mb-3"),
         ], className="mb-2 g-3"),
 
@@ -1443,8 +805,7 @@ def display_page(pathname):
                 html.H2("We couldn't load the jobs right now"),
                 html.P("The job database is temporarily unreachable. "
                        "Please refresh in a minute - the data is not lost."),
-                html.Pre(f"{type(exc).__name__}: {str(exc)[:300]}",
-                         style={"fontSize": "12px", "color": MUTED, "whiteSpace": "pre-wrap"}),
+                html.A("Try again", href="/", className="apply-btn"),
             ], className="empty-state", style={"maxWidth": "640px", "margin": "60px auto", "padding": "0 16px"}),
             page_footer(),
         ], className="page-wrap")

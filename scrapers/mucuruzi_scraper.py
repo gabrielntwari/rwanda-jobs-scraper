@@ -25,6 +25,7 @@ Strategy:
 """
 
 import re
+from email.utils import parsedate_to_datetime
 import time
 import hashlib
 import logging
@@ -450,7 +451,7 @@ def is_real_job_url(url: str) -> bool:
     Filter out non-job URLs (scholarships, tenders, category pages, etc.)
     Keep only job post URLs.
     """
-    if not url.startswith(BASE_URL):
+    if urlparse(url).hostname not in {"mucuruzi.com", "www.mucuruzi.com"} or urlparse(url).scheme != "https":
         return False
     path = urlparse(url).path.lower()
     # Skip pagination, categories, tags, admin, feed pages
@@ -714,7 +715,7 @@ class MucuruziScraper:
         try:
             resp = self.session.get(url, timeout=self.timeout)
             resp.raise_for_status()
-            return BeautifulSoup(resp.content, "html.parser")
+            return BeautifulSoup(resp.content, "xml" if url.endswith("/feed/") else "html.parser")
         except requests.HTTPError as e:
             logger.warning(f"HTTP {e.response.status_code} -> {url}")
             return None
@@ -732,6 +733,8 @@ class MucuruziScraper:
         post_urls: Set[str] = set()
         roundup_urls: Set[str] = set()
 
+        received_page = False
+        self.feed_posts = {}
         for archive_url in ARCHIVE_URLS:
             logger.info(f"Archive: {archive_url}")
 
@@ -743,6 +746,7 @@ class MucuruziScraper:
                 if not soup:
                     logger.info(f"  Stopped at page {page_num} (no response)")
                     break
+                received_page = True
 
                 found = self._extract_post_stubs(soup)
                 if not found:
@@ -762,6 +766,52 @@ class MucuruziScraper:
                 # Stop if WordPress returns no "next page" link
                 if not soup.select_one("a.next.page-numbers, a[rel='next']"):
                     break
+
+        if not post_urls and not roundup_urls:
+            # WordPress RSS can remain available when archive permalinks change.
+            feed = self._get(BASE_URL + "/feed/")
+            if feed and feed.find("channel"):
+                received_page = True
+                for item in feed.select("item"):
+                    url = item.link.get_text(strip=True) if item.link else ""
+                    title = item.title.get_text(strip=True) if item.title else ""
+                    if not is_real_job_url(url) or not title:
+                        continue
+                    categories = {tag.get_text(strip=True).lower() for tag in item.select("category")}
+                    if not categories.intersection({"jobs", "job", "vacancies"}) and not re.search(
+                            r"\bat\b.*deadline", title, re.I):
+                        continue
+                    if is_roundup_post(title, url):
+                        roundup_urls.add(url)
+                        continue
+                    content = item.find("encoded") or item.description
+                    body = BeautifulSoup(content.get_text(), "html.parser") if content else None
+                    published = item.find("pubDate")
+                    date = ""
+                    if published:
+                        try:
+                            date = parsedate_to_datetime(published.text).date().isoformat()
+                        except (TypeError, ValueError, OverflowError):
+                            pass
+                    self.feed_posts[url] = {
+                        "raw_title": title, "source_url": url,
+                        "source_job_id": urlparse(url).path.strip("/").split("/")[-1][:80],
+                        "description": body.get_text(" ", strip=True) if body else "",
+                        "posted_date": date,
+                    }
+                    post_urls.add(url)
+
+        if not post_urls and not roundup_urls:
+            home = self._get(BASE_URL + "/")
+            if home:
+                received_page = True
+                for url, title in self._extract_post_stubs(home):
+                    if is_roundup_post(title, url):
+                        roundup_urls.add(url)
+                    elif is_real_job_url(url) and re.search(r"\bat\b.*deadline", title, re.I):
+                        post_urls.add(url)
+        if not received_page:
+            raise RuntimeError("Mucuruzi archives, RSS and homepage unavailable")
 
         # Step 1b: extract bonus job links from roundup posts
         if roundup_urls:
@@ -786,9 +836,9 @@ class MucuruziScraper:
                  or article.select_one("a[rel='bookmark']")
                  or article.select_one("a[href*='mucuruzi.com']"))
             if a:
-                href = a.get("href", "")
+                href = urljoin(BASE_URL, a.get("href", ""))
                 title = clean(a.get_text()) or ""
-                if href.startswith(BASE_URL):
+                if urlparse(href).hostname in {"mucuruzi.com", "www.mucuruzi.com"}:
                     stubs.append((href, title))
 
         # Fallback: h2/h3 links in main content if no articles found
@@ -796,9 +846,9 @@ class MucuruziScraper:
             main = soup.select_one("main, div#main, div#content, div.site-content")
             if main:
                 for a in main.select("h2 a[href], h3 a[href]"):
-                    href = a.get("href", "")
+                    href = urljoin(BASE_URL, a.get("href", ""))
                     title = clean(a.get_text()) or ""
-                    if href.startswith(BASE_URL):
+                    if urlparse(href).hostname in {"mucuruzi.com", "www.mucuruzi.com"}:
                         stubs.append((href, title))
 
         return stubs
@@ -1005,6 +1055,8 @@ class MucuruziScraper:
             for i, future in enumerate(as_completed(futures), 1):
                 try:
                     result = future.result()
+                    if not result or not result.get("raw_title"):
+                        result = self.feed_posts.get(futures[future])
                     if result:
                         raw_posts.append(result)
                 except Exception as e:

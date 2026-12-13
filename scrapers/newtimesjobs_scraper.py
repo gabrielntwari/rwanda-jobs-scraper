@@ -1,42 +1,9 @@
-"""
-Job Scraper for jobs.newtimes.co.rw
-----------------------------------------------------------
-
-WHY 403?
-  The site is behind Cloudflare bot protection. It requires JavaScript
-  execution to set a `cf_clearance` cookie before allowing scraping.
-
-SOLUTION - install cloudscraper (handles Cloudflare automatically):
-  pip install cloudscraper
-
-  cloudscraper is a drop-in replacement for requests.Session().
-  It solves Cloudflare JS challenges transparently.
-
-FALLBACK (if cloudscraper also gets blocked):
-  Use Selenium or Playwright to get the cf_clearance cookie once,
-  then pass it to requests. See get_cf_cookie() at the bottom.
-
-Site structure (confirmed):
-  Listing: /jobs/search?page=N          (jobs)
-  Tenders: /jobs/search/tenders?page=N  (tenders)
-  Job URL: /jobs/{id}-{slug}
-  Each card: "Title * Company | Published on DD-MM-YYYY | Deadline DD-MM-YYYY"
-"""
-
+"""New Times public jobs and tender listings, with homepage fallback."""
+import requests
 import re, time, hashlib, logging, random
 from datetime import datetime, timezone
 from typing import List, Dict, Optional, Any, Set
 from urllib.parse import urlparse
-
-# -- Try cloudscraper first, fall back to requests ---------------------
-try:
-    import cloudscraper
-    HAS_CLOUDSCRAPER = True
-except ImportError:
-    HAS_CLOUDSCRAPER = False
-    import requests
-    from requests.adapters import HTTPAdapter
-    from requests.packages.urllib3.util.retry import Retry
 
 from bs4 import BeautifulSoup
 import pandas as pd
@@ -238,9 +205,9 @@ def parse_date_dmy(date_str):
 def extract_dates(text):
     result = {"posted_date": "", "deadline": ""}
     if not text: return result
-    pub = re.search(r"published\s+on\s+(\d{1,2}-\d{1,2}-\d{4})", text, re.IGNORECASE)
+    pub = re.search(r"published\s+on\s+(\d{1,2}-\d{1,2}-\d{4})(?!\d)", text, re.IGNORECASE)
     if pub: result["posted_date"] = parse_date_dmy(pub.group(1))
-    dl = re.search(r"deadline\s+(\d{1,2}-\d{1,2}-\d{4})", text, re.IGNORECASE)
+    dl = re.search(r"deadline\s+(\d{1,2}-\d{1,2}-\d{4})(?!\d)", text, re.IGNORECASE)
     if dl: result["deadline"] = parse_date_dmy(dl.group(1))
     return result
 
@@ -250,158 +217,18 @@ def extract_id(url):
     return m.group(1) if m else slug[:80]
 
 
-# -- Session builder ---------------------------------------------------
-
-def get_cf_cookie_via_selenium(url=BASE_URL, wait_seconds=10) -> str:
-    """
-    Use a real (headless) Chrome browser to solve the Cloudflare JS challenge
-    and extract the resulting cf_clearance cookie, so the automated pipeline
-    doesn't need a human to paste one in from DevTools every time.
-
-    Uses --headless=new (not the old --headless flag): the legacy headless
-    mode is missing browser features Cloudflare's bot detection checks for,
-    while the new mode is close enough to a real browser to usually pass.
-    Same webdriver_manager fallback pattern already proven to work on this
-    project's GitHub Actions runner (see mifotra_scraper.py).
-    """
-    try:
-        from selenium import webdriver
-        from selenium.webdriver.chrome.options import Options
-        from selenium.webdriver.chrome.service import Service
-        from selenium.common.exceptions import TimeoutException
-        import time as t
-
-        opts = Options()
-        opts.add_argument("--headless=new")
-        opts.add_argument("--no-sandbox")
-        opts.add_argument("--disable-dev-shm-usage")
-        opts.add_argument("--disable-gpu")
-        opts.add_argument("--window-size=1400,2400")
-        opts.add_argument("--disable-blink-features=AutomationControlled")
-        opts.add_experimental_option("excludeSwitches", ["enable-automation"])
-        opts.add_argument(f"user-agent={BROWSER_HEADERS.get('User-Agent', '')}")
-
-        try:
-            from webdriver_manager.chrome import ChromeDriverManager
-            service = Service(ChromeDriverManager().install())
-            driver = webdriver.Chrome(service=service, options=opts)
-        except Exception:
-            driver = webdriver.Chrome(options=opts)  # fall back to system chromedriver
-
-        # HARD CAP on page load: a site that actively detects and blocks
-        # headless browsers (like this one) may never fire "page load
-        # complete" for a challenge page — without this, driver.get() can
-        # hang indefinitely and stall the whole pipeline. 20s is generous
-        # for a page that should normally resolve in a few seconds.
-        driver.set_page_load_timeout(20)
-
-        cf_cookie = ""
-        try:
-            driver.get(url)
-            t.sleep(wait_seconds)  # let the CF challenge finish resolving
-        except TimeoutException:
-            logger.warning(f"Page load exceeded 20s timeout — challenge likely stuck; "
-                            f"grabbing whatever cookies were set so far")
-            try:
-                driver.execute_script("window.stop();")
-            except Exception:
-                pass
-        finally:
-            try:
-                for cookie in driver.get_cookies():
-                    if cookie["name"] == "cf_clearance":
-                        cf_cookie = cookie["value"]
-                        break
-            except Exception:
-                pass
-            driver.quit()
-
-        if cf_cookie:
-            logger.info("Obtained fresh cf_clearance cookie via headless Chrome")
-        else:
-            logger.warning("Headless Chrome did not receive a cf_clearance cookie "
-                            "(site likely detected the automated browser and blocked "
-                            "the challenge from resolving)")
-        return cf_cookie
-    except Exception as e:
-        logger.warning(f"Selenium cf_clearance fetch failed: {e}")
-        return ""
-
-
-def build_session(cf_cookie: str = "", auto_fetch_cookie: bool = True):
-    """
-    Build a session that can bypass Cloudflare.
-
-    Priority:
-      1. cf_clearance cookie (auto-fetched via headless Chrome, or passed in
-         manually) applied on top of cloudscraper                <- most robust
-      2. cloudscraper alone  (pip install cloudscraper)
-      3. requests with cf_clearance cookie
-      4. plain requests                              <- will 403 on Cloudflare sites
-
-    cloudscraper alone solves the older Cloudflare "I'm Under Attack Mode"
-    JS challenge, but this site has been observed returning 403 even with
-    cloudscraper active — a sign it now uses a Managed Challenge that needs
-    an actual browser to solve. auto_fetch_cookie=True (default) runs a
-    real headless Chrome once per scrape to get a fresh cf_clearance token.
-    """
-    if not cf_cookie and auto_fetch_cookie:
-        cf_cookie = get_cf_cookie_via_selenium(BASE_URL)
-
-    if HAS_CLOUDSCRAPER:
-        logger.info("Using cloudscraper (Cloudflare bypass enabled)")
-        scraper = cloudscraper.create_scraper(
-            browser={"browser": "chrome", "platform": "windows", "mobile": False}
-        )
-        scraper.headers.update(BROWSER_HEADERS)
-        if cf_cookie:
-            logger.info("Layering a fresh cf_clearance cookie onto cloudscraper's session")
-            scraper.cookies.set("cf_clearance", cf_cookie, domain="jobs.newtimes.co.rw")
-        return scraper
-
-    # Fallback: requests with optional cf_clearance cookie
-    logger.warning(
-        "cloudscraper not installed - falling back to requests.\n"
-        "  Install it: pip install cloudscraper\n"
-        "  Or manually set cf_cookie from browser DevTools."
-    )
-    import requests
-    from requests.adapters import HTTPAdapter
-    from requests.packages.urllib3.util.retry import Retry
-
-    session = requests.Session()
-    retry = Retry(total=3, backoff_factor=1,
-                  status_forcelist=[429,500,502,503,504],
-                  allowed_methods=["GET"])
-    session.mount("http://", HTTPAdapter(max_retries=retry))
-    session.mount("https://", HTTPAdapter(max_retries=retry))
-    session.headers.update(BROWSER_HEADERS)
-
-    if cf_cookie:
-        logger.info("Using manual cf_clearance cookie")
-        session.cookies.set("cf_clearance", cf_cookie, domain="jobs.newtimes.co.rw")
-
-    return session
-
-
 # -- Scraper -----------------------------------------------------------
 
 class NewTimesScraper:
     SOURCE = "newtimes"
 
-    def __init__(self, delay=0.5, timeout=20, workers=8, cf_cookie=""):
-        """
-        Args:
-            delay:     Seconds between requests.
-            timeout:   HTTP timeout.
-            workers:   Concurrent threads for detail fetching.
-            cf_cookie: Optional cf_clearance cookie value from browser DevTools.
-                       Only needed if cloudscraper is not installed.
-        """
+    def __init__(self, delay=0.5, timeout=20, workers=4, cf_cookie=""):
         self.delay   = delay
         self.timeout = timeout
         self.workers = workers
-        self.session = build_session(cf_cookie)
+        self.session = requests.Session()
+        if cf_cookie:
+            self.session.cookies.set("cf_clearance", cf_cookie, domain="jobs.newtimes.co.rw")
 
     def _get(self, url: str) -> Optional[BeautifulSoup]:
         time.sleep(self.delay + random.uniform(0, 0.3))
@@ -433,7 +260,7 @@ class NewTimesScraper:
 
         # Strategy 1: standard job card containers
         cards = soup.select(
-            "div.job-listing, div.job-item, li.job-item, "
+            "li.job-listing, div.job-listing, div.job-item, li.job-item, "
             "div[class*='job-card'], article.job, div.listing-item, "
             "div[class*='listing'], div.card"
         )
@@ -475,7 +302,7 @@ class NewTimesScraper:
             return stubs
 
         for card in cards:
-            a = card.select_one("a[href*='/jobs/']")
+            a = card.select_one("a.jobList-title") or card.find("a", href=re.compile(r"/jobs/\d+"))
             if not a: continue
             href = a.get("href","")
             full_url = href if href.startswith("http") else BASE_URL + href
@@ -486,7 +313,15 @@ class NewTimesScraper:
             dates = extract_dates(card_text)
             tc = self._title_company(card_text)
 
+            heading = card.select_one(".jobList-title")
+            meta = card.select(".jobList-introMeta li")
+            if heading:
+                tc["title"] = heading.get_text(" ", strip=True)
+                if meta:
+                    tc["company"] = meta[0].get_text(" ", strip=True).split("|")[0].strip()
             loc_el = card.select_one(".location,.job-location,[class*='location']")
+            if len(meta) > 1:
+                loc_el = meta[1]
             type_el = card.select_one(".badge,.tag,.job-type,.type,[class*='type']")
 
             stubs.append({
@@ -517,6 +352,7 @@ class NewTimesScraper:
         all_stubs: List[Dict] = []
         seen: Set[str] = set()
 
+        received_page = False
         for endpoint in SEARCH_ENDPOINTS:
             logger.info(f"Endpoint: {endpoint}")
             page = 1
@@ -526,6 +362,7 @@ class NewTimesScraper:
                 soup = self._get(url)
                 if not soup:
                     break
+                received_page = True
 
                 stubs = self._parse_cards(soup, endpoint)
                 if not stubs:
@@ -545,9 +382,16 @@ class NewTimesScraper:
                     soup.select_one("a[rel='next'],a.next,li.next a,.pagination .next")
                     or soup.find("a", string=re.compile(r"^(next|>|>>)$", re.IGNORECASE))
                 )
-                if not has_next:
+                if not has_next or not new:
                     break
                 page += 1
+
+        if not all_stubs:
+            home = self._get(BASE_URL + "/")
+            if home:
+                return self._parse_cards(home, BASE_URL + "/")
+        if not received_page:
+            raise RuntimeError("All listing requests failed. See HTTP errors above.")
 
         logger.info(f"Total stubs: {len(all_stubs)}")
         return all_stubs
@@ -740,17 +584,13 @@ class NewTimesScraper:
 
     def scrape(self) -> pd.DataFrame:
         logger.info("=" * 60)
-        logger.info(f"jobs.newtimes.co.rw | cloudscraper={HAS_CLOUDSCRAPER}")
+        logger.info("jobs.newtimes.co.rw")
         logger.info("=" * 60)
         t0 = time.time()
 
         stubs = self.collect_stubs()
         if not stubs:
-            logger.error(
-                "No stubs found.\n"
-                "  -> Install cloudscraper:  pip install cloudscraper\n"
-                "  -> Or pass cf_cookie from browser DevTools (see docstring)"
-            )
+            logger.warning("No job cards found on listing pages")
             return pd.DataFrame()
 
         logger.info(f"Fetching {len(stubs)} detail pages ({self.workers} workers)...")
@@ -788,30 +628,8 @@ class NewTimesScraper:
         df.to_json(path, orient="records", indent=2, force_ascii=False); logger.info(f"Saved -> {path}")
 
 
-# -- Selenium helper (last resort) -------------------------------------
-
-
-
-# -- Entry point -------------------------------------------------------
-
 def main():
-    # -- Option 1: cloudscraper installed (recommended) ----------------
-    # pip install cloudscraper
-    # Then just run: python newtimes_scraper.py
-
-    # -- Option 2: manual cf_clearance cookie -------------------------
-    # 1. Open jobs.newtimes.co.rw in Chrome
-    # 2. DevTools -> Application -> Cookies -> copy cf_clearance value
-    # 3. Pass it below:
-    CF_COOKIE = ""  # paste cf_clearance value here if needed
-
-    scraper = NewTimesScraper(
-        delay=0.5,
-        timeout=20,
-        workers=8,
-        cf_cookie=CF_COOKIE,
-    )
-
+    scraper = NewTimesScraper()
     df = scraper.scrape()
     if df.empty: return
 

@@ -387,7 +387,8 @@ def find_labelled_date(text: str, label: str) -> Optional[str]:
     a missing colon, and up to ~25 characters between label and date."""
     if not text:
         return None
-    m = re.search(label + r"\W{0,12}?[^\d]{0,25}?" + _DATE_RX, text, re.IGNORECASE)
+    text = " ".join(text.split())
+    m = re.search(f"(?:{label})" + r"\W{0,12}?[^\d]{0,25}?" + _DATE_RX, text, re.IGNORECASE)
     return re.sub(r"\s+", "", m.group(1)) if m else None
 
 
@@ -530,9 +531,12 @@ class JobScraper:
         # /read_job_post.php?slug=SLUG and /read_job_post/SLUG, so accept both.
         # A card can contain several links to the same job (logo + title), so
         # keep the one that carries the most text and drop duplicates.
+        has_cards = bool(soup.select_one("article.job-card"))
         best: Dict[str, Tag] = {}
         for a in soup.find_all("a", href=True):
             href = a.get("href", "")
+            if has_cards and not a.find_parent("article", class_="job-card"):
+                continue
             if "read_job_post" not in href:
                 continue
             key = href.split("#")[0]
@@ -580,6 +584,13 @@ class JobScraper:
                 )
                 published = find_labelled_date(card_text, "Published")
                 deadline  = find_labelled_date(card_text, "Deadline")
+
+                employer = container.select_one(".job-company") if container else None
+                place = container.select_one(".job-location") if container else None
+                if employer:
+                    company = clean(employer.get_text(" ", strip=True))
+                if place:
+                    location = place.get_text(" ", strip=True).lstrip("📍 ")
 
                 # Company fallback from img alt tag
                 if not company:
@@ -637,6 +648,39 @@ class JobScraper:
             return details
 
         try:
+            # Current layout includes unrelated headings in advertising dialogs.
+            header = soup.select_one(".job-header-content")
+            if header:
+                for selector, key in (("h1", "title"), ("h2", "company_raw")):
+                    node = header.select_one(selector)
+                    if node:
+                        details[key] = clean(node.get_text(" ", strip=True))
+                fields = {"location": "location_raw", "job type": "employment_type_raw",
+                          "education": "education_raw", "experience": "experience_raw"}
+                for row in soup.select(".job-text"):
+                    label, value = row.select_one(".job-label"), row.select_one(".job-value")
+                    if not label or not value:
+                        continue
+                    name = label.get_text(strip=True).lower().rstrip(":")
+                    text = value.get_text(" ", strip=True)
+                    if name in fields:
+                        details[fields[name]] = text
+                    elif name == "deadline":
+                        details["deadline"] = parse_jobnziza_date(text)
+                for box in soup.select(".job-box"):
+                    heading = box.select_one("h5")
+                    if heading and "job description" in heading.get_text().lower():
+                        body = box.find("div", recursive=False) or box
+                        description = clean(body.get_text(" ", strip=True)) or ""
+                        details["description"] = description
+                        match = re.search(r"salary|remuneration|compensation|pay", description, re.I)
+                        if match:
+                            details["salary_snippet"] = description[max(0, match.start()-20):match.end()+100]
+                        break
+                return details
+
+            for modal in soup.select(".modal, .sidebar"):
+                modal.decompose()
             # Remove nav/footer/ads to avoid polluting text
             for tag in soup(["nav", "footer", "header", "script", "style",
                               "aside", ".sidebar"]):

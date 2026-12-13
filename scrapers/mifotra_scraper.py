@@ -1,28 +1,13 @@
+"""Use MIFOTRA public open advertisements, with Selenium as a fallback.
+MIFOTRA_SKIP_DETAILS=1 skips popup clicks in the browser fallback.
 """
-MIFOTRA Scraper - Robust Version
-=================================
-Gets basic job info + detailed qualifications by clicking each job.
-
-Why this rewrite: the previous version used one large regex that required an
-exact line order (title/company/APPLY/Level/Posts/contract/Posted on/date/
-Deadline/date). The real page renders "Posted on" and "Deadline" as
-side-by-side column HEADERS with both dates underneath, injects countdown
-timer lines (08 / Days / 07 / Hours ...), and sometimes puts "Level:0.I
-Posts:4" on a single line — so the regex matched nothing and the scraper
-always returned 0 jobs.
-
-This version anchors on the "Level:" line (exactly one per job card) and
-searches nearby lines for each field, so it tolerates reordering and extra
-lines. Dates are taken as: earlier = posted, later = deadline.
-
-Env vars:
-  MIFOTRA_SKIP_DETAILS=1   skip the slow per-job popup clicking (faster CI)
-"""
-
 import os
 import re
 import time
 import hashlib
+import json
+import zlib
+import requests
 import logging
 from datetime import datetime, timezone
 from typing import List, Dict
@@ -101,17 +86,44 @@ class MifotraScraper:
     # ------------------------------------------------------------------ #
     # Main entry point
     # ------------------------------------------------------------------ #
-    def scrape(self) -> pd.DataFrame:
-        logger.info("=" * 60)
-        logger.info("MIFOTRA Scraper - Robust Version")
-        logger.info("=" * 60)
+    def _public_jobs(self):
+        response = requests.get(BASE_URL + "/api/recruitment/open-advertisements", timeout=35)
+        response.raise_for_status()
+        rows = response.json()
+        # The public portal serializes compressed JSON as indexed bytes.
+        if isinstance(rows, dict):
+            payload = rows["_data_"]
+            if isinstance(payload, dict):
+                payload = [payload[str(i)] for i in range(len(payload))]
+            rows = json.loads(zlib.decompress(bytes(payload)))
+        if not isinstance(rows, list):
+            raise ValueError("Unexpected MIFOTRA response")
+        jobs = []
+        for row in rows:
+            if row.get("isInternal"):
+                continue
+            company = row["entityName"]
+            if row.get("entityAcronym"):
+                company += " (" + row["entityAcronym"] + ")"
+            jobs.append({
+                "advert_id": str(row["id"]),
+                "title": row["positionName"].strip(), "company": company,
+                "posted_date": (row.get("openingDate") or "")[:10],
+                "deadline": (row.get("closingDate") or "")[:10],
+                "contract_type": row.get("employeeGroupName") or "",
+                "description": row.get("jobDescriptions") or "",
+                "level": str(row.get("levelName") or ""),
+                "district": "",
+            })
+        return jobs
 
+    def _browser_jobs(self):
         from selenium.webdriver.common.by import By
         from selenium.webdriver.common.keys import Keys
 
         driver = self._start_driver()
         if driver is None:
-            return pd.DataFrame()
+            raise RuntimeError("Chrome driver failed to start")
 
         jobs = []
         try:
@@ -119,6 +131,8 @@ class MifotraScraper:
             driver.get(BASE_URL)
             page_text = self._wait_for_jobs(driver)
 
+            if "NET::ERR_" in page_text or not page_text.strip():
+                raise RuntimeError("Chrome could not load the recruitment portal")
             basic_jobs = self._parse_jobs(page_text)
             logger.info(f"Found {len(basic_jobs)} jobs")
 
@@ -152,10 +166,19 @@ class MifotraScraper:
 
         except Exception as e:
             logger.error(f"Error: {e}")
-            import traceback
-            traceback.print_exc()
+            if not jobs:
+                raise
         finally:
             driver.quit()
+
+        return jobs
+
+    def scrape(self) -> pd.DataFrame:
+        try:
+            jobs = self._public_jobs()
+        except (requests.RequestException, ValueError, KeyError, TypeError, zlib.error) as exc:
+            logger.warning("Public listings unavailable (%s), trying Chrome", exc)
+            jobs = self._browser_jobs()
 
         if not jobs:
             logger.warning("No MIFOTRA jobs parsed — page layout may have changed again.")
@@ -163,8 +186,9 @@ class MifotraScraper:
 
         records = []
         for job in jobs:
+            identity = job.get('advert_id') or f"{job['title']}_{job['company']}"
             records.append({
-                'id': hashlib.md5(f"{self.SOURCE}_{job['title']}_{job['company']}".encode()).hexdigest(),
+                'id': hashlib.md5(f"{self.SOURCE}_{identity}".encode()).hexdigest(),
                 'title': job['title'],
                 'company': job['company'],
                 'description': job.get('description', ''),
@@ -187,10 +211,11 @@ class MifotraScraper:
                 'scraped_at': datetime.now(timezone.utc).isoformat(),
                 'source': self.SOURCE,
                 'source_url': BASE_URL,
-                'source_job_id': job.get('level', ''),
+                'source_job_id': job.get('advert_id', job.get('level', '')),
+                'job_level': job.get('level', ''),
                 'is_active': True,
                 'last_checked': datetime.now(timezone.utc).isoformat(),
-                'duplicate_hash': hashlib.md5(f"{job['title']}{job['company']}".encode()).hexdigest(),
+                'duplicate_hash': hashlib.md5((job.get("advert_id") or f"{job['title']}{job['company']}").encode()).hexdigest(),
             })
 
         df = pd.DataFrame(records)

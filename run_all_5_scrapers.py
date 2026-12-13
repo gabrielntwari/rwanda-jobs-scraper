@@ -1,7 +1,7 @@
 """
 Rwanda Jobs - Master Scraper Runner with Auto-Deduplication
 ============================================================
-Runs all 9 scrapers and automatically removes duplicate jobs.
+Runs all 10 scrapers and automatically removes duplicate jobs.
 
 Features:
 - Runs all scrapers in sequence
@@ -11,7 +11,7 @@ Features:
 
 Usage:
     set DATABASE_URL=postgresql://...
-    python run_all_scrapers.py
+    python run_all_5_scrapers.py
 """
 
 import os
@@ -350,6 +350,8 @@ def main():
     for name, stats in results.items():
         if 'error' in stats:
             print(f"  [ERROR] {name:20} - Failed: {stats['error'][:50]}")
+        elif not stats['found']:
+            print(f"  [WARN] {name:20} - No jobs returned")
         else:
             print(f"  [OK] {name:20} - Found: {stats['found']:3}, New: {stats['new']:3}, Skipped: {stats['skipped']:3}")
     
@@ -363,6 +365,9 @@ def main():
     print(f"\nCompleted: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
     print("="*70)
     
+    if any("error" in stats for stats in results.values()) or not total_found:
+        sys.exit(1)
+
     # Suggest next steps
     print("\n[TIP] Next Steps:")
     print("   1. Run: python multi_page_dashboard.py")

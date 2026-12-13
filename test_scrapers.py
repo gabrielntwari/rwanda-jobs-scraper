@@ -1,0 +1,88 @@
+import unittest
+from unittest.mock import Mock
+from bs4 import BeautifulSoup
+import run_all_5_scrapers as runner
+
+
+class ScraperTests(unittest.TestCase):
+    def test_jobnziza(self):
+        scraper = runner.JobNzizaScraper()
+        page = BeautifulSoup("""
+            <article class="job-card">
+              <a href="/read_job_post/manager">Manager</a>
+              <div class="job-company">Example</div>
+              <div class="job-location">📍 Kigali</div>
+              Published:                             11/12/2026 Deadline: 19/02/2027
+            </article>
+            <a href="/read_job_post/featured">Unrelated</a>
+        """, "html.parser")
+        stub, = scraper._parse_listing_page(page, "job")
+        self.assertEqual(stub["company"], "Example")
+        self.assertEqual(stub["location_raw"], "Kigali")
+        self.assertEqual(stub["posted_date"], "on 11-12-2026")
+        scraper._get = Mock(return_value=BeautifulSoup("""
+            <div class="modal"><h4>CV promotion</h4><h5>Price</h5></div>
+            <div class="job-header-content"><h1>Manager</h1><h2>Example</h2></div>
+            <div class="job-text"><div class="job-label">Deadline</div>
+            <div class="job-value">19/02/2027 12:00</div></div>
+            <div class="job-box"><h5>Job Description</h5><div>Manage projects</div></div>
+        """, "html.parser"))
+        record = scraper._build_record(stub, scraper._parse_job_detail(stub["source_url"]))
+        self.assertEqual(record["title"], "Manager")
+        self.assertEqual(record["company"], "Example")
+        self.assertEqual(record["description"], "Manage projects")
+        self.assertEqual(record["deadline"], "on 19-02-2027")
+
+    def test_unreachable_listings(self):
+        for cls, method in [(runner.NewTimesScraper, "collect_stubs"),
+                            (runner.MucuruziScraper, "_collect_all_post_urls")]:
+            with self.subTest(source=cls.__name__):
+                scraper = cls.__new__(cls)
+                scraper.max_archive_pages = 1
+                scraper._get = Mock(return_value=None)
+                with self.assertRaises(RuntimeError):
+                    getattr(scraper, method)()
+                scraper._get.return_value = BeautifulSoup("<main></main>", "html.parser")
+                self.assertFalse(getattr(scraper, method)())
+
+    def test_missing_driver(self):
+        scraper = runner.MifotraScraper()
+        scraper._public_jobs = Mock(side_effect=ValueError("invalid response"))
+        scraper._start_driver = Mock(return_value=None)
+        with self.assertRaisesRegex(RuntimeError, "driver"):
+            scraper.scrape()
+
+    def test_newtimes_homepage(self):
+        scraper = runner.NewTimesScraper()
+        scraper._get = Mock(side_effect=[None, None, BeautifulSoup("""
+          <li class="job-listing"><a class="jobList-title" href="/jobs/12-editor">Editor</a>
+          <ul class="jobList-introMeta"><li>Daily | Published on 11-12-2026 | Deadline 21-12-2026</li>
+          <li>Kigali</li></ul></li>""", "html.parser")])
+        scraper._parse_detail = Mock(return_value={})
+        row = scraper.scrape().iloc[0]
+        self.assertEqual((row.title, row.company, row.deadline), ("Editor", "Daily", "2026-12-21"))
+
+    def test_mifotra_public_feed(self):
+        import zlib
+        from unittest.mock import patch
+        data = zlib.compress(b'[{"id":123,"positionName":"Officer","entityName":"Ministry","closingDate":"2026-12-17T00:00:00Z"}]')
+        with patch("mifotra_scraper.requests.get") as get:
+            get.return_value.json.return_value = {"_data_": {str(i): v for i,v in enumerate(data)}}
+            row = runner.MifotraScraper().scrape().iloc[0]
+            self.assertEqual((row.title, row.source_job_id, row.deadline), ("Officer", "123", "2026-12-17"))
+
+    def test_mucuruzi_rss_without_detail(self):
+        scraper = runner.MucuruziScraper()
+        feed = BeautifulSoup("""
+          <rss><channel><item><title>Editor at Daily: (Deadline 21 Dec 2026)</title>
+          <link>https://mucuruzi.com/editor-at-daily/</link><category>Job</category>
+          <description>Editing articles</description></item></channel></rss>""", "xml")
+        scraper._get = Mock(side_effect=lambda url: feed if url.endswith("/feed/") else None)
+        row = scraper.scrape().iloc[0]
+        self.assertEqual((row.title, row.company, row.description), ("Editor", "Daily", "Editing articles"))
+
+    def test_mucuruzi_home(self):
+        scraper = runner.MucuruziScraper()
+        home = BeautifulSoup('<article><h2 class="entry-title"><a href="/editor/">Editor at Daily (Deadline 21 Dec 2026)</a></h2></article>', "html.parser")
+        scraper._get = Mock(side_effect=lambda url: home if url == "https://mucuruzi.com/" else None)
+        self.assertEqual(scraper._collect_all_post_urls(), {"https://mucuruzi.com/editor/"})

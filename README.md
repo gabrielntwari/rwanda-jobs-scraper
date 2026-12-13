@@ -132,3 +132,12 @@ For questions or suggestions, open an issue on GitHub.
 ---
 
 **⭐ Star this repo if you find it useful!**
+
+## Running the redesigned dashboard
+
+Use Python 3.11 and install the dashboard dependencies with
+`python -m pip install -r requirements_render.txt`. Configure DATABASE_URL
+in the hosting environment and run `python multi_page_dashboard.py`.
+Open http://localhost:8050. Keep the assets folder next to the Python file.
+The job list displays active records with a known, unexpired deadline.
+The archive is a placeholder. Font Awesome Free is bundled under assets/LICENSE.txt.
