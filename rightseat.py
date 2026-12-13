@@ -51,7 +51,7 @@ def cards(base, body, page):
     return rows,next_page
 
 
-def listings(base, read):
+def listings(base, read, completed=()):
     rows = {}
     for page in range(1,51):
         body = read(base if page == 1 else f'{base}?page={page}')
@@ -61,6 +61,8 @@ def listings(base, read):
             break
     # Collect all listing pages before optional enrichment. Stop on rate limits.
     for link, row in rows.items():
+        if link in completed:
+            continue
         try:
             soup = BeautifulSoup(read(link),'html.parser')
             for script in soup.select('script[type="application/ld+json"]'):
@@ -77,7 +79,7 @@ def listings(base, read):
     return list(rows.values())
 
 
-def collect_board(base):
+def collect_board(base, completed=()):
     cache = {}
     def read(url):
         time.sleep(max(2,permitted(url,cache)))
@@ -85,4 +87,4 @@ def collect_board(base):
         if status != 200:
             raise PermissionError(f'HTTP {status}')
         return body
-    return listings(base,read)
+    return listings(base,read,completed)

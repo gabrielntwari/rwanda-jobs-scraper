@@ -159,11 +159,18 @@ def parse(feed, data):
     return list(rows.values())
 
 
-def collect(feed):
+def collect(feed, saving=False):
     url = feed['url']
     if feed['parser']=='rightseat':
         from rightseat import collect_board
-        return parse(feed,collect_board(url))
+        completed = set()
+        if saving:
+            from db_adapter import SupabaseAdapter
+            with SupabaseAdapter() as db:
+                db.cursor.execute("""SELECT source_url FROM jobs
+                    WHERE source=%s AND length(trim(description))>0""", (feed['key'],))
+                completed = {r[0] for r in db.cursor.fetchall()}
+        return parse(feed,collect_board(url,completed))
     time.sleep(permitted(url))
     status, data, headers = fetch(url)
     if status != 200:
@@ -230,7 +237,7 @@ def main():
             continue
         rows, error = [], None
         try:
-            rows = collect(feed)
+            rows = collect(feed, saving=args.save)
         except (ValueError,PermissionError) as e:
             error = str(e) if isinstance(e,PermissionError) else 'Review page layout or access'
         except Exception as e:

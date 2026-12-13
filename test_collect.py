@@ -76,3 +76,10 @@ class TestCollection(unittest.TestCase):
         rows = parse(feed,listings(base,read))
         self.assertEqual([(r['company'],r['title'],r['deadline']) for r in rows],
                          [('WASAC','Analyst','2026-12-31'),('RAIA','Lead','')])
+        visited = []
+        def tracked(url):
+            visited.append(url)
+            return read(url)
+        listings(base,tracked,{base+'jobs/1'})
+        self.assertNotIn(base+'jobs/1',visited)
+        self.assertIn(base+'jobs/2',visited)
