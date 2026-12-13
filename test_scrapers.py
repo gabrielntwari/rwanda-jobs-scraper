@@ -99,3 +99,21 @@ class ScraperTests(unittest.TestCase):
         result = x.scrape()
         self.assertEqual(result.source_url.tolist(), [host + "/jobs/123-editor"])
         self.assertEqual(result.title.tolist(), ["Editor"])
+
+class RecoveryTests(unittest.TestCase):
+    def test_direct_directory(self):
+        scraper = runner.JobScraper()
+        scraper._get = Mock(return_value=None)
+        self.assertEqual(scraper._get_category_links(), [scraper.BASE_URL + "/jobs/all"])
+
+    def test_index_only(self):
+        scraper = runner.NewTimesScraper()
+        base = "https://jobs.newtimes.co.rw/jobs/123-editor-at-example-published-on-11-12-2026-deadline-"
+        scraper.collect_stubs = Mock(return_value=[
+            {"source_url": base + date, "from_index": True}
+            for date in ("20-12-2026", "31-11-2026", "10-12-2026", "31-1-22026")])
+        scraper._parse_detail = Mock(return_value={})
+        result = scraper.scrape()
+        self.assertEqual(result.title.tolist(), ["Editor"])
+        self.assertEqual(result.company.tolist(), ["Example"])
+        self.assertEqual(str(result.deadline.iloc[0])[:10], "2026-12-20")

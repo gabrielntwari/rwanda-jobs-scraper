@@ -348,6 +348,25 @@ class NewTimesScraper:
             return {"title": clean(m.group(1)) or "", "company": clean(m.group(2)) or ""}
         return {"title": clean(core) or "", "company": ""}
 
+    @staticmethod
+    def _index_fields(url):
+        """Recover only explicitly dated publisher metadata when details are unavailable."""
+        match = re.fullmatch(
+            r"/jobs/\d+-(.+)-at-(.+)-published-on-(\d{1,2}-\d{1,2}-\d{4})"
+            r"-deadline-(\d{1,2}-\d{1,2}-\d{4})/?", urlparse(url).path)
+        if not match:
+            return {}
+        title, company, start, end = match.groups()
+        try:
+            posted, deadline = [datetime.strptime(d, "%d-%m-%Y").date() for d in (start, end)]
+        except ValueError:
+            return {}
+        if deadline < posted:
+            return {}
+        return {"title_raw": title.replace("-", " ").capitalize(),
+                "company_raw": company.replace("-", " ").title(),
+                "posted_date": posted.isoformat(), "deadline": deadline.isoformat()}
+
     def _sitemap_jobs(self):
         """Use the publisher's public job index only when listing pages fail."""
         def locations(url):
@@ -412,7 +431,7 @@ class NewTimesScraper:
             home = self._get(BASE_URL + "/")
             if home:
                 all_stubs = self._parse_cards(home, BASE_URL + "/")
-            if not all_stubs and not received_page and not home:
+            if not all_stubs:
                 all_stubs = self._sitemap_jobs()
         if not received_page and not all_stubs:
             raise RuntimeError("All listing requests failed. See HTTP errors above.")
@@ -636,8 +655,10 @@ class NewTimesScraper:
         records = []
         for stub in stubs:
             detail = details.get(stub["source_url"], {})
-            if stub.get("from_index") and not detail.get("title_detail"):
-                continue
+            if stub.get("from_index"):
+                stub = {**stub, **self._index_fields(stub["source_url"])}
+                if not detail.get("title_detail") and not stub.get("title_raw"):
+                    continue
             records.append(self._build(stub, detail))
         if not records:
             raise RuntimeError("New Times sitemap links returned no readable postings")

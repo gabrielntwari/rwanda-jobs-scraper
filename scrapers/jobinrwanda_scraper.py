@@ -387,7 +387,7 @@ class JobScraper:
     def _build_session(self) -> requests.Session:
         session = requests.Session()
         retry = Retry(
-            total=3,
+            total=3, connect=1,
             backoff_factor=0.8,
             status_forcelist=[429, 500, 502, 503, 504],
             allowed_methods=["GET", "HEAD"],
@@ -421,15 +421,16 @@ class JobScraper:
 
     def _get_category_links(self) -> List[str]:
         soup = self._get(self.BASE_URL)
-        if not soup:
-            return []
         links = []
-        for a in soup.select('a[class*="nav-link--jobs-"]'):
+        for a in soup.select('a[class*="nav-link--jobs-"], a[href^="/jobs/"]') if soup else []:
             href = a.get("href")
             if href:
                 links.append(urljoin(self.BASE_URL, href))
         unique = list(dict.fromkeys(links))
         logger.info(f"Found {len(unique)} categories")
+        if not unique:
+            logger.warning("Homepage navigation unavailable, trying direct listings")
+            return [self.BASE_URL + "/jobs/all"]
         return unique
 
     def _get_paginated_urls(self, category_url: str) -> List[str]:
@@ -722,8 +723,7 @@ class JobScraper:
         # Step 1: category links
         categories = self._get_category_links()
         if not categories:
-            logger.error("No categories found - aborting")
-            return pd.DataFrame()
+            raise RuntimeError("JobInRwanda categories unavailable")
 
         # Step 2: collect all page URLs (with pagination)
         all_pages: List[str] = []
@@ -742,6 +742,13 @@ class JobScraper:
                     all_stubs.extend(future.result())
                 except Exception as e:
                     logger.warning(f"Listing page error: {e}")
+
+        if not all_stubs:
+            alternate = "https://jobinrwanda.com/jobs/all"
+            for page in self._get_paginated_urls(alternate):
+                all_stubs.extend(self._parse_listing_page(page))
+        if not all_stubs:
+            raise RuntimeError("JobInRwanda returned no readable listings on either host")
 
         # Deduplicate by URL before fetching details
         seen: set = set()

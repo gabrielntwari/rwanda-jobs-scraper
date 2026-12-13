@@ -293,6 +293,9 @@ def main():
         ("JobWebRwanda",    JobWebRwandaScraper),
     ]
     
+    if os.getenv("RUN_PAIR") == "true":
+        scrapers = [(name, cls) for name, cls in scrapers if name in {"JobInRwanda", "NewTimes"}]
+
     results = {}
     total_found = 0
     total_new = 0
