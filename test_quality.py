@@ -71,3 +71,11 @@ class QualityTests(unittest.TestCase):
         f=next(f for f in records('feeds') if f['key']=='inkomoko')
         data='{"jobs":[{"title":"Officer","country":"Rwanda","url":"/jobs/1"},{"title":"Director","country":"Kenya","url":"/jobs/2"}]}'
         self.assertEqual([r['title'] for r in parse(f,data)],['Officer'])
+
+    def test_ngo_fallback(self):
+        from unittest.mock import patch
+        from collect import collect
+        f=next(f for f in records('feeds') if f['key']=='ngojobsafrica')
+        card='<article class="noo_job job_location-rwanda"><h3 class="loop-item-title"><a href="/jobs/1">Teacher</a></h3><span class="job-company">A</span><time>May 1, 2026</time></article>'
+        with patch('collect.read_page',side_effect=[(f['url'],200,'',{}),(f['url'],200,card,{})]):
+            self.assertEqual(collect(f)[0]['title'],'Teacher')

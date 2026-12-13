@@ -839,7 +839,13 @@ def source_rows():
             state = 'Listings found' if found else 'No matches'
         elif status == 'failed':
             message = str(entry.get('error_message'))
-            state = 'Restricted' if message in ('HTTP 403','HTTP 401','robots policy') else 'Check failed'
+            state = {
+                'HTTP 403':'Restricted','HTTP 401':'Restricted','robots policy':'Restricted',
+                'ReadTimeoutError':'Read timed out','ConnectTimeoutError':'Connection timed out',
+                'gaierror':'DNS error','SSLError':'TLS error','HTTP 429':'Rate limited',
+                'Review page layout or access':'Check layout or access',
+                'External redirect':'Redirect needs review',
+            }.get(message,'Check failed')
         else:
             state = 'Running' if status == 'running' else 'No run logged'
         stamp = pd.to_datetime(entry.get('started_at'),utc=True)

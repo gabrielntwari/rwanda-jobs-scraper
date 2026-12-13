@@ -44,7 +44,7 @@ def fetch(url):
     host = u.hostname
     pool = urllib3.HTTPSConnectionPool(public_ip(host), server_hostname=host,
         assert_hostname=host, cert_reqs='CERT_REQUIRED', ca_certs=certifi.where(),
-        timeout=urllib3.Timeout(connect=4, read=6))
+        timeout=urllib3.Timeout(connect=10, read=20) if host in ('www.wasac.rw','www.bk.rw') else urllib3.Timeout(connect=4, read=6))
     try:
         r = pool.urlopen('GET', u.path + ('?'+u.query if u.query else ''),
             headers={'Host':host,'User-Agent':AGENT,'Accept-Encoding':'identity'},

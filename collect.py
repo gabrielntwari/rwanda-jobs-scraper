@@ -267,7 +267,21 @@ def collect(feed, saving=False):
         return parse(feed,data)
     combined = {}
     for number in range(1,11):
-        for row in parse(feed,data):
+        try:
+            page = parse(feed,data)
+        except ValueError:
+            if feed['parser'] != 'ngo':
+                raise
+            # The location archive sometimes ends with an empty page.
+            fallback = 'https://ngojobsinafrica.com/jobs/?search_keywords=Rwanda'
+            dest,code,body,_ = read_page(fallback,cache)
+            if code != 200:
+                raise PermissionError(f'HTTP {code}')
+            page = parse(dict(feed,url=dest),body)
+            for row in page:
+                combined[row['source_url']] = row
+            break
+        for row in page:
             combined[row['source_url']] = row
         if number==10:
             break
