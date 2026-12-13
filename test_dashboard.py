@@ -63,3 +63,30 @@ class CoverageTests(unittest.TestCase):
                 self.assertIn("2 tied", str(cards))
                 self.assertIn("3.5 days", str(cards))
                 self.assertEqual([sum(panel.children[-1].figure.data[0].x) for panel in charts.children], [3, 2, 2])
+
+    def test_directory_and_temporal_status(self):
+        candidates = app.read_registry('candidates')
+        self.assertEqual(len({r['host'].removeprefix('www.') for r in candidates}),len(candidates))
+        checks = {r['host'] for r in app.read_registry('discovery')}
+        self.assertEqual(checks,{r['host'] for r in candidates + app.read_registry('portals')})
+        data = pd.DataFrame([{'source':'bk','started_at':'2026-12-01T04:10Z',
+                              'status':'failed','error_message':'HTTP 403'},
+                             {'source':'reg','started_at':'2026-12-01T04:12Z',
+                              'status':'completed','jobs_found':0,'jobs_new':0}])
+        from unittest.mock import MagicMock
+        with patch.object(app,'_get_engine',return_value=MagicMock()), \
+             patch.object(app.pd,'read_sql',return_value=data), \
+             patch.object(app,'get_jobs_data',return_value=None), \
+             patch.object(app,'visible_listings',return_value=pd.DataFrame({'source':['reg']})):
+            rows = {r['Source']:r for r in app.source_rows()}
+            self.assertEqual(rows['Bank of Kigali']['Latest record'],'Restricted')
+            self.assertIsNone(rows['Bank of Kigali']['Found'])
+            self.assertEqual(rows['Rwanda Energy Group']['Latest record'],'No matches')
+            self.assertEqual(rows['Rwanda Energy Group']['Visible'],1)
+            self.assertIn('Source coverage',str(app.source_page()))
+
+    def test_skills_panel(self):
+        frame = pd.DataFrame({'skills':[['sql','python'],[],['sql']]})
+        bars = app.skills_panel(frame).children[-1].figure.data[0]
+        self.assertEqual(dict(zip(bars.y,bars.x)),{'SQL':2,'Python':1})
+        self.assertIn("No usable data",str(app.skills_panel(frame.iloc[:0])))

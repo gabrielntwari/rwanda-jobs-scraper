@@ -54,3 +54,14 @@ To write to a prepared development database, verify the connection target and ru
 [Gabriel Ntwari](https://github.com/gabrielntwari) · MIT License · [Bundled Font Awesome license](assets/LICENSE.txt)
 
 For issues, include the source, date and relevant error with credentials removed.
+
+## Employer feeds and source monitoring
+
+[Source coverage](https://rwanda-jobs-scraper.onrender.com/sources) separates the latest logged collection from a dated directory survey. A failed check can coexist with previously imported jobs. Counts are advertised listings, not people hired. Multi-country listings can include Rwanda as one eligible location.
+
+- [Directory](registry/README.md) lists provenance. Discovery runs monthly in four batches, then checks the first potential career link per site, limiting repeated requests to shared hosts. Public HTTPS requests validate DNS and certificates, respect robots rules and do not follow redirects. Results go to Actions artifacts for review. The checked-in dashboard snapshot is updated separately.
+- [Reviewed feeds](registry/feeds.csv) run daily at 05:40 and 17:40 UTC. Some rows are monitoring checks for job markup that may require a site-specific parser. A workflow can succeed with source warnings. Check the individual results.
+- Run `python collect.py` for a network check without database writes. Use `python collect.py --save` with the appropriate database only after testing. This workflow leaves the existing scraper schedule unchanged. The database also needs the existing `job_sources` table.
+- Run `python -m unittest test_dashboard test_scrapers test_collect` for offline tests. Add new parsers with saved examples for positive, empty, and inaccessible pages. Never treat an unreadable page as an empty list.
+
+The importer processes employer feeds before portals and suppresses identical title and employer pairs from a portal in the same batch. It checks exact links and dated matches against active records. Matching remains approximate. Listings may be repeated across websites and the legacy cleanup job may retain a different copy. Listings without dates need verification with the employer.

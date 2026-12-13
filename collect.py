@@ -52,7 +52,7 @@ def parse(feed, data):
             return
         link = urljoin(url, href)
         u = urlsplit(link)
-        domains = {host}
+        domains = {host,host.removeprefix('www.')}
         if kind == 'greenhouse':
             domains.update(['job-boards.greenhouse.io','boards.greenhouse.io',
                             'oneacrefund.org','www.zipline.com','job-boards.eu.greenhouse.io'])
@@ -143,7 +143,10 @@ def parse(feed, data):
                 for job in postings(payload):
                     loc = json.dumps(job.get('jobLocation',{}))
                     if LOCAL.search(loc) or re.search(r'"addressCountry": "RW"',loc):
-                        add(job.get('title'),job.get('url'),posted=job.get('datePosted'),
+                        add(job.get('title'),job.get('url'),
+                            description=BeautifulSoup(job.get('description') or '', 'html.parser').get_text(' ',strip=True),
+                            location='Kigali, Rwanda' if 'Kigali' in loc else 'Rwanda',
+                            posted=job.get('datePosted'),
                             deadline=job.get('validThrough'))
             empty = (kind=='uok' and 'Vacancies currently unavailable' in text) or (
                 kind=='ktrn' and 'No Open Vacancy' in ' '.join(text.split())) or (kind=='reg' and 'No published job notices matched' in text) or (
@@ -198,10 +201,13 @@ def save(feed, rows, error, direct):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--save',action='store_true')
+    parser.add_argument('--source',choices=[f['key'] for f in records('feeds')])
     args = parser.parse_args()
-    total = failures = 0
+    total = failures = successful = 0
     direct = {}
     for feed in sorted(records('feeds'),key=lambda f:f['kind']):
+        if args.source and feed['key'] != args.source:
+            continue
         rows, error = [], None
         try:
             rows = collect(feed)
@@ -219,10 +225,12 @@ def main():
             failures += 1
             continue
         total += len(rows)
+        successful += int(not error)
         print(feed['key'],error or 'OK',len(rows),'found',new,'new',flush=True)
         if error:
             print('::warning::'+feed['name']+' — '+error)
-    if not total or failures:
+    print('Total listings observed:',total)
+    if not successful or failures or (not args.source and not total):
         raise SystemExit(1)
 
 

@@ -74,11 +74,15 @@ def get_jobs_data():
 def _load_jobs_from_db():
     engine = _get_engine()
 
-    query = """
+    query = r"""
     SELECT
         id, title, company, source, sector, district,
         employment_type, job_level, experience_years, education_level,
-        posted_date, deadline, scraped_at, is_active, source_url
+        posted_date, deadline, scraped_at, is_active, source_url,
+        ARRAY(SELECT DISTINCT lower(m[1]) FROM regexp_matches(
+            concat_ws(' ', title, description),
+            '\m(python|sql|excel|power bi|tableau|java|javascript|stata|spss|quickbooks|autocad|gis|machine learning|data analysis|project management|financial reporting|monitoring and evaluation)\M',
+            'gi') AS m) AS skills
     FROM jobs
     ORDER BY scraped_at DESC
     """
@@ -284,7 +288,9 @@ def create_job_seeker_page():
             ]),
             html.Div([
                 dcc.Dropdown(id='source-dropdown',
-                    options=[{'label': 'All sources', 'value': 'all'}] +
+                    options=[{'label': 'All sources', 'value': 'all'},
+                             {'label':'Direct employers','value':'_employers'},
+                             {'label':'Job portals','value':'_portals'}] +
                             [{'label': f"{SOURCE_LABELS.get(s, s)} ({jobs_by_source.get(s, 0)})",
                               'value': s, 'disabled': s not in jobs_by_source}
                              for s in sorted(set(SOURCE_LABELS).union(jobs_by_source.index))],
@@ -546,7 +552,10 @@ def update_job_cards(search, sector, district, source, deadline, sort_by, reset_
     if district != 'all':
         filtered_df = filtered_df[filtered_df['district'] == district]
 
-    if source != 'all':
+    if source in ('_employers','_portals'):
+        direct = filtered_df.source.isin([k for k,v in FEEDS.items() if v['kind']=='Employer'])
+        filtered_df = filtered_df[direct if source=='_employers' else ~direct]
+    elif source != 'all':
         filtered_df = filtered_df[filtered_df['source'] == source]
 
     if deadline == "unknown":
@@ -764,6 +773,19 @@ def _market_patterns(df, sectors, locations):
     ]
 
 
+def skills_panel(df):
+    skills = df.get('skills', pd.Series(dtype='object')).explode().dropna()
+    labels = {'sql':'SQL','spss':'SPSS','gis':'GIS','power bi':'Power BI',
+              'javascript':'JavaScript','autocad':'AutoCAD','quickbooks':'QuickBooks'}
+    counts = skills.map(lambda v: labels.get(v,v.capitalize())).value_counts().head(10)
+    panel = _distribution("Skills and tools mentioned","fa-code",counts,
+        "Top matches from 17 terms in historical titles and descriptions, including notices. Each term counts once per listing. Mentions can overlap and do not establish a hiring requirement.",GREEN)
+    if len(counts):
+        panel.children[-1].figure.data[0].hovertemplate = "%{y}<br>%{x:,} listings<extra></extra>"
+        panel.children[-1].style['height'] = '320px'
+    return panel
+
+
 def labour_patterns(df):
     titles = df.get('title', pd.Series('',index=df.index)).fillna('').astype(str)
     groups = pd.Series('Other listing', index=df.index)
@@ -809,8 +831,8 @@ def source_rows():
         else:
             state = 'Running' if status == 'running' else 'No run logged'
         stamp = pd.to_datetime(entry.get('started_at'),utc=True)
-        rows.append({'Source':name,'Channel':FEEDS.get(key,{}).get('kind','Portal'),
-            'Latest record':state, 'Found':int(found) if status=='completed' else None,
+        rows.append({'Source':name,'Latest record':state,
+            'Channel':FEEDS.get(key,{}).get('kind','Portal'), 'Found':int(found) if status=='completed' else None,
             'Added':int(entry['jobs_new'] or 0) if status=='completed' else None,
             'Visible':int(counts.get(key,0)),
             'Run (Kigali)':stamp.tz_convert('Africa/Kigali').strftime('%Y-%m-%d %H:%M') if stamp is not None else '—'})
@@ -825,7 +847,7 @@ def source_page():
             html.Div("Collection monitoring",className="hero-eyebrow"),
             html.H1("Source coverage",className="section-title"),
             html.P("The latest recorded run for each source. Visible listings use the Find Jobs date filters."),
-        ]),html.A("Workflow history ↗",href="https://github.com/gabrielntwari/rwanda-jobs-scraper/actions",
+        ]),html.A("Workflow history",href="https://github.com/gabrielntwari/rwanda-jobs-scraper/actions",
                   className="apply-btn")],className="market-intro"),
         html.Div([
             _metric_card("fa-building",f"{len(read_registry('candidates')):,}","Candidate sites",GREEN_TINT,GREEN),
@@ -840,7 +862,7 @@ def source_page():
             dash_table.DataTable(data=rows,columns=[{'name':k,'id':k,'type':'numeric' if k in ['Visible','Found','Added'] else 'text'} for k in rows[0]],
                 page_size=12, sort_action='native',filter_action='native',
                 style_table={'overflowX':'auto'},
-                style_cell={'fontFamily':'inherit','fontSize':14,'padding':'12px','textAlign':'left','border':'none','borderBottom':'1px solid #e3ebf1'},
+                style_cell={'fontFamily':'system-ui, sans-serif','fontSize':14,'padding':'12px','textAlign':'left','border':'none','borderBottom':'1px solid #e3ebf1'},
                 style_header={'fontWeight':700,'backgroundColor':'#edf4f8'},
                 style_data_conditional=[{'if':{'column_id':'Latest record','filter_query':'{Latest record} = "'+label+'"'},'color':color,'fontWeight':700}
                     for label,color in [('Listings found',GREEN),('Check failed','#b33f27'),('Restricted','#975c10')]])
@@ -852,18 +874,20 @@ def source_page():
 def directory_summary():
     checks = read_registry('discovery')
     leads = [r for r in checks if r['candidate_link']]
+    headings = sum(r.get('link_result')=='Career heading' for r in leads)
+    structured = sum(r.get('link_result')=='Job schema detected' for r in leads)
     return html.Section([
         html.H2("Career page discovery",className="chart-head"),
         html.P("Candidate sites include Rwanda-based organizations and international charities reporting work in Rwanda. Portal leads can overlap. A career link requires review before it becomes a feed."),
-        html.P(f"13 December 2026 · {len(checks):,} distinct hosts checked · {len(leads):,} with possible links. Filter by domain or status to review the snapshot. Redirects, network errors and missing links do not establish vacancy counts.", className="rank-note"),
+        html.P(f"13 December 2026 · {len(checks):,} distinct hosts checked · {len(leads):,} with possible links · {headings} career headings · {structured} with job markup. Filter by domain or status to review the snapshot. Redirects, network errors and missing links do not establish vacancy counts.", className="rank-note"),
         dash_table.DataTable(
-            data=sorted(checks,key=lambda r:not r['candidate_link']),
-            columns=[{'name':label,'id':key} for key,label in [('host','Website'),('status','Discovery result'),('candidate_link','First potential link')]],
+            data=sorted(checks,key=lambda r: (not r['candidate_link'], r.get('link_result')!='Job schema detected', r.get('link_result')!='Career heading')),
+            columns=[{'name':label,'id':key} for key,label in [('host','Website'),('status','Discovery result'),('link_result','Page check'),('candidate_link','First potential link')]],
             page_size=8, sort_action='native',filter_action='native',
             style_table={'overflowX':'auto'},
-            style_cell={'fontFamily':'inherit','fontSize':13,'textAlign':'left','padding':'10px','border':'none','borderBottom':'1px solid #e3ebf1','maxWidth':'420px','whiteSpace':'normal','overflowWrap':'anywhere'},
+            style_cell={'fontFamily':'system-ui, sans-serif','fontSize':13,'textAlign':'left','padding':'10px','border':'none','borderBottom':'1px solid #e3ebf1','maxWidth':'420px','whiteSpace':'normal','overflowWrap':'anywhere'},
             style_header={'fontWeight':700,'backgroundColor':'#edf4f8'}),
-        html.A("View the directory ↗",href="https://github.com/gabrielntwari/rwanda-jobs-scraper/tree/main/registry"),
+        html.A("View the directory",href="https://github.com/gabrielntwari/rwanda-jobs-scraper/tree/main/registry"),
     ],className="chart-card",style={'marginTop':'18px'})
 
 
@@ -890,6 +914,7 @@ def create_market_insights_page():
         ], className="market-stats"),
         *_market_patterns(df, sectors, locations),
         labour_patterns(df),
+        skills_panel(df),
         html.Section([
             html.Div([
                 html.H2([html.I(className="fas fa-chart-column"), "Listing history"], className="chart-head"),

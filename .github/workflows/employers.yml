@@ -1,6 +1,11 @@
 name: Rwanda employer and portal feeds
 on:
   workflow_dispatch:
+    inputs:
+      source:
+        description: Optional single feed key from registry/feeds.csv
+        type: string
+        required: false
   schedule:
     - cron: '40 5,17 * * *'
 permissions:
@@ -19,6 +24,12 @@ jobs:
           python-version: '3.11'
       - run: pip install pandas==2.2.3 psycopg2-binary python-dotenv beautifulsoup4 certifi urllib3
       - run: python -m unittest test_collect
-      - run: python -u collect.py --save
+      - run: |
+          if [ -n "$SOURCE" ]; then
+            python -u collect.py --save --source "$SOURCE"
+          else
+            python -u collect.py --save
+          fi
         env:
+          SOURCE: ${{ inputs.source }}
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
