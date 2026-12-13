@@ -37,3 +37,22 @@ class TestCollection(unittest.TestCase):
         page = '<div class="job"><a href="/jobs/detail/1">Officer</a><a href="/organizations/A">Agency</a> Kigali Closes 2 Jan 2027</div>'
         row = parse(feeds['unjobnet'],page)[0]
         self.assertEqual((row['company'],row['deadline']),('Agency','2027-01-02'))
+
+    def test_search_fallback_not_local(self):
+        fallback = 'There are currently no open positions matching "Rwanda". <tr class="data-row"><td><a class="jobTitle-link" href="/job/1">Admin</a><span class="jobLocation">Kenya</span></td></tr>'
+        self.assertEqual(parse(feeds['plan'],fallback),[])
+
+    def test_inline_distinct(self):
+        body = '<h3>IT Intern</h3><h4>Kigali, Rwanda</h4><h3>Designer</h3><h4>Kigali, Rwanda</h4>'
+        self.assertEqual(len(parse(feeds['unitech'],body)),2)
+
+    def test_bamboo(self):
+        jobs = [{'id':1,'jobOpeningName':'Engineer','location':{'city':'Kigali'}},
+                {'id':2,'jobOpeningName':'Manager','location':{'city':'Accra'}}]
+        rows = parse(feeds['awf'],json.dumps({'result':jobs,'meta':{'totalCount':2}}))
+        self.assertEqual([r['title'] for r in rows],['Engineer'])
+
+    def test_ngo_location(self):
+        item = '<article class="noo_job job_location-rwanda"><h2 class="loop-item-title"><a href="/job/1">Officer</a></h2><span class="job-company">Agency</span><time datetime="2026-12-12">December 12, 2026 - January 10, 2027</time></article>'
+        rows = parse(feeds['ngojobsafrica'],item+item.replace('job_location-rwanda','job_location-kenya'))
+        self.assertEqual([r['deadline'] for r in rows],['2027-01-10'])

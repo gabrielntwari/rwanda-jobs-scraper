@@ -5,7 +5,7 @@ import json
 import re
 import time
 from datetime import date, datetime
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import quote, urljoin, urlsplit
 
 import pandas as pd
 from bs4 import BeautifulSoup
@@ -73,10 +73,41 @@ def parse(feed, data):
             add(job['title'], job['absolute_url'], location=job['location']['name'],
                 posted=job.get('first_published'), deadline=job.get('application_deadline'))
         empty = True
+    elif kind == 'bamboo':
+        payload = json.loads(data)
+        for job in payload['result']:
+            loc = ', '.join(str(v) for k in ('location','atsLocation')
+                            for v in (job.get(k) or {}).values() if v)
+            add(job['jobOpeningName'], '/careers/'+str(job['id']), location=loc)
+        empty = len(payload['result']) == payload['meta']['totalCount']
     else:
         soup = BeautifulSoup(data,'html.parser')
         text = soup.get_text(' ',strip=True)
-        if kind == 'air':
+        if kind == 'ngo':
+            for card in soup.select('article.noo_job.job_location-rwanda'):
+                a = card.select_one('.loop-item-title a[href]')
+                org = card.select_one('.job-company')
+                if a and org and card.time:
+                    dates = re.findall(r'[A-Za-z]+ \d{1,2}, \d{4}', card.time.get_text(' ',strip=True))
+                    end = datetime.strptime(dates[-1],'%B %d, %Y').date().isoformat() if len(dates)==2 else ''
+                    add(a.get_text(strip=True), a['href'], org.get_text(strip=True),
+                        posted=card.time.get('datetime'),deadline=end)
+        elif kind == 'inline':
+            for h in soup.select('h3'):
+                loc = h.find_next_sibling()
+                if loc and loc.name in ('h4','p') and LOCAL.search(loc.get_text()):
+                    title = h.get_text(' ',strip=True)
+                    # Text fragments point to separate roles sharing a single page.
+                    add(title, '#:~:text='+quote(title,safe=''), location='Kigali, Rwanda')
+        elif kind == 'sap':
+            empty = 'currently no open positions matching' in text.lower()
+            if not empty:
+                for card in soup.select('tr.data-row'):
+                    a = card.select_one('a.jobTitle-link[href]')
+                    loc = card.select_one('.jobLocation')
+                    if a and loc:
+                        add(a.get_text(strip=True),a['href'],location=loc.get_text(' ',strip=True))
+        elif kind == 'air':
             for card in soup.select('.media-center-caption'):
                 a = card.select_one('a[href*="/careers/"]')
                 if a and card.h3:
@@ -114,7 +145,8 @@ def parse(feed, data):
                     if LOCAL.search(loc) or re.search(r'"addressCountry": "RW"',loc):
                         add(job.get('title'),job.get('url'),posted=job.get('datePosted'),
                             deadline=job.get('validThrough'))
-            empty = (kind=='reg' and 'No published job notices matched' in text) or (
+            empty = (kind=='uok' and 'Vacancies currently unavailable' in text) or (
+                kind=='ktrn' and 'No Open Vacancy' in ' '.join(text.split())) or (kind=='reg' and 'No published job notices matched' in text) or (
                 kind=='rssb' and 'Showing 0 results of 0' in text)
     if not rows and not empty:
         raise ValueError('Review page layout or access')
@@ -130,7 +162,7 @@ def collect(feed):
     return parse(feed,data)
 
 
-def save(feed, rows, error):
+def save(feed, rows, error, direct):
     from db_adapter import SupabaseAdapter
     key = feed['key']
     with SupabaseAdapter() as db:
@@ -138,7 +170,8 @@ def save(feed, rows, error):
             run = db.start_run(key)
             db.complete_run(run,0,0,0,error)
             return 0
-        # Only suppress exact duplicate URLs or matching dated employer/title pairs.
+        # Direct feeds run before aggregators. Prefer an exact employer match
+        # observed in this batch over the portal copy, even without a deadline.
         db.cursor.execute("""SELECT source_url, lower(title), lower(company), deadline
                             FROM jobs WHERE is_active OR deadline >= CURRENT_DATE""")
         known = db.cursor.fetchall()
@@ -147,6 +180,9 @@ def save(feed, rows, error):
         fresh = []
         for row in rows:
             pair = (row['title'].lower(),row['company'].lower(),row['deadline'])
+            if feed['kind']=='Portal' and pair[:2] in direct:
+                print('Matched direct listing',direct[pair[:2]],row['source_url'])
+                continue
             if row['source_url'] in urls or pair in pairs:
                 continue
             if pair[2] and pair[1]!='not specified':
@@ -164,7 +200,8 @@ def main():
     parser.add_argument('--save',action='store_true')
     args = parser.parse_args()
     total = failures = 0
-    for feed in records('feeds'):
+    direct = {}
+    for feed in sorted(records('feeds'),key=lambda f:f['kind']):
         rows, error = [], None
         try:
             rows = collect(feed)
@@ -173,7 +210,10 @@ def main():
         except Exception as e:
             error = type(e).__name__
         try:
-            new = save(feed,rows,error) if args.save else 0
+            new = save(feed,rows,error,direct) if args.save else 0
+            if feed['kind']=='Employer':
+                for row in rows:
+                    direct[(row['title'].lower(),row['company'].lower())] = row['source_url']
         except Exception as e:
             print(feed['key'],'Database error',type(e).__name__)
             failures += 1
