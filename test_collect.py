@@ -56,3 +56,23 @@ class TestCollection(unittest.TestCase):
         item = '<article class="noo_job job_location-rwanda"><h2 class="loop-item-title"><a href="/job/1">Officer</a></h2><span class="job-company">Agency</span><time datetime="2026-12-12">December 12, 2026 - January 10, 2027</time></article>'
         rows = parse(feeds['ngojobsafrica'],item+item.replace('job_location-rwanda','job_location-kenya'))
         self.assertEqual([r['deadline'] for r in rows],['2027-01-10'])
+
+    def test_rightseat(self):
+        from rightseat import listings
+        feed = feeds['rightseat']
+        base = feed['url']
+        def card(key,title,location=''):
+            return f'<article class="job-card"><div class="title-wrap"><a href="/jobs/{key}">{title}</a></div>Apply now {location} Refer</article>'
+        first = card('1','WASAC - Analyst')+'<a href="?page=2">Next</a>'
+        second = card('1','WASAC - Analyst')+card('2','RAIA-Lead','Kigali, Rwanda')+card('3','Other','Nairobi')
+        def read(url):
+            if url==base:
+                return first
+            if url==base+'?page=2':
+                return second
+            if url.endswith('/1'):
+                return '<script type="application/ld+json">{"@type":"JobPosting","description":"Apply not later than 31December 2026.","validThrough":"2027-01-12"}</script>'
+            raise PermissionError('HTTP 429')
+        rows = parse(feed,listings(base,read))
+        self.assertEqual([(r['company'],r['title'],r['deadline']) for r in rows],
+                         [('WASAC','Analyst','2026-12-31'),('RAIA','Lead','')])

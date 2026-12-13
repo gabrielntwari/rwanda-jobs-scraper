@@ -54,9 +54,14 @@ def fetch(url):
         pool.close()
 
 
-def permitted(url):
+def permitted(url, cache=None):
     root = urljoin(url, '/robots.txt')
-    code, data, _ = fetch(root)
+    if cache is not None and root in cache:
+        code, data, _ = cache[root]
+    else:
+        code, data, headers = fetch(root)
+        if cache is not None:
+            cache[root] = code, data, headers
     if code in (404, 410):
         return 1
     if code != 200 or b'<html' in data[:500].lower():

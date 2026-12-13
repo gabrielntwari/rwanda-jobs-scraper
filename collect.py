@@ -65,7 +65,10 @@ def parse(feed, data):
             district='Kigali' if 'kigali' in location.lower() else '',
             posted_date=day(posted), deadline=day(deadline),description=description[:12000])
 
-    if kind == 'greenhouse':
+    if kind == 'rightseat':
+        for row in data:
+            add(**row)
+    elif kind == 'greenhouse':
         jobs = json.loads(data)['jobs']
         if not isinstance(jobs,list):
             raise ValueError('Unexpected feed')
@@ -158,6 +161,9 @@ def parse(feed, data):
 
 def collect(feed):
     url = feed['url']
+    if feed['parser']=='rightseat':
+        from rightseat import collect_board
+        return parse(feed,collect_board(url))
     time.sleep(permitted(url))
     status, data, headers = fetch(url)
     if status != 200:
@@ -173,6 +179,20 @@ def save(feed, rows, error, direct):
             run = db.start_run(key)
             db.complete_run(run,0,0,0,error)
             return 0
+        if key == 'rightseat':
+            # Later runs can fill in previously rate-limited details.
+            for row in rows:
+                if row['description']:
+                    db.cursor.execute("""
+                        UPDATE jobs SET
+                            description=COALESCE(NULLIF(description,''),%s),
+                            posted_date=COALESCE(posted_date,%s::date),
+                            deadline=COALESCE(deadline,%s::date)
+                        WHERE source=%s AND source_url=%s
+                          AND (description IS NULL OR description='' OR
+                               (deadline IS NULL AND %s::date IS NOT NULL))
+                    """,(row['description'],row['posted_date'] or None,row['deadline'] or None,
+                         key,row['source_url'],row['deadline'] or None))
         # Direct feeds run before aggregators. Prefer an exact employer match
         # observed in this batch over the portal copy, even without a deadline.
         db.cursor.execute("""SELECT source_url, lower(title), lower(company), deadline
