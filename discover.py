@@ -117,7 +117,14 @@ if __name__ == '__main__':
     args = parser.parse_args()
     assert 0 <= args.part < args.parts
     sites = {r['host']:r for k in ['portals','candidates'] for r in records(k)}
-    batch = list(sites.values())[args.part::args.parts]
+    done = {json.loads(line)['host'] for path in Path('previous').glob('**/checks-*.jsonl')
+            for line in path.read_text().splitlines()}
+    batch = [s for h,s in sites.items() if h not in done][args.part::args.parts]
     with ThreadPoolExecutor(6) as pool, open(f'checks-{args.part}.jsonl','w') as out:
         for item in pool.map(check, batch):
             print(json.dumps(item), file=out, flush=True)
+    # Keep machine-readable outcomes in the run log as well as the artifact.
+    import base64
+    for path in Path('.').glob('**/checks-*.jsonl'):
+        for line in path.read_bytes().splitlines():
+            print('DIRECTORY_RESULT', base64.b64encode(line).decode())
