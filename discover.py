@@ -117,9 +117,7 @@ if __name__ == '__main__':
     args = parser.parse_args()
     assert 0 <= args.part < args.parts
     sites = {r['host']:r for k in ['portals','candidates'] for r in records(k)}
-    done = {json.loads(line)['host'] for path in Path('previous').glob('**/checks-*.jsonl')
-            for line in path.read_text().splitlines()}
-    batch = [s for h,s in sites.items() if h not in done][args.part::args.parts]
+    batch = list(sites.values())[args.part::args.parts]
     with ThreadPoolExecutor(6) as pool, open(f'checks-{args.part}.jsonl','w') as out:
         for item in pool.map(check, batch):
             print(json.dumps(item), file=out, flush=True)

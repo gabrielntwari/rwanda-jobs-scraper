@@ -2,8 +2,8 @@ name: Career page discovery
 on:
   workflow_dispatch:
     inputs:
-      resume:
-        description: Reuse discovery results from run 49137190105
+      check_links_only:
+        description: Verify links from the checked-in snapshot only
         type: boolean
         default: false
   schedule:
@@ -14,6 +14,7 @@ permissions:
 concurrency: careers-discovery
 jobs:
   directory:
+    if: ${{ !inputs.check_links_only }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
@@ -28,15 +29,32 @@ jobs:
         with:
           python-version: '3.11'
       - run: pip install beautifulsoup4 urllib3 certifi
-      - uses: actions/download-artifact@v4
-        if: inputs.resume
-        with:
-          path: previous
-          run-id: 49137190105
-          github-token: ${{ github.token }}
       - run: python discover.py --part ${{ matrix.part }} --parts 4
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: directory-${{ matrix.part }}
           path: checks-*.jsonl
+  verify:
+    runs-on: ubuntu-latest
+    needs: directory
+    if: ${{ always() && (inputs.check_links_only || needs.directory.result == 'success') }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        if: ${{ !inputs.check_links_only }}
+        with:
+          pattern: directory-*
+          merge-multiple: true
+      - run: pip install beautifulsoup4 urllib3 certifi
+      - run: python verify_links.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-links
+          path: verified.jsonl
