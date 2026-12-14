@@ -32,3 +32,24 @@ jobs:
         with:
           name: survey-${{ matrix.part }}
           path: survey-*.jsonl
+  summarize:
+    needs: assess
+    if: ${{ !inputs.watch }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install beautifulsoup4 urllib3 certifi
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: survey-*
+          merge-multiple: true
+      - run: python survey_summary.py survey-*.jsonl > survey.csv
+      - uses: actions/upload-artifact@v4
+        with:
+          name: career-page-review
+          path: survey.csv

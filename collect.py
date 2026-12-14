@@ -82,7 +82,20 @@ def parse(feed, data):
         if remote:
             rows[key].update(is_remote=True,country='',eligibility_reason=location)
 
-    if kind in public_portals.KINDS:
+    if kind=='jobfeed':
+        from xml.etree import ElementTree as ET
+        from email.utils import parsedate_to_datetime
+        channel = ET.fromstring(data).find('channel')
+        if channel is None or feed['name'].lower() not in channel.findtext('title','').lower():
+            raise ValueError('Unexpected employer RSS')
+        for item in channel.findall('item'):
+            place=item.findtext('{*}location') or ''
+            if not place and feed['key']=='cimerwa':
+                place='Rwanda'
+            add(item.findtext('title'),item.findtext('link'),location=place,
+                posted=parsedate_to_datetime(item.findtext('pubDate')).date().isoformat())
+        empty=True
+    elif kind in public_portals.KINDS:
         public_portals.collect_portal(kind,data,add)
         empty = True
     elif kind == 'lever':
@@ -165,7 +178,22 @@ def parse(feed, data):
     else:
         soup = BeautifulSoup(data,'html.parser')
         text = soup.get_text(' ',strip=True)
-        if kind=='ngojobboard':
+        if kind=='inyange':
+            for card in soup.select('tr'):
+                state=card.select_one('td[data-label="Status"]')
+                if not state:
+                    continue
+                if state.get_text(strip=True).casefold()=='closed':
+                    empty=True
+                    continue
+                if state.get_text(strip=True).casefold() not in ('open','active','hiring'):
+                    raise ValueError('Unexpected vacancy status')
+                link=card.select_one('a[href]')
+                end=day(card.time['datetime']) if card.time else ''
+                if not link or not card.th:
+                    raise ValueError('Missing job link')
+                add(card.th.get_text(' ',strip=True),link['href'],deadline=end)
+        elif kind=='ngojobboard':
             cards=soup.select('.active_jobs_list a.wpjb-job_title[href]')
             for card in cards:
                 loc=card.select_one('.wpjb-job_location')
@@ -239,7 +267,7 @@ def parse(feed, data):
                 if re.search('talent (community|pool)|general application',title,re.I):
                     continue
                 add(title,link['href'],location=loc.get_text(' ',strip=True))
-            empty = bool(soup.select_one('a[href^="/p/"] .location span')) or 'no open positions' in text.lower()
+            empty = bool(soup.select_one('a[href^="/p/"] .location span')) or 'no open positions' in text.lower() or "don't currently have any open positions" in text.lower()
         elif kind == 'kazispace':
             # Match the public cards to their ISO deadlines without inferring a year.
             prefix = 'self.__next_f.push('

@@ -898,8 +898,41 @@ def source_page():
     ],className="page-wrap market")
 
 
+def public_board(feed):
+    """Translate data endpoints into links suitable for applicants."""
+    url = feed['url'].split('?')[0].rstrip('/')
+    parser = feed['parser']
+    if parser == 'jobfeed':
+        return ''
+    if parser == 'greenhouse':
+        return 'https://job-boards.greenhouse.io/'+url.split('/')[-2]
+    if parser == 'workable':
+        return 'https://apply.workable.com/'+url.split('/')[-1]+'/'
+    if parser == 'lever':
+        return 'https://jobs.lever.co/'+url.split('/')[-1]
+    if parser == 'bamboo':
+        return url.removesuffix('/list')
+    if parser == 'icims':
+        return url
+    if feed['key'] in ('rdb','bnr'):
+        return ''
+    return feed['url']
+
+
 def employer_directory():
     entries = read_registry('employer_links')
+    for key,feed in FEEDS.items():
+        if feed['kind']!='Employer':
+            continue
+        matches = [r for r in entries if r['feed']==key or
+                   r['company'].casefold()==feed['name'].casefold()]
+        if not matches:
+            row={'directory':'Direct','company':feed['name'],'careers':''}
+            entries.append(row)
+            matches=[row]
+        for row in matches:
+            row['feed']=key
+            row['careers']=row['careers'] or public_board(feed)
     links = {r['careers'] for r in entries if r['careers']}
     data = [{'company':r['company'], 'directory':r['directory'],
              'link':f"[View careers]({r['careers']})" if r['careers'] else 'Unconfirmed',
@@ -925,18 +958,20 @@ def directory_summary():
     hosts = {r['host']:r for r in checks}
     for row in survey:
         hosts.setdefault(row['host'], {'host':row['host'], 'candidate_link':''}).update(row)
+    discovery_count = len(checks)
     checks = list(hosts.values())
     possible = sum(bool(int(row['roles'] or 0)) for row in survey)
+    candidates = sum(bool(row.get('career_candidate')) for row in survey)
     leads = [r for r in checks if r['candidate_link']]
     headings = sum(r.get('link_result')=='Career heading' for r in leads)
     structured = sum(r.get('link_result')=='Job schema detected' for r in leads)
     return html.Section([
         html.H2("Career page discovery",className="chart-head"),
         html.P("Candidate sites include Rwanda-based organizations and international charities reporting work in Rwanda. Portal leads can overlap. A career link requires review before it becomes a feed."),
-        html.P(f"13 December 2026 · {len(checks):,} distinct hosts checked · {len(leads):,} with possible links · {headings} career headings · {structured} with job markup. The follow-up survey covered {len(survey):,} sites. {possible} had potential role links. These links are unverified and can include expired or overseas jobs. Redirects, network errors and missing links do not establish vacancy counts.", className="rank-note"),
+        html.P(f"Initial directory · {discovery_count:,} distinct hosts · {len(leads):,} with possible links · {headings} career headings · {structured} with job markup. The 14 December 2026 survey covered {len(survey):,} sites. {candidates} had candidate career pages and {possible} had potential role links. These links are unverified and can include expired or overseas jobs. Redirects, network errors and missing links do not establish vacancy counts.", className="rank-note"),
         dash_table.DataTable(
             data=sorted(checks,key=lambda r: (not r['candidate_link'], r.get('link_result')!='Job schema detected', r.get('link_result')!='Career heading')),
-            columns=[{'name':label,'id':key} for key,label in [('host','Website'),('status','Discovery result'),('link_result','Page check'),('survey','Follow-up survey'),('roles','Possible links'),('candidate_link','First potential link')]],
+            columns=[{'name':label,'id':key} for key,label in [('host','Website'),('status','Discovery result'),('link_result','Page check'),('survey','Follow-up survey'),('roles','Possible links'),('career_candidate','Survey link'),('candidate_link','Initial link')]],
             page_size=8, sort_action='native',filter_action='native',
             style_table={'overflowX':'auto'},
             style_cell={'fontFamily':'system-ui, sans-serif','fontSize':13,'textAlign':'left','padding':'10px','border':'none','borderBottom':'1px solid #e3ebf1','maxWidth':'420px','whiteSpace':'normal','overflowWrap':'anywhere'},

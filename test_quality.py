@@ -207,3 +207,15 @@ class QualityTests(unittest.TestCase):
         card='<a href="/opportunities/1"><p>Researcher</p><p>Org</p><p>Rwanda</p></a>'
         self.assertEqual(parse(f,card)[0]['company'],'Org')
         self.assertEqual(parse(f,card.replace('Rwanda','Kenya')),[])
+
+    def test_review_links(self):
+        from survey_summary import candidate
+        self.assertEqual(candidate('example.org',{'careers':['https://other.org/jobs']}),'')
+        url='https://jobs.lever.co/demo'
+        self.assertEqual(candidate('www.example.org',{'candidates':[url]}),url)
+
+    def test_inyange_status(self):
+        f=next(x for x in records('feeds') if x['key']=='inyange')
+        row='<tr><th>Engineer</th><td data-label="Status">Closed</td><td><a href="/careers/1">Details</a></td></tr>'
+        self.assertEqual(parse(f,row),[])
+        self.assertEqual(len(parse(f,row.replace('Closed','Open'))),1)

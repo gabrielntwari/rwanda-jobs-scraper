@@ -90,3 +90,8 @@ class CoverageTests(unittest.TestCase):
         bars = app.skills_panel(frame).children[-1].figure.data[0]
         self.assertEqual(dict(zip(bars.y,bars.x)),{'SQL':2,'Python':1})
         self.assertIn("No usable data",str(app.skills_panel(frame.iloc[:0])))
+
+    def test_applicant_links(self):
+        self.assertEqual(app.public_board(app.FEEDS['airalo']),'https://jobs.lever.co/airalo')
+        self.assertEqual(app.public_board(app.FEEDS['alxafrica']),'https://job-boards.greenhouse.io/alxafrica')
+        self.assertNotIn('/api/',app.public_board(app.FEEDS['iita']))

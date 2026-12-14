@@ -20,3 +20,11 @@ A robots status means discovery stopped at the policy check. An HTTP status mean
 [Employer directory](employer_links.csv) includes public company entries from [StartupBlink Rwanda](https://www.startupblink.com/top-startups/rwanda) and linked Kigali industry rankings, [Glassdoor Kigali](https://www.glassdoor.com/Explore/top-companies-kigali-rwanda_IL.14,27_IS6420.htm) and its Kigali sector lists, and [Wikipedia](https://en.wikipedia.org/wiki/List_of_companies_of_Rwanda). StartupBlink and Glassdoor exposed partial lists. Wikipedia includes historical firms. Entries retain directory names, so aliases and overlaps exist. The website field is a research lead. Career links may cover multiple countries or be unavailable. A blank career link indicates an unresolved entry.
 
 Weekly checks use one URL per host, prioritizing career pages over general homepages within a row. Only keys in feeds.csv have collectors. Kazispace is a portal and the collector reads its initial public results page. Roles beyond that page may be missed.
+
+## December 14 expansion
+
+The [weekly survey](https://github.com/gabrielntwari/rwanda-jobs-scraper/actions/runs/49300224838) covers the entire directory, additional employers and portal leads. Each full run produces a career-page-review CSV for review. A host may be inaccessible or have no hiring page. Discovered links never enroll themselves in database collection.
+
+Application links on Sources are derived from the configured hiring systems or manually reviewed employer directory. A feed may have no local matches. International employer boards are filtered for Rwanda or Kigali, with Canonical's EMEA and worldwide roles shown separately. The location filter separates explicitly worldwide or EMEA remote records from Rwanda listings. Applicants should check the original employer's country and work permit conditions.
+
+Job portal collectors read the public results or feed window provided by each service. Opportunity portals require Rwanda or Kigali in the title. Some feed windows contain only recent posts and may omit older vacancies. NGO Job Board excludes its expired section. A failed check indicates unknown availability.
