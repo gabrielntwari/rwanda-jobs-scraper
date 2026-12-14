@@ -157,3 +157,16 @@ class QualityTests(unittest.TestCase):
         with patch('collect.read_page',side_effect=[first,first]):
             with self.assertRaises(ValueError):
                 collect(f)
+
+    def test_ipa_country_groups(self):
+        f=next(x for x in records('feeds') if x['key']=='ipa')
+        page='<div class="view-grouping-content"><h3>Rwanda</h3><a class="link-stnd" href="/director">Director</a><h3>Uganda</h3><a class="link-stnd" href="/manager">Manager</a></div>'
+        self.assertEqual([r['title'] for r in parse(f,page)],['Director'])
+
+    def test_lever_location(self):
+        import json
+        f=next(x for x in records('feeds') if x['key']=='airalo')
+        job={'text':'Analyst','hostedUrl':'https://jobs.lever.co/airalo/1','categories':{'location':'Canada'}}
+        self.assertEqual(parse(f,json.dumps([job])),[])
+        job['categories']['allLocations']=['Canada','Kigali']
+        self.assertEqual(parse(f,json.dumps([job]))[0]['district'],'Kigali')

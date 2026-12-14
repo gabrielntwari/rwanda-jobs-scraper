@@ -54,6 +54,10 @@ def parse(feed, data):
         link = urljoin(url, href)
         u = urlsplit(link)
         domains = {host,host.removeprefix('www.')}
+        if kind == 'lever':
+            domains.add('jobs.lever.co')
+        if feed['key']=='teachforall':
+            domains.add('teachforall.org')
         if kind == 'vanguard':
             domains.add('vanguardeconomics0-my.sharepoint.com')
         if kind == 'sonarwa':
@@ -75,7 +79,16 @@ def parse(feed, data):
         if remote:
             rows[key].update(is_remote=True,country='',eligibility_reason=location)
 
-    if kind == 'ashby':
+    if kind == 'lever':
+        jobs = json.loads(data)
+        if not isinstance(jobs,list):
+            raise ValueError('Invalid Lever board')
+        for job in jobs:
+            info = job['categories']
+            loc = ', '.join(info.get('allLocations') or [info.get('location') or ''])
+            add(job['text'],job['hostedUrl'],location=loc)
+        empty = True
+    elif kind == 'ashby':
         # Public Ashby boards embed their posting list in the HTML.
         page = data.decode('utf-8') if isinstance(data,bytes) else data
         marker = re.search(r'"jobPostings"\s*:\s*',page)
@@ -146,7 +159,21 @@ def parse(feed, data):
     else:
         soup = BeautifulSoup(data,'html.parser')
         text = soup.get_text(' ',strip=True)
-        if kind == 'talentsoft':
+        if kind == 'ipa':
+            roles = soup.select('.view-grouping-content a.link-stnd[href]')
+            for a in roles:
+                heading = a.find_previous('h3')
+                if heading:
+                    add(a.get_text(' ',strip=True),a['href'],location=heading.get_text(' ',strip=True))
+            empty = bool(roles)
+        elif kind == 'jpal':
+            for card in soup.select('.node--type-job'):
+                a = card.select_one('.job-teaser-title a[href]')
+                loc = card.select_one('.job-teaser-country')
+                if a and loc:
+                    add(a.get_text(' ',strip=True),a['href'],location=loc.get_text(' ',strip=True))
+            empty = 'Your search returned no results' in text
+        elif kind == 'talentsoft':
             cards = soup.select('.ts-offer-card')
             for card in cards:
                 link = card.select_one('.ts-offer-card__title a[href]')
@@ -344,7 +371,7 @@ def parse(feed, data):
     return list(rows.values())
 
 
-def collect(feed, saving=False):
+def collect(feed, saving=False, policy_cache=None):
     url = feed['url']
     if feed['parser']=='rightseat':
         from rightseat import collect_board
@@ -356,7 +383,7 @@ def collect(feed, saving=False):
                     WHERE source=%s AND length(trim(description))>0""", (feed['key'],))
                 completed = {r[0] for r in db.cursor.fetchall()}
         return parse(feed,collect_board(url,completed))
-    cache = {}
+    cache = {} if policy_cache is None else policy_cache
     final, status, data, headers = read_page(url,cache)
     if status != 200:
         raise PermissionError(f'HTTP {status}')
@@ -493,12 +520,13 @@ def main():
         parser.error('Unknown source key')
     total = failures = successful = 0
     direct = {}
+    policy_cache = {}
     for feed in sorted(records('feeds'),key=lambda f:f['kind']):
         if selected and feed['key'] not in selected:
             continue
         rows, error = [], None
         try:
-            rows = collect(feed, saving=args.save)
+            rows = collect(feed, saving=args.save, policy_cache=policy_cache)
         except (ValueError,PermissionError) as e:
             error = str(e) if isinstance(e,PermissionError) else 'Review page layout or access'
         except Exception as e:
