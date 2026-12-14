@@ -101,3 +101,8 @@ class PrivateEmployers(unittest.TestCase):
         card = '<li class="iCIMS_JobCardItem"><div class="title"><a href="/jobs/1">Descriptive Job Title Analyst</a></div><dt>Primary Job Location : Country</dt><dd>Rwanda</dd></li>'
         self.assertEqual(parse(feeds['chaiglobal'],card)[0]['title'],'Analyst')
         self.assertEqual(parse(feeds['chaiglobal'],card.replace('Rwanda','Kenya')),[])
+
+    def test_singita_country(self):
+        card = '<a href="/career/guide/"><h2>Guide</h2><p>Volcanoes National Park - Rwanda</p></a>'
+        self.assertEqual(parse(feeds['singita'],card)[0]['title'],'Guide')
+        self.assertEqual(parse(feeds['singita'],card.replace('Rwanda','Tanzania')),[])

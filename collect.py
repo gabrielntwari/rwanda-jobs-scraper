@@ -178,7 +178,12 @@ def parse(feed, data):
     else:
         soup = BeautifulSoup(data,'html.parser')
         text = soup.get_text(' ',strip=True)
-        if kind=='prime':
+        if kind=='singita':
+            for link in soup.select('a[href^="/career/"]'):
+                if link.h2 and link.p:
+                    empty=True
+                    add(link.h2.get_text(' ',strip=True),link['href'],location=link.p.get_text(' ',strip=True))
+        elif kind=='prime':
             for card in soup.select('tr'):
                 link = card.select_one('td a[href*="/available-positions/"]')
                 cells = card.select('td')
@@ -496,7 +501,7 @@ def collect(feed, saving=False, policy_cache=None):
                 combined[row['source_url']] = row
             soup = BeautifulSoup(data,'html.parser')
             nxt = next((a for a in soup.select('a[href*="pr="]')
-                        if a.get_text(strip=True).startswith('Next page')),None)
+                        if 'invisible' not in a.get('class',[]) and a.get_text(strip=True).startswith('Next page')),None)
             if not nxt:
                 return list(combined.values())
             dest = urljoin(final,nxt['href'])

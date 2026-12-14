@@ -961,15 +961,17 @@ def employer_directory():
             row['feed']=key
             row['careers']=row['careers'] or public_board(feed)
     links = {r['careers'] for r in entries if r['careers']}
+    connected = {r['careers'] for r in entries if r['careers'] and r['feed']}
     data = [{'company':r['company'], 'directory':r['directory'],
-             'link':f"[View careers]({r['careers']})" if r['careers'] else 'Unconfirmed',
-             'feed':SOURCE_LABELS.get(r['feed'],'—')} for r in entries]
+             'link':f"[View careers]({r['careers']})" if r['careers'] else (
+                 f"[Website]({r['website']})" if r.get('website') else 'Unconfirmed'),
+             'feed':SOURCE_LABELS.get(r['feed'],'Page check only' if r['careers'] else 'Website only')} for r in entries]
     return html.Section([
         html.H2('Employer career pages',className='chart-head'),
-        html.P(f"{len(links)} distinct career links across {len(data)} directory entries. Some employers appear in several directories. Check each posting for Rwanda eligibility."),
+        html.P(f"{len(links)} distinct career links across {len(data)} directory entries. {len(connected)} links have a configured feed. Page checks look for vacancies without importing them. Website links do not confirm openings."),
         dash_table.DataTable(data=sorted(data,key=lambda r:r['company'].casefold()),
             columns=[{'id':'company','name':'Employer'}, {'id':'directory','name':'Directory'},
-                     {'id':'link','name':'Career page','presentation':'markdown'},
+                     {'id':'link','name':'Employer link','presentation':'markdown'},
                      {'id':'feed','name':'Configured feed'}],
             page_size=10,sort_action='native',filter_action='native',
             style_table={'overflowX':'auto'},

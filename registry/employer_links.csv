@@ -28,7 +28,7 @@ Wikipedia,Bank of Kigali,https://www.bk.rw,,bk
 Wikipedia,Banque Populaire du Rwanda,https://bpr.rw/,https://bpr.rw/careers,bpr
 Wikipedia,Banque Populaire du Rwanda SA,https://bpr.rw/,https://bpr.rw/careers,bpr
 Wikipedia,Bourbon Coffee,https://bourboncoffee.rw,,
-Wikipedia,Bralirwa Brewery,https://www.bralirwa.co.rw,https://www.bralirwa.co.rw/careers,heineken
+Wikipedia,Bralirwa Brewery,https://www.bralirwa.co.rw,https://www.bralirwa.co.rw/careers,
 Wikipedia,Compagnie Générale de Banque,,,
 Wikipedia,Equity Bank Rwanda Limited,https://equitygroupholdings.com/rw,https://equitygroupholdings.com/rw/careers/,
 Wikipedia,Great Lakes Energy,https://www.greatlakesenergy.com,,
@@ -86,7 +86,7 @@ Glassdoor,Keyrus,https://www.keyrus.com,https://jobs.keyrus.com/,
 Glassdoor,Bolt,https://bolt.eu/en/careers/,https://bolt.eu/en/careers/,
 Glassdoor,Bentley Systems,https://jobs.bentley.com,https://jobs.bentley.com/,
 Glassdoor,G.E.H.A,https://www.geha.com,https://www.geha.com/careers,
-Glassdoor,The HEINEKEN Company,https://careers.theheinekencompany.com,https://careers.theheinekencompany.com/,heineken
+Glassdoor,The HEINEKEN Company,https://careers.theheinekencompany.com,https://careers.theheinekencompany.com/,
 Glassdoor,Land O'Lakes,https://careers.landolakesinc.com,https://careers.landolakesinc.com/,
 Glassdoor,ContourGlobal,https://www.contourglobal.com,https://jobs.contourglobal.com/search/?q=&locationsearch=Rwanda,contourglobal
 Glassdoor,RAB Lighting,https://www.rablighting.com,https://www.rablighting.com/careers,
@@ -232,9 +232,9 @@ RDB Visit Rwanda · Hotels,Heaven Rwanda,https://heavenrwanda.com/,,
 RDB Visit Rwanda · Hotels,Hôtel des Mille Collines,https://www.millecollines.rw/,,
 RDB Visit Rwanda · Hotels,Cormoran Lodge,https://cormoranlodge.com/,,
 RDB Visit Rwanda · Hotels,Five Volcanoes Boutique Hotel,https://www.fivevolcanoesrwanda.com/,,
-RDB Visit Rwanda · Hotels,Volcanoes Safaris,https://volcanoessafaris.com/,,
+RDB Visit Rwanda · Hotels,Volcanoes Safaris,https://volcanoessafaris.com/,https://volcanoessafaris.com/careers,
 RDB Visit Rwanda · Hotels,One&Only Resorts,https://www.oneandonlyresorts.com/,,
-RDB Visit Rwanda · Hotels,Singita,https://singita.com/,,
+RDB Visit Rwanda · Hotels,Singita,https://singita.com/,https://singita.com/careers/,singita
 RDB Visit Rwanda · Hotels,Mantis Collection,https://www.mantiscollection.com/,,
 RDB Visit Rwanda · Hotels,Tiloreza Volcanoes Ecolodge,https://www.tiloreza.com/,,
 RDB Visit Rwanda · Hotels,The Pinnacle Kigali,https://www.thepinnaclekigali.com/,,
@@ -243,7 +243,7 @@ Private · Hospitals,Hôpital La Croix du Sud,https://www.hopitalcroixdusud.com/
 Private · Hospitals,Inkuru Nziza Orthopedic Specialized Hospital,https://iosh.rw/,,
 Private · Schools,Green Hills Academy,https://greenhillsacademy.rw/,https://greenhillsacademy.rw/careers/,greenhills
 Private · Schools,Kigali International Community School,https://kicsrw.org/,https://kicsrw.org/employment/,
-Private · Schools,Gashora Girls Academy of Science and Technology,https://www.ggast.org/,,
+Private · Schools,Gashora Girls Academy of Science and Technology,https://www.ggast.org/,https://www.ggast.org/joinourteam,
 Private · Schools,Kigali School of Kinyarwanda,https://kigalischool.com/,,
 Private · Universities,Kepler,https://kepler.org/,https://kepler.org/career/,kepler
 Private · Universities,East African University Rwanda,https://eaur.ac.rw/,,
@@ -251,18 +251,25 @@ Private · Universities,Mount Kigali University,https://mkur.ac.rw/,https://mkur
 Private · Universities,Protestant University of Rwanda,https://pur.ac.rw/,,
 Private · Universities,African Leadership University,https://www.alueducation.com/,,
 Private · Universities,Adventist University of Central Africa,https://www.auca.ac.rw/,,
-Private · Universities,University of Global Health Equity,https://ughe.org/,,
+Private · Universities,University of Global Health Equity,https://ughe.org/,https://ughe.org/careers/,
 Private · Manufacturing,Alfa Cables,https://www.alfacables.net/,,
 Private · Manufacturing,Sator Rwanda Ltd,https://satorrwanda.rw/,,
 Private · Manufacturing,Kicom Ltd,https://www.kicom.co.rw/,,
-Private · Microfinance,BRAC Rwanda Microfinance Company PLC,https://bracinternational.org/,,
+Private · Microfinance,BRAC Rwanda Microfinance Company PLC,https://bracinternational.org/,https://www.bracinternational.org/career/,
 Private · Microfinance,SAGER GANZA Microfinance PLC,https://www.sagerganza.co.rw/,,
 Private · Microfinance,Letshego,https://www.letshego.com/,https://www.letshego.com/careers,
 Cooperatives · SACCOs,Muganga SACCO,https://www.mugangasacco.rw/,,
 ASSAR · Insurance,Britam Rwanda,https://www.britam.com/,https://www.britam.com/careers,
-Private · Insurance,Prime Insurance,https://prime.rw/,https://prime.rw/careers/available-positions,primeinsurance
+Private · Insurance,Prime Insurance,https://prime.rw/,https://www.prime.rw/careers/available-positions,primeinsurance
 Private · Insurance,Radiant Insurance,https://www.radiant.co.rw/,,
 Private · Insurance,BK Insurance,https://bkinsurance.rw/,,
 Private · Insurance,Old Mutual Rwanda,https://www.oldmutual.rw/,,
 Private · Insurance,Afrika Risk,https://www.afrikariskinsurance.com/,,
 PSF · Industry,Imanzi Business Institute,https://www.ibi.org.rw/,,
+Rwanda Hospitality Association,Amora Aparthotel,https://amora.rw/,,
+Rwanda Hospitality Association,Cafe Camellia,https://cafecamellia.rw/,,
+Rwanda Hospitality Association,Cave Coffee,https://www.cavecoffeerw.com/,,
+Rwanda Hospitality Association,Centre Saint Paul Kigali,https://www.centrestpaul.com/,,
+Rwanda Hospitality Association,Forest of Hope Company,https://www.fharwanda.org/,,
+Rwanda Hospitality Association,Glads Apartments,https://gladsapartment.com/,,
+Rwanda Hospitality Association,Grania Companies,https://biculounge.com/,,
