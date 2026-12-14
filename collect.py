@@ -7,6 +7,7 @@ import time
 from datetime import date, datetime, timezone
 from urllib.parse import parse_qs, quote, urljoin, urlsplit
 
+from urllib3.exceptions import ConnectTimeoutError, ReadTimeoutError
 import pandas as pd
 from bs4 import BeautifulSoup
 from discover import read_page, records
@@ -502,6 +503,11 @@ def parse(feed, data):
                 kind=='ktrn' and 'No Open Vacancy' in ' '.join(text.split())) or (kind=='reg' and 'No published job notices matched' in text) or (
                 kind=='rssb' and 'Showing 0 results of 0' in text)
     if not rows and not empty:
+        if kind == 'structured':
+            if feed['key']=='rra' and soup.select_one('a[href="https://nom.rra.gov.rw/onlineapp/"]'):
+                raise PermissionError('Application form only')
+            if 'enable javascript to run this app' in text.lower():
+                raise PermissionError('JavaScript required')
         raise ValueError('Review page layout or access')
     return list(rows.values())
 
@@ -519,7 +525,13 @@ def collect(feed, saving=False, policy_cache=None):
                 completed = {r[0] for r in db.cursor.fetchall()}
         return parse(feed,collect_board(url,completed))
     cache = {} if policy_cache is None else policy_cache
-    final, status, data, headers = read_page(url,cache)
+    try:
+        final, status, data, headers = read_page(url,cache)
+    except (ConnectTimeoutError, ReadTimeoutError):
+        # Both hosts publish the same board. Recheck the alternate host's policy.
+        if feed['key'] != 'primeinsurance':
+            raise
+        final, status, data, headers = read_page('https://prime.rw/careers/available-positions',cache)
     if status != 200:
         raise PermissionError(f'HTTP {status}')
     feed = dict(feed,url=final)

@@ -53,7 +53,7 @@ def main():
     with SupabaseAdapter() as db:
         db.cursor.execute("""
             SELECT title, company, source, sector, district, employment_type,
-                   education_level, posted_date, deadline, is_active, source_url
+                   education_level, posted_date, deadline, is_active, source_url, left(description, 1200) AS evidence
             FROM jobs ORDER BY scraped_at DESC
         """)
         frame = pd.DataFrame(db.cursor.fetchall(), columns=[c[0] for c in db.cursor.description])
@@ -63,7 +63,9 @@ def main():
         print(label,'missing employers by source:',data.loc[data.company.eq(''),'source'].value_counts().to_dict())
         print(label,'missing titles:',int(data.title.eq('').sum()))
         print(label,'conflicting dates:',int((pd.to_datetime(data.deadline)<pd.to_datetime(data.posted_date)).sum()))
-    print('Duplicate groups consolidated for display:',len(public)-len(consolidate(public,employers)))
+    repeated = public.source_url.duplicated()
+    print('Repeated URLs by source:',public.loc[repeated,'source'].value_counts().to_dict())
+    print('Duplicate listings consolidated for display:',len(public)-len(consolidate(public,employers)))
     for name, count in audit(public, employers).items():
         prefix = '::warning::' if count and name != 'records' else ''
         print(f'{prefix}{name}: {count}')

@@ -165,6 +165,9 @@ def reviewed(frame, employers):
     missing = df.company.eq('')
     explicit = df.title.str.extract(r'(?i)\s+job at\s+([^|;]{2,120})$',expand=False).map(clean)
     df.loc[missing,'company'] = explicit[missing]
+    if 'evidence' in df:
+        missing = df.company.eq('')
+        df.loc[missing,'company'] = df.loc[missing,'evidence'].map(named_employer)
     direct = df.source.map(employers)
     known = df.company.eq('') & direct.notna()
     df.loc[known,'company'] = direct[known]
@@ -172,9 +175,44 @@ def reviewed(frame, employers):
     for field in ('posted_date','deadline'):
         df[field] = pd.to_datetime(df[field],errors='coerce')
     conflict = df.deadline.dt.normalize() < df.posted_date.dt.normalize()
+    if 'evidence' in df:
+        for i in df.index[conflict]:
+            stated = stated_deadline(df.at[i,'evidence'])
+            if pd.notna(stated) and stated >= df.at[i,'posted_date'].normalize():
+                df.at[i,'deadline'] = stated
+                conflict.at[i] = False
+        df = df.drop(columns='evidence')
     df.loc[conflict,'deadline'] = pd.NaT
     df.loc[conflict,'is_active'] = False
     # Preserve different jobs sharing a board URL and distinct recruitment rounds.
     signature = df[['source','title','company','district','deadline','posted_date']].assign(url=urls)
     repeat = urls.astype(bool) & signature.duplicated()
     return df.loc[~repeat & df.title.ne('')].copy()
+
+
+def named_employer(text):
+    """Only use explicit labels or an employer's own standard introduction."""
+    text = clean(text)
+    label = re.search(
+        r'\b(?:organi[sz]ation|employer|company)(?: name)?\s*:\s*(.{2,95}?)'
+        r'(?=\s+(?:entity|department|job title|position|location|reports to|country|duty station|sector)\s*:|[|;]|$)',
+        text, re.I)
+    if label and not re.search(r'[:@/]|confidential|undisclosed',label[1],re.I):
+        return clean(label[1])
+    if re.search(r'\bAbout One Acre Fund Founded in 2006, One Acre Fund\b',text,re.I):
+        return 'One Acre Fund'
+    if re.search(r'\bCOPEDU Plc is a Public Limited Company\b',text,re.I):
+        return 'COPEDU Plc'
+    return ''
+
+
+def stated_deadline(text):
+    dates = set()
+    for match in re.finditer(
+            r'\b(?:application deadline|deadline for applications|closing date|deadline)\s*[:\-]?\s*'
+            r'(\d{1,2} [A-Za-z]{3,9} \d{4}|[A-Za-z]{3,9} \d{1,2},? \d{4}|\d{4}-\d{2}-\d{2})\b',
+            clean(text),re.I):
+        value = pd.to_datetime(match[1],errors='coerce')
+        if pd.notna(value):
+            dates.add(value.normalize())
+    return next(iter(dates)) if len(dates)==1 else pd.NaT

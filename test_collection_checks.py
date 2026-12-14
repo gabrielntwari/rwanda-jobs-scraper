@@ -36,3 +36,10 @@ class CollectionChecks(unittest.TestCase):
         self.assertFalse(result.loc[2,'is_active'])
         self.assertTrue(pd.isna(result.loc[2,'deadline']))
         self.assertEqual(raw.loc[2,'deadline'],'2026-01-01')
+
+    def test_evidence(self):
+        from quality import named_employer, stated_deadline
+        self.assertEqual(named_employer('Apply Now Organization: WASAC Entity: WASAC Group'),'WASAC')
+        self.assertEqual(named_employer('Funded by WASAC'), '')
+        self.assertEqual(str(stated_deadline('Application deadline: 22 March 2026').date()),'2026-03-22')
+        self.assertTrue(pd.isna(stated_deadline('Deadline: 12 May 2026. Closing date: 16 May 2026')))

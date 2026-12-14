@@ -79,7 +79,7 @@ def _load_jobs_from_db():
     SELECT
         id, title, company, source, sector, district, location_raw,
         employment_type, job_level, experience_years, education_level,
-        posted_date, deadline, scraped_at, is_active, source_url,
+        posted_date, deadline, scraped_at, is_active, source_url, left(description, 1200) AS evidence,
         ARRAY(SELECT DISTINCT lower(m[1]) FROM regexp_matches(
             concat_ws(' ', title, description),
             '\m(python|sql|excel|power bi|tableau|java|javascript|stata|spss|quickbooks|autocad|gis|machine learning|data analysis|project management|financial reporting|monitoring and evaluation)\M',
@@ -93,7 +93,6 @@ def _load_jobs_from_db():
 
     df['source'] = df['source'].str.strip().str.lower()
     df = reviewed(df, {k:v['name'] for k,v in FEEDS.items() if v['kind']=='Employer'})
-    df['deadline'] = pd.to_datetime(df['deadline'], errors='coerce')
     df['scraped_at'] = pd.to_datetime(df["scraped_at"], utc=True).dt.tz_localize(None)
 
     # Midnight deadlines are really "end of that day"
@@ -879,6 +878,10 @@ def source_rows():
                 'gaierror':'DNS error','SSLError':'TLS error','HTTP 429':'Rate limited',
                 'Review page layout or access':'Check layout or access',
                 'External redirect':'Redirect needs review',
+                'robots 200':'Unreadable access policy','robots 403':'Restricted',
+                'HTTP 202':'Response pending','HTTP 503':'Service unavailable',
+                'Application form only':'Application form only',
+                'JavaScript required':'JavaScript required',
             }.get(message,'Check failed')
         else:
             state = 'Running' if status == 'running' else 'No run logged'
@@ -928,6 +931,8 @@ def public_board(feed):
     """Translate data endpoints into links suitable for applicants."""
     url = feed['url'].split('?')[0].rstrip('/')
     parser = feed['parser']
+    if feed['key']=='skol':
+        return 'https://www.skolbrewery.rw/careers'
     if parser == 'teamtailor':
         return url.removesuffix('.rss')
     if parser == 'jobfeed':

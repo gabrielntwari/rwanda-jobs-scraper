@@ -113,3 +113,14 @@ class PrivateEmployers(unittest.TestCase):
         self.assertEqual(parse(feeds['pih'],card.replace('Burera, Rwanda','Kenya')),[])
         with self.assertRaises(ValueError):
             parse(feeds['pih'],'Please sign in')
+
+    def test_fallback_only_for_timeout(self):
+        from collect import collect, ConnectTimeoutError
+        closed = b'<table><tr><td><a href="/careers/available-positions/hr">HR</a></td><td>HQ</td><td>Closed</td></tr></table>'
+        with patch('collect.read_page',side_effect=[ConnectTimeoutError(),('https://prime.rw/careers/available-positions',200,closed,{})]) as get:
+            self.assertEqual(collect(feeds['primeinsurance']),[])
+            self.assertEqual(get.call_count,2)
+        with patch('collect.read_page',side_effect=PermissionError('robots policy')) as get:
+            with self.assertRaises(PermissionError):
+                collect(feeds['primeinsurance'])
+            self.assertEqual(get.call_count,1)
