@@ -18,6 +18,23 @@ class AlertTests(unittest.TestCase):
         for field in prefs:
             self.assertFalse(notify_jobs.matches(job,dict(prefs,**{field:['Other']})))
 
+    def test_all_choices(self):
+        from werkzeug.datastructures import MultiDict
+        prefs = alerts.preferences(MultiDict(dict(all_types='on',keywords='Data',
+            locations='Kigali',sectors='IT',all_sectors='on')))
+        self.assertEqual(prefs['types'], alerts.TYPES)
+        self.assertEqual(prefs['sectors'], [])
+        job = SimpleNamespace(title='Data analyst',company='ABC',district='Kigali',location_raw='',
+                              category='Internship',sector='Finance')
+        self.assertTrue(notify_jobs.matches(job,prefs))
+        job.district = 'Huye'
+        self.assertFalse(notify_jobs.matches(job,prefs))
+        prefs = alerts.preferences(MultiDict(dict(types='Internship',all_keywords='on',
+                                                 all_locations='on',sectors='All')))
+        self.assertTrue(notify_jobs.matches(job,prefs))
+        job.category = 'Employment'
+        self.assertFalse(notify_jobs.matches(job,prefs))
+
     def test_csrf(self):
         app = Flask(__name__)
         alerts.register(app)

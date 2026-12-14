@@ -31,3 +31,6 @@
 .alerts .primary{width:100%;margin-bottom:12px}
 .alerts .primary:hover{background:#005d56}
 .alerts input:focus{outline:2px solid #008776;outline-offset:2px}
+.alerts .all-choice,.alerts .checks .all-choice{display:inline-flex;align-items:center;min-height:32px;color:#006d64;font-weight:650;cursor:pointer}
+.alerts .checks label{display:inline-flex;align-items:center}
+.alerts .checks .all-choice{flex-basis:100%;border-bottom:1px solid #dbe7ed;padding-bottom:4px}

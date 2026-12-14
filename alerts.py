@@ -134,7 +134,11 @@ def verify(email, code, sid=None):
 def preferences(form):
     prefs = {field:list(dict.fromkeys(x.strip() for x in form.get(field,'').split(',') if x.strip()))
              for field in FIELDS}
-    prefs['types'] = [t for t in TYPES if t in form.getlist('types')]
+    for field in FIELDS:
+        if form.get('all_'+field) or [x.casefold() for x in prefs[field]] == ['all']:
+            prefs[field] = []
+    prefs['types'] = TYPES.copy() if form.get('all_types') else [
+        t for t in TYPES if t in form.getlist('types')]
     if not prefs['types'] or any(len(items)>12 or any(len(x)>80 for x in items) for items in prefs.values()):
         raise ValueError('Choose at least one listing type and use up to 12 short phrases per field.')
     return prefs

@@ -4,6 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Job alerts · RwandaJobs</title>
 <link rel="stylesheet" href="/assets/alerts.css">
+<script defer src="/assets/preferences.js"></script>
 </head>
 <body class="alerts">
 <header><a href="/" class="logo">Rwanda<span>Jobs</span></a><a href="/">← Find jobs</a></header>
@@ -34,16 +35,23 @@
 {% else %}<p class="notice">You can save preferences now. Email delivery is awaiting setup. Return here to verify your address when delivery is available.</p>{% endif %}
 {% endif %}
 <h2>Job preferences</h2>
-<p>Use commas for alternatives. A job must match one choice in each field you fill in. Leave a field blank to accept any value.</p>
+<p>Choose All to remove a filter. Use commas for alternatives. A job must match every filter you keep.</p>
 {% set prefs=account.prefs or {'types':['Employment']} %}
 <form method="post">{{token()}}
 <fieldset><legend>Listing types</legend><div class="checks">
+<label class="all-choice"><input type="checkbox" name="all_types" {% if prefs.types|length == types|length %}checked{% endif %}>All listing types</label>
 {% for item in types %}<label><input type="checkbox" name="types" value="{{item}}" {% if item in prefs.types %}checked{% endif %}>{{item}}</label>{% endfor %}
 </div></fieldset>
-<label>Job title or employer<input name="keywords" maxlength="960" value="{{prefs.keywords|default([])|join(', ')}}" placeholder="Data analyst, accountant, UNICEF"></label>
-<label>Location<input name="locations" maxlength="960" value="{{prefs.locations|default([])|join(', ')}}" list="areas" placeholder="Kigali, Huye"></label>
+<div class="line"><label for="keywords">Job title or employer</label>
+<label class="all-choice"><input type="checkbox" name="all_keywords" data-field="keywords" aria-label="All Job title or employer" {% if not prefs.keywords %}checked{% endif %}>All</label></div>
+<input id="keywords" name="keywords" maxlength="960" value="{{prefs.keywords|default([])|join(', ')}}" placeholder="Data analyst, accountant, UNICEF">
+<div class="line"><label for="locations">Location</label>
+<label class="all-choice"><input type="checkbox" name="all_locations" data-field="locations" aria-label="All Location" {% if not prefs.locations %}checked{% endif %}>All</label></div>
+<input id="locations" name="locations" maxlength="960" value="{{prefs.locations|default([])|join(', ')}}" list="areas" placeholder="Kigali, Huye">
 <datalist id="areas">{% for area in districts %}<option value="{{area}}">{% endfor %}</datalist>
-<label>Sector<input name="sectors" maxlength="960" value="{{prefs.sectors|default([])|join(', ')}}" placeholder="Finance, Education, IT"></label>
+<div class="line"><label for="sectors">Sector</label>
+<label class="all-choice"><input type="checkbox" name="all_sectors" data-field="sectors" aria-label="All Sector" {% if not prefs.sectors %}checked{% endif %}>All</label></div>
+<input id="sectors" name="sectors" maxlength="960" value="{{prefs.sectors|default([])|join(', ')}}" placeholder="Finance, Education, IT">
 {% if account.verified %}<p>Saving starts alerts for jobs collected from now on. You’ll get one email per new match with a link to apply. You can unsubscribe at any time.</p>
 <button name="action" value="save">Save and enable alerts</button>
 {% else %}<button name="action" value="save">Save preferences</button>{% endif %}
