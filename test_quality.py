@@ -138,3 +138,22 @@ class QualityTests(unittest.TestCase):
                          'https://jobs.ashbyhq.com/andela/abc-123')
         with self.assertRaises(ValueError):
             parse(feed,'Access denied')
+
+    def test_agl_country_pagination(self):
+        from collect import collect
+        from unittest.mock import patch
+        f = next(r for r in records('feeds') if r['key']=='agl')
+        card = """<div class="ts-offer-card"><h3 class="ts-offer-card__title">
+        <a href="/offre-de-emploi/emploi-agent_101.aspx">Agent</a></h3>
+        <ul class="ts-offer-card-content__list"><li>14/12/2026</li><li>CDI</li>
+        <li> - Rwanda</li></ul></div>"""
+        page = """<input aria-label="Rwanda (1)">
+        <a class="ts-ol-pagination-list-item__link" href="?page=2">2</a>"""
+        first = (f['url'],200,page+card.replace('Rwanda','Kenya'),{})
+        with patch('collect.read_page',side_effect=[first,(f['url'],200,card+card,{})]):
+            result = collect(f)
+            self.assertEqual(len(result),1)
+            self.assertEqual(result[0]['posted_date'],'2026-12-14')
+        with patch('collect.read_page',side_effect=[first,first]):
+            with self.assertRaises(ValueError):
+                collect(f)

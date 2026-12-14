@@ -5,7 +5,7 @@ import json
 import re
 import time
 from datetime import date, datetime, timezone
-from urllib.parse import quote, urljoin, urlsplit
+from urllib.parse import parse_qs, quote, urljoin, urlsplit
 
 import pandas as pd
 from bs4 import BeautifulSoup
@@ -146,7 +146,20 @@ def parse(feed, data):
     else:
         soup = BeautifulSoup(data,'html.parser')
         text = soup.get_text(' ',strip=True)
-        if kind == 'breezy':
+        if kind == 'talentsoft':
+            cards = soup.select('.ts-offer-card')
+            for card in cards:
+                link = card.select_one('.ts-offer-card__title a[href]')
+                fields = card.select('.ts-offer-card-content__list li')
+                if not link or len(fields)<2:
+                    raise ValueError('Unexpected Talentsoft vacancy')
+                loc = fields[-1].get_text(' ',strip=True).lstrip('- ')
+                if LOCAL.search(loc):
+                    posted = datetime.strptime(fields[0].get_text(strip=True),'%d/%m/%Y')
+                    add(link.get_text(' ',strip=True),link['href'],location=loc,
+                        posted=posted.date().isoformat())
+            empty = bool(cards)
+        elif kind == 'breezy':
             for link in soup.select('a[href^="/p/"]'):
                 loc = link.select_one('.location span')
                 if not link.h2 or not loc:
@@ -348,6 +361,34 @@ def collect(feed, saving=False):
     if status != 200:
         raise PermissionError(f'HTTP {status}')
     feed = dict(feed,url=final)
+    if feed['parser']=='talentsoft':
+        first = BeautifulSoup(data,'html.parser')
+        label = first.select_one('input[aria-label^="Rwanda ("]')
+        count = re.fullmatch(r'Rwanda \((\d+)\)',label['aria-label']) if label else None
+        expected = int(count[1]) if count else None
+        pages = {}
+        for link in first.select('.ts-ol-pagination-list-item__link[href]'):
+            target = urljoin(final,link['href'])
+            if urlsplit(target)[:3] != urlsplit(final)[:3]:
+                raise ValueError('Unexpected board pagination')
+            number = int(parse_qs(urlsplit(target).query)['page'][0])
+            pages[number] = target
+        last = max(pages,default=1)
+        if last > 100 or not set(range(2,last+1)).issubset(pages):
+            raise ValueError('Incomplete board pagination')
+        combined = {}
+        for number in range(1,last+1):
+            if number>1:
+                _,code,data,_ = read_page(pages[number],cache)
+                if code!=200:
+                    raise PermissionError(f'HTTP {code}')
+            for row in parse(feed,data):
+                combined[row['source_url']] = row
+            if len(combined)==expected:
+                break
+        if expected is not None and len(combined)!=expected:
+            raise ValueError('Incomplete country results')
+        return list(combined.values())
     if feed['parser']=='stellar':
         combined = {}
         for page in range(1,11):
