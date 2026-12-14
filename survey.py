@@ -12,6 +12,9 @@ LOCAL = re.compile(r'\b(?:Rwanda|Kigali)\b',re.I)
 ROLES = re.compile(r'/(?:jobs?|positions?|vacancies|careers?|openings?|recruitment)/[^/?#]+',re.I)
 
 
+WATCH = {'www.aglgroup.com':'https://www.aglgroup.com/'}
+
+
 def targets():
     portals = {r['host'] for r in records('portals')}
     problems = {urlsplit(r['url']).hostname:r['url'] for r in records('feeds')
@@ -21,7 +24,7 @@ def targets():
         host = r['host']
         if host in portals or r['candidate_link'] or r['status']!='No link detected':
             sites[host] = r['candidate_link'] or 'https://'+host+'/'
-    return {**sites,**problems}
+    return {**sites,**problems,**WATCH}
 
 
 def assess(url,body):
@@ -77,7 +80,8 @@ def investigate(item):
 
 if __name__=='__main__':
     part=int(sys.argv[1])
-    batch=list(targets().items())[part::4]
+    sites = WATCH if 'watch' in sys.argv[2:] else targets()
+    batch=list(sites.items())[part::4]
     with ThreadPoolExecutor(6) as pool,open(f'survey-{part}.jsonl','w') as out:
         for row in pool.map(investigate,batch):
             raw=json.dumps(row)

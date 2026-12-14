@@ -77,7 +77,7 @@ def _load_jobs_from_db():
 
     query = r"""
     SELECT
-        id, title, company, source, sector, district,
+        id, title, company, source, sector, district, location_raw,
         employment_type, job_level, experience_years, education_level,
         posted_date, deadline, scraped_at, is_active, source_url,
         ARRAY(SELECT DISTINCT lower(m[1]) FROM regexp_matches(
@@ -521,6 +521,8 @@ def _job_badges(job):
         return pd.notna(v) and str(v).strip() != '' and str(v).strip().upper() != 'EMPTY'
     badges = [html.Span(job.get("category","Other / review"), className="job-badge kind-tag")]
     district = job['district'] if has(job['district']) else 'Rwanda'
+    if job['source']=='canonical' and job.get('location_raw') in ('Remote · Worldwide','Remote · EMEA'):
+        district = job['location_raw']
     badges.append(html.Span([html.I(className="fas fa-map-marker-alt"), district],
                             className="job-badge badge-location"))
     if has(job['sector']):

@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       source:
-        description: Optional single feed key from registry/feeds.csv
+        description: Optional comma-separated feed keys from registry/feeds.csv
         type: string
         required: false
   schedule:

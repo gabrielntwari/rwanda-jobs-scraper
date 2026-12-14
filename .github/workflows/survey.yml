@@ -1,6 +1,11 @@
 name: Weekly Rwanda career and portal survey
 on:
   workflow_dispatch:
+    inputs:
+      watch:
+        description: Only check newly suggested employer sites
+        type: boolean
+        default: false
   schedule:
     - cron: '20 0 * * 6'
 permissions:
@@ -22,7 +27,7 @@ jobs:
         with:
           python-version: '3.11'
       - run: pip install beautifulsoup4 urllib3 certifi
-      - run: python survey.py ${{ matrix.part }}
+      - run: python survey.py ${{ matrix.part }} ${{ inputs.watch && 'watch' || '' }}
       - uses: actions/upload-artifact@v4
         with:
           name: survey-${{ matrix.part }}

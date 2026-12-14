@@ -48,11 +48,14 @@ def parse(feed, data):
     empty = False
 
     def add(title, href, company=None, location='Rwanda', posted='', deadline='', description=''):
-        if not href or not title or not LOCAL.search(location):
+        remote = feed['key']=='canonical' and location in ('Remote · Worldwide','Remote · EMEA')
+        if not href or not title or not (remote or LOCAL.search(location)):
             return
         link = urljoin(url, href)
         u = urlsplit(link)
         domains = {host,host.removeprefix('www.')}
+        if kind == 'vanguard':
+            domains.add('vanguardeconomics0-my.sharepoint.com')
         if kind == 'sonarwa':
             domains.add('api.sonarwalife.co.rw')
         if kind == 'cmu':
@@ -68,6 +71,9 @@ def parse(feed, data):
             source=feed['key'], source_url=link, location_raw=location[:240],
             district='Kigali' if 'kigali' in location.lower() else '',
             posted_date=day(posted), deadline=day(deadline),description=description[:12000])
+
+        if remote:
+            rows[key].update(is_remote=True,country='',eligibility_reason=location)
 
     if kind == 'workable':
         jobs=json.loads(data)['jobs']
@@ -105,7 +111,14 @@ def parse(feed, data):
         if not isinstance(jobs,list):
             raise ValueError('Unexpected feed')
         for job in jobs:
-            add(job['title'], job['absolute_url'], location=job['location']['name'],
+            loc = job['location']['name']
+            if feed['key']=='canonical':
+                areas = {a.strip().lower() for a in loc.split(';')}
+                if 'home based - worldwide' in areas:
+                    loc = 'Remote · Worldwide'
+                elif 'home based - emea' in areas:
+                    loc = 'Remote · EMEA'
+            add(job['title'], job['absolute_url'], location=loc,
                 posted=job.get('first_published'), deadline=job.get('application_deadline'))
         empty = True
     elif kind == 'bamboo':
@@ -118,7 +131,28 @@ def parse(feed, data):
     else:
         soup = BeautifulSoup(data,'html.parser')
         text = soup.get_text(' ',strip=True)
-        if kind == 'sonarwa':
+        if kind == 'stellar':
+            cards = soup.select('.awsm-job-listing-item')
+            for card in cards:
+                a = card.select_one('.awsm-job-post-title a[href]')
+                loc = card.select_one('.awsm-job-specification-job-location')
+                if not a or not loc:
+                    raise ValueError('Unexpected Stellar posting')
+                add(a.get_text(' ',strip=True),a['href'],location=loc.get_text(' ',strip=True))
+            empty = bool(cards) or 'No jobs found' in text
+        elif kind == 'vanguard':
+            # An office in Kampala has appeared inside the Rwanda tab.
+            for card in soup.select('.nectar-hor-list-item'):
+                fields = card.select('.nectar-list-item')
+                a = card.select_one('a[href]')
+                if len(fields)<2 or not a:
+                    raise ValueError('Unexpected Vanguard posting')
+                loc = fields[1].get_text(' ',strip=True)
+                if LOCAL.search(loc):
+                    add(fields[0].get_text(' ',strip=True),a['href'],location=loc)
+            empty = bool(soup.select_one('#tab-rwanda')) and not LOCAL.search(
+                ' '.join(x.get_text(' ',strip=True) for x in soup.select('.nectar-hor-list-item')))
+        elif kind == 'sonarwa':
             for a in soup.select('a[href$=".pdf"]'):
                 box=a.parent
                 match=re.search(r'Deadline\s*:\s*(\d+ \w+ \d{4})',box.get_text(' ',strip=True),re.I)
@@ -263,6 +297,21 @@ def collect(feed, saving=False):
     if status != 200:
         raise PermissionError(f'HTTP {status}')
     feed = dict(feed,url=final)
+    if feed['parser']=='stellar':
+        combined = {}
+        for page in range(1,11):
+            for row in parse(feed,data):
+                combined[row['source_url']] = row
+            link = BeautifulSoup(data,'html.parser').select_one('link[rel=next][href]')
+            if not link:
+                return list(combined.values())
+            nxt = urljoin(final, f'page/{page+1}/')
+            if urljoin(final,link['href']) != nxt:
+                raise ValueError('Unexpected pagination')
+            _,code,data,_ = read_page(nxt,cache)
+            if code!=200:
+                raise PermissionError(f'HTTP {code}')
+        raise ValueError('Pagination limit')
     if feed['parser'] not in ('ngo','untalent'):
         return parse(feed,data)
     combined = {}
@@ -345,12 +394,15 @@ def save(feed, rows, error, direct):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--save',action='store_true')
-    parser.add_argument('--source',choices=[f['key'] for f in records('feeds')])
+    parser.add_argument('--source',help='Comma-separated feed keys')
     args = parser.parse_args()
+    selected = set(args.source.split(',')) if args.source else set()
+    if selected - {f['key'] for f in records('feeds')}:
+        parser.error('Unknown source key')
     total = failures = successful = 0
     direct = {}
     for feed in sorted(records('feeds'),key=lambda f:f['kind']):
-        if args.source and feed['key'] != args.source:
+        if selected and feed['key'] not in selected:
             continue
         rows, error = [], None
         try:

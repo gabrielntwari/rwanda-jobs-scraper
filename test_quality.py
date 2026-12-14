@@ -79,3 +79,29 @@ class QualityTests(unittest.TestCase):
         card='<article class="noo_job job_location-rwanda"><h3 class="loop-item-title"><a href="/jobs/1">Teacher</a></h3><span class="job-company">A</span><time>May 1, 2026</time></article>'
         with patch('collect.read_page',side_effect=[(f['url'],200,'',{}),(f['url'],200,card,{})]):
             self.assertEqual(collect(f)[0]['title'],'Teacher')
+
+    def test_vanguard_wrong_tab(self):
+        feed = next(f for f in records('feeds') if f['key']=='vanguard')
+        html = """<div id="tab-rwanda"><div class="nectar-hor-list-item">
+        <div class="nectar-list-item">Analyst</div><div class="nectar-list-item">Kampala Office</div>
+        <a href="/jobs/1">Apply</a></div></div>"""
+        self.assertEqual(parse(feed,html),[])
+        self.assertEqual(parse(feed,html.replace('Kampala','Kigali'))[0]['title'],'Analyst')
+
+    def test_stellar_location(self):
+        feed = next(f for f in records('feeds') if f['key']=='stellar')
+        card = """<div class="awsm-job-listing-item"><h2 class="awsm-job-post-title">
+        <a href="/jobs/qa/">QA Engineer</a></h2>
+        <div class="awsm-job-specification-job-location">Kigali, Rwanda</div></div>"""
+        self.assertEqual(parse(feed,card)[0]['district'],'Kigali')
+        self.assertEqual(parse(feed,card.replace('Kigali, Rwanda','India / Remote')),[])
+
+    def test_canonical_regions(self):
+        import json
+        feed = next(f for f in records('feeds') if f['key']=='canonical')
+        jobs = [dict(title='Developer',absolute_url=f'https://job-boards.greenhouse.io/canonical/jobs/{i}',
+                     location={'name':loc}) for i,loc in enumerate(['Home based - Worldwide',
+                    'Home Based - Americas; Home based - EMEA','Home based - APAC','Office Based - London, UK'])]
+        rows = parse(feed,json.dumps({'jobs':jobs}))
+        self.assertEqual([r['location_raw'] for r in rows],['Remote · Worldwide','Remote · EMEA'])
+        self.assertTrue(all(r['is_remote'] and not r['district'] for r in rows))
