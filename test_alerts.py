@@ -42,7 +42,7 @@ class AlertTests(unittest.TestCase):
 
     @unittest.skipUnless(os.getenv('ALERT_TEST_DB'),'requires isolated test postgres')
     def test_subscription(self):
-        with patch.dict(os.environ, DATABASE_URL=os.environ['ALERT_TEST_DB'],
+        with patch.dict(os.environ, DATABASE_URL=os.environ['ALERT_TEST_DB'],GMAIL_RELAY='',
                         ALERT_FROM='sender@example.org',RESEND_API_KEY='test'), \
                 patch('alerts.requests.post') as mail:
             mail.return_value.status_code = 200
@@ -93,7 +93,7 @@ class AlertTests(unittest.TestCase):
 
     @unittest.skipUnless(os.getenv('ALERT_TEST_DB'),'requires isolated test postgres')
     def test_registration_without_email_service(self):
-        with patch.dict(os.environ,DATABASE_URL=os.environ['ALERT_TEST_DB'],RESEND_API_KEY='',ALERT_FROM=''), \
+        with patch.dict(os.environ,DATABASE_URL=os.environ['ALERT_TEST_DB'],GMAIL_RELAY='',RESEND_API_KEY='',ALERT_FROM=''), \
                 patch('alerts.requests.post') as mail:
             alerts.install()
             app = Flask(__name__)
@@ -119,3 +119,25 @@ class AlertTests(unittest.TestCase):
             self.assertIn('Email verification pending',profile)
             self.assertEqual(post('delete',confirm='yes').status_code,303)
             mail.assert_not_called()
+
+    def test_gmail(self):
+        import hmac, json
+        url = 'https://script.google.com/macros/s/unit_test/exec'
+        secret = 'a'*72
+        with patch.dict(os.environ,GMAIL_RELAY=url+'#'+secret), patch('alerts.requests.post') as post, patch('alerts.requests.get') as get:
+            self.assertTrue(alerts.configured())
+            post.return_value.status_code = 302
+            post.return_value.headers = {'Location':'https://script.googleusercontent.com/macros/echo'}
+            get.return_value.status_code = 200
+            get.return_value.text = 'sent'
+            alerts.send('one@example.invalid','Match — role','Sample','job')
+            self.assertEqual(post.call_args.args[0],url)
+            data = post.call_args.kwargs['json']
+            self.assertEqual(json.loads(data['payload'])['email'],'one@example.invalid')
+            self.assertEqual(data['signature'],hmac.new(secret.encode(),data['payload'].encode(),'sha256').hexdigest())
+            get.return_value.text = 'quota'
+            with self.assertRaises(RuntimeError):
+                alerts.send('one@example.invalid','Match','Sample','job')
+            post.return_value.headers = {'Location':'https://example.org/echo'}
+            with self.assertRaises(RuntimeError):
+                alerts.send('one@example.invalid','Match','Sample','job')

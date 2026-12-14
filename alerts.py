@@ -1,5 +1,9 @@
 """Email-verified RwandaJobs accounts. Only hashed browser sessions and codes persist."""
 import hashlib
+import hmac
+import json
+import time
+from urllib.parse import urlsplit
 import os
 import re
 import secrets
@@ -37,7 +41,17 @@ def install():
         cur.execute(Path(__file__).with_name('alerts.sql').read_text())
 
 
+def gmail_relay():
+    url, _, key = os.getenv('GMAIL_RELAY','').strip().partition('#')
+    if (re.fullmatch(r'https://script\.google\.com/macros/s/[A-Za-z0-9_-]+/exec',url)
+            and re.fullmatch(r'[a-f0-9-]{72}',key)):
+        return url,key
+    return None
+
+
 def configured():
+    if os.getenv('GMAIL_RELAY'):
+        return bool(gmail_relay())
     return bool(os.getenv('RESEND_API_KEY') and os.getenv('ALERT_FROM'))
 
 
@@ -54,6 +68,25 @@ def available():
 
 
 def send(email, subject, body, key):
+    if os.getenv('GMAIL_RELAY'):
+        relay = gmail_relay()
+        if not relay:
+            raise RuntimeError('Invalid Gmail configuration')
+        url, secret = relay
+        payload = json.dumps(dict(email=email,subject=subject,body=body,
+                                  id=digest(key),timestamp=int(time.time())))
+        signature = hmac.new(secret.encode(),payload.encode(),'sha256').hexdigest()
+        response = requests.post(url,json=dict(payload=payload,signature=signature),
+                                 timeout=15,allow_redirects=False)
+        if response.status_code in (302,303):
+            target = response.headers.get('Location','')
+            parts = urlsplit(target)
+            if parts.scheme!='https' or parts.netloc!='script.googleusercontent.com':
+                raise RuntimeError('Gmail deployment needs review')
+            response = requests.get(target,timeout=8,allow_redirects=False)
+        if response.status_code!=200 or response.text.strip()!='sent':
+            raise RuntimeError('Gmail delivery unavailable')
+        return
     response = requests.post('https://api.resend.com/emails',
         headers={'Authorization':'Bearer '+os.environ['RESEND_API_KEY'],'Idempotency-Key':key},
         json={'from':os.environ['ALERT_FROM'],'to':[email],'subject':subject,'text':body},

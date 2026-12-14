@@ -34,5 +34,6 @@ jobs:
       - run: python notify_jobs.py
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          GMAIL_RELAY: ${{ secrets.GMAIL_RELAY }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           ALERT_FROM: ${{ secrets.ALERT_FROM }}

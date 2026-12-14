@@ -102,6 +102,6 @@ if __name__=='__main__':
         cur.execute('''INSERT INTO job_alerts.worker VALUES (true,%s)
                        ON CONFLICT(singleton) DO UPDATE SET configured=excluded.configured''',(configured(),))
     if not configured():
-        print('::warning::Email paused. Configure RESEND_API_KEY and ALERT_FROM in Actions secrets.')
+        print('::warning::Email paused. Configure GMAIL_RELAY or both RESEND_API_KEY and ALERT_FROM in Actions secrets.')
     else:
         print('Notifications accepted:',dispatch())

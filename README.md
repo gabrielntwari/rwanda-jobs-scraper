@@ -86,6 +86,16 @@ All times use UTC. GitHub Actions may delay scheduled runs.
 
 Open [/alerts](https://rwanda-jobs-scraper.onrender.com/alerts) to create an account with email and password. Preferences can be saved before mail setup. Verify your address by code, then save to activate alerts. Each populated filter must match, with comma-separated alternatives in each filter. The account page supports pausing, editing and permanent deletion. Unsubscribe links require confirmation.
 
+#### Gmail without a domain
+
+1. Sign in to [Google Apps Script](https://script.google.com/home/projects/create) with the Gmail account that will send job emails. A dedicated account is recommended because recipients see its address. Replace the sample code with [Gmail.gs](integrations/Gmail.gs) and save.
+2. Select **Deploy → New deployment → Web app**. Set **Execute as** to **Me** and **Who has access** to **Anyone**. Deploy, authorize sending and copy the web app URL ending in `/exec`. Only signed requests can send mail. If your organization disallows anonymous web apps, this method cannot be used there.
+3. In the editor select **setup** and click **Run**. Accept the permission prompts. Open **Project Settings → Script properties** and copy the entire **GMAIL_RELAY** value. If it begins with `PASTE_DEPLOYED_WEB_APP_URL`, replace only that placeholder with the copied web app URL, retaining the # and key. Keep the script private and never share this secret in chat or commit it.
+4. Add **GMAIL_RELAY** as a single secret in [GitHub Actions](https://github.com/gabrielntwari/rwanda-jobs-scraper/settings/secrets/actions) and as an environment variable on the [Render](https://dashboard.render.com/) web service. Redeploy Render and run [Verified job alerts](https://github.com/gabrielntwari/rwanda-jobs-scraper/actions/workflows/alerts.yml). Gmail takes precedence over Resend.
+5. Sign in to RwandaJobs and select **Verify my email**. Enter the code from your inbox and save your preferences to enable new matches. Google Apps Script [recipient quotas](https://developers.google.com/apps-script/guides/services/quotas) apply to codes and alerts. This setup is best for small volumes.
+
+#### Resend with a domain
+
 1. Verify a sending domain in Resend and create a sending-only API key.
 2. Set `RESEND_API_KEY` and `ALERT_FROM` (e.g. `RwandaJobs <alerts@your-verified-domain.example>`) in **both** Render Environment and GitHub Actions repository secrets. Use separate keys for each service if desired. Both need the same existing PostgreSQL database via `DATABASE_URL`.
 3. Run **Verified job alerts** in GitHub Actions. This initializes a private schema and publishes the worker configuration status. Keep the schema out of public database APIs. Reload the service with the new environment. Only email verification and delivery require both services.
