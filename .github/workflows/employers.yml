@@ -7,7 +7,9 @@ on:
         type: string
         required: false
   schedule:
-    - cron: '40 5,17 * * *'
+    - cron: '17 */3 * * *'  # portals
+    - cron: '40 1,7,13,19 * * *'  # employers
+    - cron: '40 5,17 * * *'  # failed feeds
 permissions:
   contents: read
 concurrency: employer-collection
@@ -23,13 +25,21 @@ jobs:
         with:
           python-version: '3.11'
       - run: pip install pandas==2.2.3 psycopg2-binary python-dotenv beautifulsoup4 certifi urllib3
-      - run: python -m unittest test_collect test_quality
-      - run: |
+      - run: python -m unittest test_collect test_quality test_collection_checks
+      - id: collect
+        run: |
           if [ -n "$SOURCE" ]; then
             python -u collect.py --save --source "$SOURCE"
           else
-            python -u collect.py --save
+            python -u collect.py --save --batch "$BATCH"
           fi
         env:
+          BATCH: ${{ github.event_name == 'workflow_dispatch' && 'all' || github.event.schedule == '17 */3 * * *' && 'Portal' || github.event.schedule == '40 5,17 * * *' && 'retry' || 'Employer' }}
           SOURCE: ${{ inputs.source }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+
+      - name: Check duplicates and data quality
+        if: ${{ !cancelled() && steps.collect.outcome != 'skipped' }}
+        run: python collection_checks.py
+        env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}

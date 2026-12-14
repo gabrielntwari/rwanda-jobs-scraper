@@ -638,16 +638,22 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--save',action='store_true')
     parser.add_argument('--source',help='Comma-separated feed keys')
+    parser.add_argument('--batch', choices=['Portal','Employer','retry','all'], default='all')
     args = parser.parse_args()
+    from collection_checks import due, failed_sources
+    failed = failed_sources() if args.batch != 'all' else set()
     selected = set(args.source.split(',')) if args.source else set()
     if selected - {f['key'] for f in records('feeds')}:
         parser.error('Unknown source key')
-    total = failures = successful = 0
+    attempted = total = failures = successful = 0
     direct = {}
     policy_cache = {}
     for feed in sorted(records('feeds'),key=lambda f:f['kind']):
         if selected and feed['key'] not in selected:
             continue
+        if not due(feed['key'],feed['kind'],args.batch,failed):
+            continue
+        attempted += 1
         rows, error = [], None
         try:
             rows = collect(feed, saving=args.save, policy_cache=policy_cache)
@@ -670,7 +676,10 @@ def main():
         if error:
             print('::warning::'+feed['name']+' — '+error)
     print('Total listings observed:',total)
-    if not successful or failures or (not args.source and not total):
+    if not attempted:
+        print('No sources due')
+        return
+    if not successful or failures or (args.batch == 'all' and not args.source and not total):
         raise SystemExit(1)
 
 

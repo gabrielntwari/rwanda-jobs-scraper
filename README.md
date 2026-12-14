@@ -27,7 +27,7 @@ flowchart LR
 
 The [runner](run_all_5_scrapers.py) supports JobInRwanda, New Times, Great Rwanda Jobs, Mucuruzi, MIFOTRA, JobsKazi, UNJobs, ImpactPool, JobNziza and JobWebRwanda. Source availability varies. New Times can supply dated titles and employers through its sitemap even when descriptions are unavailable.
 
-The [workflow](.github/workflows/scrape_jobs.yml) is scheduled daily at 03:00 UTC (05:00 in Kigali). A manual run with `pair_only` selected collects JobInRwanda and New Times. Both modes retain previous records. Successful inserts can persist when another source fails. Compare the per-source summary with the final totals.
+The [workflow](.github/workflows/scrape_jobs.yml) is scheduled every three hours at minute 47 UTC. A manual run with `pair_only` selected collects JobInRwanda and New Times. Both modes retain previous records. Successful inserts can persist when another source fails. Compare the per-source summary with the final totals.
 
 ## Local setup
 
@@ -59,8 +59,8 @@ For issues, include the source, date and relevant error with credentials removed
 
 [Source coverage](https://rwanda-jobs-scraper.onrender.com/sources) separates the latest logged collection from a dated directory survey. A failed check can coexist with previously imported jobs. Counts are advertised listings, not people hired. Multi-country listings can include Rwanda as one eligible location.
 
-- [Directory](registry/README.md) lists provenance. Discovery runs monthly in four batches, then checks the first potential career link per site, limiting repeated requests to shared hosts. Public HTTPS requests validate DNS and certificates, respect robots rules and allow limited same-site redirects between HTTPS pages. Results go to Actions artifacts for review. The checked-in dashboard snapshot is updated separately.
-- [Reviewed feeds](registry/feeds.csv) run daily at 05:40 and 17:40 UTC. Some rows are monitoring checks for job markup that may require a site-specific parser. A workflow can succeed with source warnings. Check the individual results.
+- [Directory](registry/README.md) lists provenance. Discovery runs daily at 01:20 UTC in four batches, then checks the first potential career link per site, limiting repeated requests to shared hosts. Public HTTPS requests validate DNS and certificates, respect robots rules and allow limited same-site redirects between HTTPS pages. Results go to Actions artifacts for review. The checked-in dashboard snapshot is updated separately.
+- [Reviewed feeds](registry/feeds.csv) run every three hours for portals and every six hours for employers. Some rows are monitoring checks for job markup that may require a site-specific parser. A workflow can succeed with source warnings. Check the individual results.
 - Run `python collect.py` for a network check without database writes. Use `python collect.py --save` with the appropriate database only after testing. This workflow leaves the existing scraper schedule unchanged. The database also needs the existing `job_sources` table.
 - Run `python -m unittest test_dashboard test_scrapers test_collect` for offline tests. Add new parsers with saved examples for positive, empty, and inaccessible pages. Never treat an unreadable page as an empty list.
 
@@ -71,3 +71,13 @@ The importer processes employer feeds before portals and suppresses identical ti
 The weekly Saturday survey checks candidate career links, portal leads and prior failures without database credentials. The Sources page shows a reviewed snapshot separately from actual feed results. To refresh it, download all four JSONL artifacts from the same survey run and run `python survey_summary.py survey-*.jsonl > snapshot.csv`. Review the result before replacing `registry/survey.csv` and updating the date. A possible link is neither a verified vacancy nor a working feed.
 
 Market Insights uses the full stored history. The dashboard standardizes known employer, education, sector and place aliases, removes redundant employer suffixes from titles and groups duplicate listings for display. The original rows remain available. Listing type is estimated from title, sector and contract clues. Ambiguous listings can appear under Other / review.
+
+### Collection schedule
+
+All times use UTC. GitHub Actions may delay scheduled runs.
+
+- Registry portals start at 00:17 and the original portals at 00:47, repeating every three hours.
+- Employer feeds start at 01:40, 07:40, 13:40 and 19:40.
+- The last completed or failed run determines retry eligibility. Failed sources move to the 05:17 and 17:17 retry runs for original portals or 05:40 and 17:40 for registry feeds. A successful check, including zero matches, restores the normal schedule. Manual runs bypass this filter.
+- Full homepage discovery starts daily at 01:20. The daily 03:20 employer page check and supplemental Saturday survey use no database credentials.
+- Both collectors run a read-only audit of stored listings after each batch, including partial failures. See the Actions log for duplicate, missing field, link and date warnings. Counts include historical records and can overlap. Original rows remain available for market analysis.

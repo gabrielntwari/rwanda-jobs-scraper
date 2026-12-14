@@ -77,6 +77,14 @@ def main():
     if os.getenv("RUN_PAIR") == "true":
         scrapers = [(name, cls) for name, cls in scrapers if name in {"JobInRwanda", "NewTimes"}]
 
+    from collection_checks import due, failed_sources, record_result
+    batch = os.getenv('COLLECTION_BATCH', 'all')
+    failed = failed_sources() if batch != 'all' else set()
+    scrapers = [(name, cls) for name, cls in scrapers
+                if due(name.lower(), 'Portal', batch, failed)]
+    if not scrapers:
+        print('No sources due')
+        return
     results = {}
     total_found = 0
     total_new = 0
@@ -116,10 +124,15 @@ def main():
                 elapsed = time.time() - start_time
                 print(f"[OK] {name}: {stats['found']} found, {stats['new']} new, {stats['skipped']} duplicates ({elapsed:.1f}s)")
             else:
+                record_result(name.lower())
                 print(f"[WARN]  {name}: No jobs found")
                 results[name] = {'found': 0, 'new': 0, 'skipped': 0}
                 
         except Exception as e:
+            try:
+                record_result(name.lower(), type(e).__name__)
+            except Exception as tracking_error:
+                print('::warning::Run tracking failed', type(tracking_error).__name__)
             print(f"[ERROR] {name} failed: {e}")
             results[name] = {'found': 0, 'new': 0, 'skipped': 0, 'error': str(e)}
     
@@ -147,7 +160,7 @@ def main():
     print(f"\nCompleted: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
     print("="*70)
     
-    if any("error" in stats for stats in results.values()) or not total_found:
+    if any("error" in stats for stats in results.values()) or (batch != 'retry' and not total_found):
         sys.exit(1)
 
     # Suggest next steps

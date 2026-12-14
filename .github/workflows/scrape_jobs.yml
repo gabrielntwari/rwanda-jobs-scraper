@@ -1,9 +1,9 @@
 name: Rwanda Jobs Scraper
 
 on:
-  # Run daily at 6:00 AM EAT (3:00 AM UTC)
   schedule:
-    - cron: '0 3 * * *'
+    - cron: '47 */3 * * *'
+    - cron: '17 5,17 * * *'  # failed portals
   
   # Allow manual runs
   workflow_dispatch:
@@ -12,6 +12,10 @@ on:
         description: Run only JobInRwanda and New Times
         type: boolean
         default: false
+
+permissions:
+  contents: read
+concurrency: legacy-portal-collection
 
 jobs:
   scrape:
@@ -32,12 +36,20 @@ jobs:
         pip install -r requirements.txt
     
     - name: Run scrapers
+      id: collect
       env:
+        COLLECTION_BATCH: ${{ github.event_name == 'workflow_dispatch' && 'all' || github.event.schedule == '17 5,17 * * *' && 'retry' || 'Portal' }}
         RUN_PAIR: ${{ inputs.pair_only }}
         DATABASE_URL: ${{ secrets.DATABASE_URL }}
       run: |
         python run_all_5_scrapers.py
     
+    - name: Check duplicates and data quality
+      if: ${{ !cancelled() && steps.collect.outcome != 'skipped' }}
+      run: python collection_checks.py
+      env:
+        DATABASE_URL: ${{ secrets.DATABASE_URL }}
+
     - name: Notify completion
       if: success()
       run: |
