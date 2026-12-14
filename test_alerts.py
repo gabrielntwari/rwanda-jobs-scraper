@@ -1,0 +1,75 @@
+import os
+import re
+import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
+from flask import Flask
+
+import alerts
+import notify_jobs
+
+
+class AlertTests(unittest.TestCase):
+    def test_filters(self):
+        job = SimpleNamespace(title='Analyst',company='ABC',district='Huye',location_raw='Rwanda',
+                              category='Employment',sector='Finance')
+        prefs = dict(types=['Employment'],locations=['Kigali','huye'],keywords=['abc'],sectors=['finance'])
+        self.assertTrue(notify_jobs.matches(job,prefs))
+        for field in prefs:
+            self.assertFalse(notify_jobs.matches(job,dict(prefs,**{field:['Other']})))
+
+    def test_csrf(self):
+        app = Flask(__name__)
+        alerts.register(app)
+        self.assertEqual(app.test_client().post('/alerts',data={'action':'save'}).status_code,403)
+
+    @unittest.skipUnless(os.getenv('ALERT_TEST_DB'),'requires isolated test postgres')
+    def test_subscription(self):
+        with patch.dict(os.environ, DATABASE_URL=os.environ['ALERT_TEST_DB'],
+                        ALERT_FROM='sender@example.org',RESEND_API_KEY='test'), \
+                patch('alerts.requests.post') as mail:
+            mail.return_value.status_code = 200
+            mail.return_value.json.return_value = {'id':'simulated'}
+            alerts.install()
+            with alerts.database() as db:
+                db.execute("INSERT INTO job_alerts.worker VALUES(true,true) ON CONFLICT DO NOTHING")
+            app = Flask(__name__)
+            app.testing = True
+            alerts.register(app)
+            c = app.test_client()
+            base = 'https://localhost'
+            page = c.get('/alerts',base_url=base)
+            csrf = re.search('name="csrf" value="([^"]+)"',page.text)[1]
+            def post(action, url='/alerts', **fields):
+                return c.post(url,base_url=base,data=dict(csrf=csrf,action=action,**fields))
+            email = 'sample@example.org'
+            self.assertIn('Check your inbox',post('request',email=email).text)
+            code = mail.call_args.kwargs['json']['text'].split()[1]
+            self.assertIn('Invalid',post('verify',email=email,code='incorrect').text)
+            self.assertEqual(post('verify',email=email,code=code).status_code,303)
+            self.assertIsNone(alerts.verify(email,code))
+            self.assertIn(email,c.get('/alerts',base_url=base).text)
+            self.assertEqual(post('save',types='Employment',keywords='analyst',locations='Kigali').status_code,303)
+            with alerts.database() as db:
+                db.execute("""CREATE TABLE jobs(title text, company text, source text, sector text,
+                    district text, location_raw text, employment_type text, education_level text,
+                    posted_date date, deadline date, is_active boolean, source_url text,
+                    scraped_at timestamptz, description text)""")
+                db.execute("""INSERT INTO jobs SELECT role,'Example',src,'Finance','Kigali','Rwanda',
+                    'Full time','',current_date-7,current_date+days,true,'https://example.org/'||src,
+                    now()-age*interval '1 day','' FROM (VALUES
+                    ('Analyst','a',7,0),('Analyst','b',7,0),('Manager','c',7,0),
+                    ('Analyst','d',-1,0),('Old analyst','e',7,1)) AS j(role,src,days,age)""")
+            self.assertEqual(notify_jobs.dispatch(),1)
+            self.assertEqual(notify_jobs.dispatch(),0)
+            self.assertEqual(mail.call_count,2)
+            payload = mail.call_args.kwargs['json']
+            self.assertEqual(payload['to'],[email])
+            path = payload['text'].splitlines()[-1].removeprefix(alerts.BASE)
+            self.assertIn('Unsubscribe',c.get(path,base_url=base).text)
+            self.assertIn('Alerts stopped',post('stop',path).text)
+            self.assertIn('Alerts paused',c.get('/alerts',base_url=base).text)
+            self.assertEqual(post('delete',confirm='yes').status_code,303)
+            with alerts.database() as db:
+                db.execute('SELECT * FROM job_alerts.accounts')
+                self.assertFalse(db.fetchall())

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Job alerts · RwandaJobs</title>
+<link rel="stylesheet" href="/assets/alerts.css">
+</head>
+<body class="alerts">
+<header><a href="/" class="logo">Rwanda<span>Jobs</span></a><a href="/">← Find jobs</a></header>
+<main>
+<div class="banner"><small>RWANDAJOBS &nbsp; / &nbsp; EMAIL ALERTS</small>
+<h1>{{ 'Stop job alerts?' if stop else 'Your job alerts' if account else 'New jobs in your inbox' }}</h1>
+<p>{{ 'Confirm below to stop these emails.' if stop else 'We check for new matches after every collection.' }}</p></div>
+<section>
+{% macro token() %}<input type="hidden" name="csrf" value="{{csrf}}">{% endmacro %}
+{% if message %}<p class="notice" role="status">{{message}}</p>{% endif %}
+{% if stop %}
+<form method="post">{{token()}}<button name="action" value="stop">Unsubscribe</button></form>
+{% elif check %}
+<h2>Verify your email</h2>
+<p>Enter the 10-character code sent to <strong>{{email}}</strong>. It expires in 15 minutes.</p>
+<form method="post">{{token()}}<input type="hidden" name="email" value="{{email}}">
+<label>Confirmation code<input name="code" minlength="10" maxlength="10" autocomplete="one-time-code" required></label>
+<button name="action" value="verify">Verify and continue</button> <a href="/alerts">Start over</a></form>
+{% elif account %}
+<div class="line"><div><strong>{{account.email}}</strong><p>{{'Alerts enabled' if account.enabled else 'Alerts paused' if account.prefs else 'Email verified'}}</p></div>
+<form method="post">{{token()}}<button class="link" name="action" value="logout">Sign out</button></form></div>
+<h2>Job preferences</h2>
+<p>Use commas for alternatives. A job must match one choice in each field you fill in. Leave a field blank to accept any value.</p>
+{% set prefs=account.prefs or {'types':['Employment']} %}
+<form method="post">{{token()}}
+<fieldset><legend>Listing types</legend><div class="checks">
+{% for item in types %}<label><input type="checkbox" name="types" value="{{item}}" {% if item in prefs.types %}checked{% endif %}>{{item}}</label>{% endfor %}
+</div></fieldset>
+<label>Job title or employer<input name="keywords" maxlength="960" value="{{prefs.keywords|default([])|join(', ')}}" placeholder="Data analyst, accountant, UNICEF"></label>
+<label>Location<input name="locations" maxlength="960" value="{{prefs.locations|default([])|join(', ')}}" list="areas" placeholder="Kigali, Huye"></label>
+<datalist id="areas">{% for area in districts %}<option value="{{area}}">{% endfor %}</datalist>
+<label>Sector<input name="sectors" maxlength="960" value="{{prefs.sectors|default([])|join(', ')}}" placeholder="Finance, Education, IT"></label>
+<p>Saving starts alerts for jobs collected from now on. You’ll get one email per new match with a link to apply. You can unsubscribe at any time.</p>
+<button name="action" value="save">Save and enable alerts</button>
+{% if account.enabled %}<button class="link" name="action" value="pause">Pause alerts</button>{% endif %}
+</form>
+<details><summary>Delete account</summary><form method="post">{{token()}}
+<label><input type="checkbox" name="confirm" value="yes" required>Delete my account, preferences and delivery history.</label>
+<button name="action" value="delete">Delete permanently</button></form></details>
+{% else %}
+<h2>Create an account or sign in</h2>
+<p>Verify your email, then choose the roles, locations and sectors you want to hear about.</p>
+{% if not ready %}<p class="notice">Email alerts are awaiting sender setup. Please check back soon.</p>{% endif %}
+<form method="post">{{token()}}
+<label>Email address<input type="email" name="email" autocomplete="email" placeholder="you@example.com" maxlength="254" required {% if not ready %}disabled{% endif %}></label>
+<button name="action" value="request" {% if not ready %}disabled{% endif %}>Send verification code</button>
+</form>
+<p>We use your address for sign-in and alerts you enable. Resend delivers these emails. You can delete your account at any time.</p>
+{% endif %}
+</section></main></body></html>

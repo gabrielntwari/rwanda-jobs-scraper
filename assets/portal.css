@@ -244,3 +244,5 @@ h2{font-size:19px}
 @media(max-width:480px){.nav-links{width:100%;justify-content:space-between;gap:2px}.nav-pill{font-size:clamp(10px,3.1vw,13px);padding-inline:1px}}
 .kind-tag{color:#16597a;background:#e9f4fb}
 @media(min-width:1051px) and (max-width:1300px){.filter-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:930px){.nav-links{gap:10px}.nav-pill{font-size:13px}.nav-pill i{display:none}}
+@media(max-width:520px){.nav-links{overflow-x:auto;gap:12px;justify-content:flex-start}.nav-pill{white-space:nowrap;font-size:12px;flex-shrink:0}}

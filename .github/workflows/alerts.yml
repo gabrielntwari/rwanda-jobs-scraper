@@ -1,0 +1,38 @@
+name: Verified job alerts
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["Rwanda Jobs Scraper", "Rwanda employer and portal feeds"]
+    branches: [main]
+    types: [completed]
+  schedule:
+    - cron: '32 * * * *'
+permissions:
+  contents: read
+concurrency: verified-job-alerts
+jobs:
+  notify:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install pandas==2.2.3 psycopg2-binary requests Flask
+      - name: Test with an isolated PostgreSQL database and simulated mail
+        run: |
+          export PATH="$(pg_config --bindir):$PATH"
+          initdb -D "$RUNNER_TEMP/testdb" --auth=trust
+          pg_ctl -D "$RUNNER_TEMP/testdb" -o "-k $RUNNER_TEMP -h ''" -w start
+          ALERT_TEST_DB="dbname=postgres host=$RUNNER_TEMP" python -m unittest test_alerts
+          pg_ctl -D "$RUNNER_TEMP/testdb" -w stop
+      - run: python notify_jobs.py
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          ALERT_FROM: ${{ secrets.ALERT_FROM }}

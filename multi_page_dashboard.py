@@ -156,6 +156,9 @@ app = dash.Dash(__name__, suppress_callback_exceptions=True,
 app.title = "Rwanda Jobs Portal"
 server = app.server  # Required for Gunicorn: gunicorn multi_page_dashboard:server
 
+from alerts import register as register_alerts
+register_alerts(server)
+
 navbar = html.Div([
     html.Div([
         html.A([
@@ -171,6 +174,7 @@ navbar = html.Div([
                      href="/sources", className="nav-pill", id="nav-sources"),
             dcc.Link([html.I(className="fas fa-history"), " Archive"],
                      href="/historical", className="nav-pill", id="nav-historical"),
+            html.A([html.I(className="fas fa-bell"), " Job alerts"],href="/alerts",className="nav-pill"),
         ], className="nav-links"),
     ], className="top-navbar", id="navigation"),
 
