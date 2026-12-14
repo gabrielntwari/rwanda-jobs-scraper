@@ -83,3 +83,21 @@ class TestCollection(unittest.TestCase):
         listings(base,tracked,{base+'jobs/1'})
         self.assertNotIn(base+'jobs/1',visited)
         self.assertIn(base+'jobs/2',visited)
+
+
+class PrivateEmployers(unittest.TestCase):
+    def test_review_pages(self):
+        from survey import watch_pages
+        urls = [url for _, url in watch_pages()]
+        self.assertEqual(len(urls),len(set(urls)))
+        self.assertTrue(all(r['careers'] in urls for r in records('employer_links') if r['careers']))
+
+    def test_prime_closed(self):
+        card = '<tr><td><a href="/careers/available-positions/hr">HR</a></td><td>HQ</td><td>January 01, 2020 - May 09, 2099</td></tr>'
+        self.assertEqual(parse(feeds['primeinsurance'],card)[0]['deadline'],'2099-05-09')
+        self.assertEqual(parse(feeds['primeinsurance'],card.replace('</td></tr>',' Closed</td></tr>')),[])
+
+    def test_chai(self):
+        card = '<li class="iCIMS_JobCardItem"><div class="title"><a href="/jobs/1">Descriptive Job Title Analyst</a></div><dt>Primary Job Location : Country</dt><dd>Rwanda</dd></li>'
+        self.assertEqual(parse(feeds['chaiglobal'],card)[0]['title'],'Analyst')
+        self.assertEqual(parse(feeds['chaiglobal'],card.replace('Rwanda','Kenya')),[])

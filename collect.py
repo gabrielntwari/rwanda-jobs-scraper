@@ -178,7 +178,30 @@ def parse(feed, data):
     else:
         soup = BeautifulSoup(data,'html.parser')
         text = soup.get_text(' ',strip=True)
-        if kind=='inyange':
+        if kind=='prime':
+            for card in soup.select('tr'):
+                link = card.select_one('td a[href*="/available-positions/"]')
+                cells = card.select('td')
+                if not link or len(cells)<3:
+                    continue
+                validity = cells[2].get_text(' ',strip=True)
+                if re.search(r'\bClosed\b',validity,re.I):
+                    empty=True
+                    continue
+                dates = re.findall(r'[A-Za-z]+ \d{1,2}, \d{4}',validity)
+                if len(dates)!=2:
+                    raise ValueError('Review Prime validity')
+                start,end = [datetime.strptime(d,'%B %d, %Y').date() for d in dates]
+                if start<=date.today()<=end:
+                    add(link.get_text(strip=True),link['href'],posted=start.isoformat(),deadline=end.isoformat())
+                empty=True
+        elif kind=='odoo':
+            empty = 'There are currently no open job opportunities' in text
+            for link in soup.select('a[href*="/jobs/detail/"]'):
+                heading = link.select_one('h2,h3,h4,h5')
+                if heading:
+                    add(heading.get_text(' ',strip=True),link['href'])
+        elif kind=='inyange':
             for card in soup.select('tr'):
                 state=card.select_one('td[data-label="Status"]')
                 if not state:
@@ -215,12 +238,18 @@ def parse(feed, data):
                 link=card.select_one('.title a[href]')
                 fields={t.get_text(' ',strip=True):t.find_next_sibling('dd').get_text(' ',strip=True)
                         for t in card.select('dt') if t.find_next_sibling('dd')}
-                if not link or 'Job Locations' not in fields:
+                place = ', '.join(v for k,v in fields.items()
+                                  if k=='Job Locations' or k.startswith('Primary Job Location'))
+                if not place:
+                    label = card.select_one('.header .field-label')
+                    if label and label.get_text(strip=True) in ('Location','Job Locations'):
+                        place = label.parent.get_text(' ',strip=True)
+                if not link or not place:
                     continue
                 empty=True
-                title=re.sub(r'^Title\s+', '',link.get_text(' ',strip=True))
+                title=re.sub(r'^(?:Descriptive Job Title|Job Title|Title)\s+', '',link.get_text(' ',strip=True))
                 if not re.search('talent (network|pool)|call for talent',title,re.I):
-                    add(title,link['href'].split('?')[0],location=fields['Job Locations'])
+                    add(title,link['href'].split('?')[0],location=place)
         elif kind=='hrsmart':
             for card in soup.select('table tr'):
                 link=card.select_one('a[href*="/Posting/view/"]')
@@ -432,7 +461,7 @@ def parse(feed, data):
                             location='Kigali, Rwanda' if 'Kigali' in loc else 'Rwanda',
                             posted=job.get('datePosted'),
                             deadline=job.get('validThrough'))
-            notices = {'brd':'There are currently no vacancies','bpr':'No Jobs available at the moment',
+            notices = {'greenhills':'There are no current job openings.', 'brd':'There are currently no vacancies','bpr':'No Jobs available at the moment',
                        'adfinance':'No open roles right now','edencare':'do not have any open roles'}
             empty = notices.get(feed['key'],'') in text and feed['key'] in notices
             empty = empty or (kind=='memorial' and 'No positions presently advertised' in text) or (kind=='uok' and 'Vacancies currently unavailable' in text) or (
@@ -460,6 +489,24 @@ def collect(feed, saving=False, policy_cache=None):
     if status != 200:
         raise PermissionError(f'HTTP {status}')
     feed = dict(feed,url=final)
+    if feed['parser']=='icims':
+        combined = {}
+        for page in range(30):
+            for row in parse(feed,data):
+                combined[row['source_url']] = row
+            soup = BeautifulSoup(data,'html.parser')
+            nxt = next((a for a in soup.select('a[href*="pr="]')
+                        if a.get_text(strip=True).startswith('Next page')),None)
+            if not nxt:
+                return list(combined.values())
+            dest = urljoin(final,nxt['href'])
+            if (urlsplit(dest)[:3]!=urlsplit(final)[:3] or
+                    parse_qs(urlsplit(dest).query).get('pr')!=[str(page+1)]):
+                raise ValueError('Unexpected iCIMS pagination')
+            _,code,data,_ = read_page(dest,cache)
+            if code!=200:
+                raise PermissionError(f'HTTP {code}')
+        raise ValueError('Incomplete iCIMS pages')
     if feed['parser']=='talentsoft':
         first = BeautifulSoup(data,'html.parser')
         label = first.select_one('input[aria-label^="Rwanda ("]')

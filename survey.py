@@ -21,6 +21,15 @@ for entry in records('employer_links'):
         WATCH.setdefault(urlsplit(url).hostname, url)
 
 
+def watch_pages():
+    # A shared domain may host several distinct recruiting pages.
+    urls = dict.fromkeys(WATCH.values())
+    for entry in records('employer_links'):
+        if entry['careers']:
+            urls[entry['careers']] = None
+    return [(urlsplit(url).hostname,url) for url in urls]
+
+
 def targets():
     portals = {r['host']:'https://'+r['host']+'/' for r in records('portals')}
     problems = {urlsplit(r['url']).hostname:r['url'] for r in records('feeds')
@@ -59,7 +68,7 @@ def assess(url,body):
 
 def investigate(item):
     host,url=item
-    result=dict(host=host)
+    result=dict(host=host,requested=url)
     try:
         cache={}
         final,code,body,headers = read_page(url,cache)
@@ -88,8 +97,8 @@ def investigate(item):
 
 if __name__=='__main__':
     part=int(sys.argv[1])
-    sites = WATCH if 'watch' in sys.argv[2:] else targets()
-    batch=list(sites.items())[part::4]
+    sites = watch_pages() if 'watch' in sys.argv[2:] else list(targets().items())
+    batch=sites[part::4]
     with ThreadPoolExecutor(6) as pool,open(f'survey-{part}.jsonl','w') as out:
         for row in pool.map(investigate,batch):
             raw=json.dumps(row)
