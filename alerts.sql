@@ -28,3 +28,11 @@ CREATE TABLE IF NOT EXISTS job_alerts.worker (
     configured boolean NOT NULL
 );
 REVOKE ALL ON job_alerts.worker FROM PUBLIC;
+
+-- Existing subscribers were all verified by code before registration.
+ALTER TABLE job_alerts.accounts
+    ADD COLUMN IF NOT EXISTS verified boolean NOT NULL DEFAULT true,
+    ADD COLUMN IF NOT EXISTS password_hash text,
+    ADD COLUMN IF NOT EXISTS failures integer NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS retry_after timestamptz;
+ALTER TABLE job_alerts.accounts ALTER COLUMN verified SET DEFAULT false;

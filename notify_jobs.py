@@ -29,7 +29,7 @@ def candidates(cur):
     cur.execute("""SELECT title, company, source, sector, district, location_raw, employment_type,
         education_level, posted_date, deadline, is_active, source_url, scraped_at,
         left(description,1200) AS evidence FROM jobs
-        WHERE is_active AND scraped_at >= (SELECT min(since) FROM job_alerts.accounts WHERE enabled)
+        WHERE is_active AND scraped_at >= (SELECT min(since) FROM job_alerts.accounts WHERE verified AND enabled)
         ORDER BY scraped_at DESC""")
     rows = cur.fetchall()
     if not rows:
@@ -75,7 +75,7 @@ def deliver(cur, account, rows):
 
 def dispatch():
     with database() as cur:
-        cur.execute('SELECT id FROM job_alerts.accounts WHERE enabled')
+        cur.execute('SELECT id FROM job_alerts.accounts WHERE verified AND enabled')
         ids = [r['id'] for r in cur.fetchall()]
         if not ids:
             return 0
@@ -84,7 +84,7 @@ def dispatch():
     for uid in ids:
         try:
             with database() as cur:
-                cur.execute('SELECT * FROM job_alerts.accounts WHERE id=%s AND enabled FOR UPDATE SKIP LOCKED',(uid,))
+                cur.execute('SELECT * FROM job_alerts.accounts WHERE id=%s AND verified AND enabled FOR UPDATE SKIP LOCKED',(uid,))
                 account = cur.fetchone()
                 if account:
                     sent += deliver(cur,account,rows)

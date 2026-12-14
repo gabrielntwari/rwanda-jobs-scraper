@@ -9,6 +9,7 @@ from pathlib import Path
 import psycopg2
 from psycopg2.extras import Json, RealDictCursor
 import requests
+from werkzeug.security import check_password_hash, generate_password_hash
 from flask import abort, make_response, redirect, render_template, request
 from quality import DISTRICTS, TYPES
 
@@ -82,7 +83,32 @@ def issue(email):
     return True
 
 
-def verify(email, code):
+def password_session(email, password, create):
+    token = secrets.token_urlsafe(32)
+    with database() as cur:
+        if create:
+            cur.execute("""INSERT INTO job_alerts.accounts
+                (email,password_hash,session_hash,expires,stop_key,verified)
+                VALUES (%s,%s,%s,now()+interval '30 days',%s,false)
+                ON CONFLICT(email) DO NOTHING RETURNING id""",
+                (email,generate_password_hash(password),digest(token),secrets.token_urlsafe(32)))
+            return token if cur.fetchone() else None
+        cur.execute("""SELECT password_hash, retry_after>now() AS locked FROM job_alerts.accounts
+                       WHERE email=%s FOR UPDATE""",(email,))
+        row = cur.fetchone()
+        if not row or not row['password_hash'] or row['locked']:
+            return None
+        if not check_password_hash(row['password_hash'],password):
+            cur.execute("""UPDATE job_alerts.accounts SET failures=(failures+1)%%5,
+                retry_after=CASE WHEN failures>=4 THEN now()+interval '15 minutes' END
+                WHERE email=%s""",(email,))
+            return None
+        cur.execute("""UPDATE job_alerts.accounts SET session_hash=%s,expires=now()+interval '30 days',
+                    failures=0,retry_after=NULL WHERE email=%s""",(digest(token),email))
+    return token
+
+
+def verify(email, code, sid=None):
     token = secrets.token_urlsafe(32)
     with database() as cur:
         cur.execute("""UPDATE job_alerts.codes SET attempts=attempts+1
@@ -92,10 +118,16 @@ def verify(email, code):
         if not row or not secrets.compare_digest(row['digest'],digest(email+code.upper())):
             return None
         cur.execute('DELETE FROM job_alerts.codes WHERE address_hash=%s',(digest(email),))
-        cur.execute("""INSERT INTO job_alerts.accounts(email,session_hash,expires,stop_key)
-            VALUES (%s,%s,now()+interval '30 days',%s)
-            ON CONFLICT(email) DO UPDATE SET session_hash=excluded.session_hash,expires=excluded.expires""",
-            (email,digest(token),secrets.token_urlsafe(32)))
+        # An inbox owner claiming an unknown draft must never inherit its password.
+        cur.execute("""INSERT INTO job_alerts.accounts AS a(email,session_hash,expires,stop_key,verified)
+            VALUES (%s,%s,now()+interval '30 days',%s,true)
+            ON CONFLICT(email) DO UPDATE SET
+            password_hash=CASE WHEN a.verified OR (a.session_hash=%s AND a.expires>now())
+                THEN a.password_hash END,
+            prefs=CASE WHEN a.verified OR (a.session_hash=%s AND a.expires>now()) THEN a.prefs END,
+            verified=true, failures=0,retry_after=NULL,
+            session_hash=excluded.session_hash,expires=excluded.expires""",
+            (email,digest(token),secrets.token_urlsafe(32),digest(sid or ''),digest(sid or '')))
     return token
 
 
@@ -123,7 +155,8 @@ def register(server):
 
         def page(message='',email='',stop=False,check=False,status=200):
             response = make_response(render_template('alerts.html',csrf=csrf,account=account,
-                districts=['Kigali']+DISTRICTS,types=TYPES,ready=available() if not account and not check and not stop else True,
+                districts=['Kigali']+DISTRICTS,types=TYPES,ready=available() if not check and not stop else True,
+                login=request.args.get('mode')=='login',saved=request.args.get('saved')=='1',
                 message=message,email=email,stop=stop,check=check),status)
             response.set_cookie(CSRF,csrf,secure=True,httponly=True,samesite='Lax')
             return protect(response)
@@ -141,10 +174,26 @@ def register(server):
                 cur.execute('UPDATE job_alerts.accounts SET enabled=false WHERE stop_key=%s',
                             (request.args.get('unsubscribe',''),))
             return page('Alerts stopped for this subscription. Sign in to enable them again.')
-        if action in ('request','verify'):
+        def signed_in(token):
+            response = redirect('/alerts',303)
+            response.set_cookie(SESSION,token,secure=True,httponly=True,samesite='Lax',max_age=2592000)
+            return protect(response)
+
+        if action in ('request','verify','signup','login'):
             email = request.form.get('email','').strip().lower()
             if len(email)>254 or not re.fullmatch(r'[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,63}',email):
                 return page('Enter a valid email address.')
+            if action in ('signup','login'):
+                password = request.form.get('password','')
+                if not 12 <= len(password) <= 128:
+                    return page('Use a password between 12 and 128 characters.',email)
+                if action=='signup' and password!=request.form.get('confirm_password'):
+                    return page('The passwords do not match. Try again.',email)
+                token = password_session(email,password,action=='signup')
+                if token:
+                    return signed_in(token)
+                return page('This email is already registered. Choose Sign in.' if action=='signup'
+                            else 'Unable to sign in. Check your details or wait 15 minutes after five failed attempts.',email)
             if not available():
                 return page('Email delivery is not configured yet.',status=503)
             if action=='request':
@@ -154,15 +203,13 @@ def register(server):
                     return page('Email delivery failed. Try again in two minutes.',status=503)
                 return page('Check your inbox for a code.' if sent else
                             'Use the last code sent or wait two minutes before trying again.',email,check=True)
-            token = verify(email,request.form.get('code','').strip())
+            token = verify(email,request.form.get('code','').strip(),sid)
             if not token:
                 return page('Invalid or expired code. Try again or request a new one.',email,check=True)
-            response = redirect('/alerts',303)
-            response.set_cookie(SESSION,token,secure=True,httponly=True,samesite='Lax',max_age=2592000)
-            return protect(response)
+            return signed_in(token)
         if sid:
             with database() as cur:
-                cur.execute("""SELECT id,email,prefs,enabled FROM job_alerts.accounts
+                cur.execute("""SELECT id,email,prefs,enabled,verified FROM job_alerts.accounts
                     WHERE session_hash=%s AND expires>now() FOR UPDATE""",(digest(sid),))
                 account = cur.fetchone()
                 if account and action:
@@ -172,7 +219,7 @@ def register(server):
                             prefs = preferences(request.form)
                         except ValueError as exc:
                             return page(str(exc))
-                        cur.execute("""UPDATE job_alerts.accounts SET enabled=true,prefs=%s,since=now(),
+                        cur.execute("""UPDATE job_alerts.accounts SET enabled=verified,prefs=%s,since=now(),
                             stop_key=%s WHERE id=%s""",(Json(prefs),secrets.token_urlsafe(32),uid))
                     elif action=='pause':
                         cur.execute('UPDATE job_alerts.accounts SET enabled=false WHERE id=%s',(uid,))
@@ -189,5 +236,5 @@ def register(server):
                         return protect(response)
                     else:
                         abort(400)
-                    return protect(redirect('/alerts',303))
+                    return protect(redirect('/alerts?saved=1' if action=='save' else '/alerts',303))
         return page('Sign in again to continue.' if action else '')

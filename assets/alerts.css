@@ -25,3 +25,9 @@
 .alerts details{margin-top:25px;border-top:1px solid #dae5ec;padding-top:15px}
 .alerts summary{color:#983b2c;cursor:pointer}
 .alerts details label{margin:16px 0}
+.alerts .switch{display:flex;border-radius:12px;background:#edf4f7;padding:5px;margin-bottom:22px}
+.alerts .switch a{flex:1;text-align:center;color:#506575;padding:10px 4px;border-radius:9px;font-size:15px}
+.alerts .switch [aria-current]{background:white;box-shadow:0 1px 5px #10304721;color:#00766e}
+.alerts .primary{width:100%;margin-bottom:12px}
+.alerts .primary:hover{background:#005d56}
+.alerts input:focus{outline:2px solid #008776;outline-offset:2px}

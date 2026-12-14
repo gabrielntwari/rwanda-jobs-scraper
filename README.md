@@ -84,11 +84,11 @@ All times use UTC. GitHub Actions may delay scheduled runs.
 
 ### Job alerts
 
-Open [/alerts](https://rwanda-jobs-scraper.onrender.com/alerts) to create an account or sign in using an emailed code. Alerts start when the subscriber saves preferences. Each populated filter must match, with comma-separated alternatives in each filter. The account page supports pausing, editing and permanent deletion. Unsubscribe links require confirmation.
+Open [/alerts](https://rwanda-jobs-scraper.onrender.com/alerts) to create an account with email and password. Preferences can be saved before mail setup. Verify your address by code, then save to activate alerts. Each populated filter must match, with comma-separated alternatives in each filter. The account page supports pausing, editing and permanent deletion. Unsubscribe links require confirmation.
 
 1. Verify a sending domain in Resend and create a sending-only API key.
 2. Set `RESEND_API_KEY` and `ALERT_FROM` (e.g. `RwandaJobs <alerts@your-verified-domain.example>`) in **both** Render Environment and GitHub Actions repository secrets. Use separate keys for each service if desired. Both need the same existing PostgreSQL database via `DATABASE_URL`.
-3. Run **Verified job alerts** in GitHub Actions. This initializes a private schema and publishes the worker configuration status. Keep the schema out of public database APIs. Reload the service with the new environment. Signup stays unavailable until both services are configured.
+3. Run **Verified job alerts** in GitHub Actions. This initializes a private schema and publishes the worker configuration status. Keep the schema out of public database APIs. Reload the service with the new environment. Only email verification and delivery require both services.
 4. Verify delivery to a mailbox you control and check the unsubscribe confirmation. The scheduled worker runs after both collectors and hourly for retries. It sends up to ten individual matches per account per run. It never emails older listings collected before preferences were saved. The delivery table stores fingerprints to suppress repeats. The worker logs counts, never recipient lists.
 
 When changing the deployment domain, update `BASE` in alerts.py. Use HTTPS for secure cookies. Never put email keys in the repository. Only set `ALERT_TEST_DB` to a fresh disposable database, never production.

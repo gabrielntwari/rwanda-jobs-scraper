@@ -23,8 +23,16 @@
 <label>Confirmation code<input name="code" minlength="10" maxlength="10" autocomplete="one-time-code" required></label>
 <button name="action" value="verify">Verify and continue</button> <a href="/alerts">Start over</a></form>
 {% elif account %}
-<div class="line"><div><strong>{{account.email}}</strong><p>{{'Alerts enabled' if account.enabled else 'Alerts paused' if account.prefs else 'Email verified'}}</p></div>
+<div class="line"><div><strong>{{account.email}}</strong><p>{{'Email verification pending' if not account.verified else 'Alerts enabled' if account.enabled else 'Alerts paused' if account.prefs else 'Email verified'}}</p></div>
 <form method="post">{{token()}}<button class="link" name="action" value="logout">Sign out</button></form></div>
+{% if saved %}<p class="notice" role="status">Preferences saved. {{ 'Alerts are enabled.' if account.enabled else 'Email alerts are paused.' }}</p>{% endif %}
+{% if not account.verified %}
+{% if ready %}
+<form method="post">{{token()}}<input type="hidden" name="email" value="{{account.email}}">
+<p>Verify this address, then save your preferences to enable alerts.</p>
+<button name="action" value="request">Verify my email</button></form>
+{% else %}<p class="notice">You can save preferences now. Email delivery is awaiting setup. Return here to verify your address when delivery is available.</p>{% endif %}
+{% endif %}
 <h2>Job preferences</h2>
 <p>Use commas for alternatives. A job must match one choice in each field you fill in. Leave a field blank to accept any value.</p>
 {% set prefs=account.prefs or {'types':['Employment']} %}
@@ -36,21 +44,33 @@
 <label>Location<input name="locations" maxlength="960" value="{{prefs.locations|default([])|join(', ')}}" list="areas" placeholder="Kigali, Huye"></label>
 <datalist id="areas">{% for area in districts %}<option value="{{area}}">{% endfor %}</datalist>
 <label>Sector<input name="sectors" maxlength="960" value="{{prefs.sectors|default([])|join(', ')}}" placeholder="Finance, Education, IT"></label>
-<p>Saving starts alerts for jobs collected from now on. You’ll get one email per new match with a link to apply. You can unsubscribe at any time.</p>
+{% if account.verified %}<p>Saving starts alerts for jobs collected from now on. You’ll get one email per new match with a link to apply. You can unsubscribe at any time.</p>
 <button name="action" value="save">Save and enable alerts</button>
+{% else %}<button name="action" value="save">Save preferences</button>{% endif %}
 {% if account.enabled %}<button class="link" name="action" value="pause">Pause alerts</button>{% endif %}
 </form>
 <details><summary>Delete account</summary><form method="post">{{token()}}
 <label><input type="checkbox" name="confirm" value="yes" required>Delete my account, preferences and delivery history.</label>
 <button name="action" value="delete">Delete permanently</button></form></details>
 {% else %}
-<h2>Create an account or sign in</h2>
-<p>Verify your email, then choose the roles, locations and sectors you want to hear about.</p>
-{% if not ready %}<p class="notice">Email alerts are awaiting sender setup. Please check back soon.</p>{% endif %}
+<nav aria-label="Account" class="switch">
+<a href="/alerts" {% if not login %}aria-current="page"{% endif %}>Create account</a>
+<a href="/alerts?mode=login" {% if login %}aria-current="page"{% endif %}>Sign in</a>
+</nav>
+<h2>{{ 'Welcome back' if login else 'Create your account' }}</h2>
+<p>{{ 'Sign in to manage your saved preferences.' if login else 'Save your preferred roles, locations and sectors in one place.' }}</p>
 <form method="post">{{token()}}
-<label>Email address<input type="email" name="email" autocomplete="email" placeholder="you@example.com" maxlength="254" required {% if not ready %}disabled{% endif %}></label>
-<button name="action" value="request" {% if not ready %}disabled{% endif %}>Send verification code</button>
+<label>Email address<input type="email" name="email" autocomplete="email" placeholder="you@example.com" maxlength="254" required value="{{email}}"></label>
+<label>Password<input type="password" name="password" autocomplete="{{'current-password' if login else 'new-password'}}" placeholder="At least 12 characters" minlength="12" maxlength="128" required></label>
+{% if not login %}<label>Confirm password<input type="password" name="confirm_password" autocomplete="new-password" minlength="12" maxlength="128" required></label>{% endif %}
+<button class="primary" name="action" value="{{'login' if login else 'signup'}}">{{'Sign in' if login else 'Create account'}}</button>
 </form>
-<p>We use your address for sign-in and alerts you enable. Resend delivers these emails. You can delete your account at any time.</p>
+{% if login and ready %}
+<details><summary>Sign in with an email code</summary>
+<form method="post">{{token()}}<label>Email address<input type="email" name="email" autocomplete="email" maxlength="254" required></label>
+<button name="action" value="request">Send verification code</button></form></details>
+{% endif %}
+{% if not ready %}<p class="notice">Registration and saved preferences are available. Email alerts will be available after sender setup and verification.</p>{% endif %}
+<p>We use your email for your account and alerts you choose. You can delete your account at any time.</p>
 {% endif %}
 </section></main></body></html>

@@ -73,3 +73,32 @@ class AlertTests(unittest.TestCase):
             with alerts.database() as db:
                 db.execute('SELECT * FROM job_alerts.accounts')
                 self.assertFalse(db.fetchall())
+
+    @unittest.skipUnless(os.getenv('ALERT_TEST_DB'),'requires isolated test postgres')
+    def test_registration_without_email_service(self):
+        with patch.dict(os.environ,DATABASE_URL=os.environ['ALERT_TEST_DB'],RESEND_API_KEY='',ALERT_FROM=''), \
+                patch('alerts.requests.post') as mail:
+            alerts.install()
+            app = Flask(__name__)
+            app.testing = True
+            alerts.register(app)
+            c = app.test_client()
+            base = 'https://localhost'
+            page = c.get('/alerts',base_url=base)
+            self.assertIn('value="signup"',page.text)
+            self.assertNotIn('disabled',page.text)
+            csrf = re.search('name="csrf" value="([^"]+)"',page.text)[1]
+            def post(action, **fields):
+                return c.post('/alerts',base_url=base,data=dict(csrf=csrf,action=action,**fields))
+            user = dict(email='draft@example.org',password='test password for signup')
+            self.assertEqual(post('signup',confirm_password=user['password'],**user).status_code,303)
+            self.assertEqual(post('save',types='Employment',locations='Huye').status_code,303)
+            self.assertEqual(notify_jobs.dispatch(),0)
+            post('logout')
+            self.assertIn('Unable to sign in',post('login',email=user['email'],password='incorrect password').text)
+            self.assertEqual(post('login',**user).status_code,303)
+            profile = c.get('/alerts',base_url=base).text
+            self.assertIn('Huye',profile)
+            self.assertIn('Email verification pending',profile)
+            self.assertEqual(post('delete',confirm='yes').status_code,303)
+            mail.assert_not_called()
