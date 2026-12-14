@@ -34,6 +34,28 @@
 <button name="action" value="request">Verify my email</button></form>
 {% else %}<p class="notice">Email is unavailable while we set up the sender. No verification code or job emails are being sent. You can still see matches here.</p>{% endif %}
 {% endif %}
+{% if account.prefs %}
+<div class="inbox">
+<h2>Notifications</h2>
+<form method="post" id="push-settings">{{token()}}
+{% if account.push_on %}
+<p>Browser alerts are on for one device.</p>
+<button name="action" value="unpush">Turn off browser alerts</button>
+{% elif account.push_public %}
+<p>Get a notification on this device when new jobs match. You can turn it off here.</p>
+<button type="button" id="enable-push" data-key="{{account.push_public}}">Enable browser alerts</button>
+<p id="push-report" role="status"></p>
+{% else %}<p>Browser alerts are awaiting setup.</p>{% endif %}
+</form>
+<form method="post">{{token()}}
+{% if account.tg_on %}<button name="action" value="unpair">Disconnect Telegram</button>
+{% elif account.bot and account.pairing %}
+<p><a href="https://t.me/{{account.bot}}?start={{account.pairing}}" target="_blank" rel="noreferrer">Open Telegram and press Start</a>. Keep the link private. The connection will appear after the next alert check.</p>
+<button name="action" value="unpair">Cancel connection</button>
+{% elif account.bot %}<button name="action" value="pair">Connect Telegram</button>
+{% else %}<p>Telegram is awaiting bot setup.</p>{% endif %}
+</form></div>
+{% endif %}
 {% if account.prefs and not message %}
 <div class="inbox" id="matches">
 <div class="line"><h2>Your matches</h2><a href="/alerts#matches">Refresh</a></div>
@@ -71,10 +93,10 @@
 <div class="line"><label for="sectors">Sector</label>
 <label class="all-choice"><input type="checkbox" name="all_sectors" data-field="sectors" aria-label="All Sector" {% if not prefs.sectors %}checked{% endif %}>All</label></div>
 <input id="sectors" name="sectors" maxlength="960" value="{{prefs.sectors|default([])|join(', ')}}" placeholder="Finance, Education, IT">
-{% if account.verified %}<p>Saving starts alerts for jobs collected from now on. You’ll get one email per new match with a link to apply. You can unsubscribe at any time.</p>
+{% if account.verified %}<p>Saving starts alerts for jobs collected from now on. You’ll receive at most one digest per day when new jobs match. You can unsubscribe at any time.</p>
 <button name="action" value="save">Save and enable alerts</button>
 {% else %}<button name="action" value="save">Save preferences</button>{% endif %}
-{% if account.enabled %}<button class="link" name="action" value="pause">Pause alerts</button>{% endif %}
+{% if account.enabled %}<button class="link" name="action" value="pause">Pause email</button>{% endif %}
 </form>
 <details><summary>Delete account</summary><form method="post">{{token()}}
 <label><input type="checkbox" name="confirm" value="yes" required>Delete my account, preferences and delivery history.</label>

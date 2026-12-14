@@ -14,7 +14,7 @@ import psycopg2
 from psycopg2.extras import Json, RealDictCursor
 import requests
 from werkzeug.security import check_password_hash, generate_password_hash
-from flask import abort, make_response, redirect, render_template, request
+from flask import Response, abort, make_response, redirect, render_template, request
 from quality import DISTRICTS, TYPES
 
 BASE = 'https://rwanda-jobs-scraper.onrender.com'
@@ -151,6 +151,9 @@ def verify(email, code, sid=None):
         if not row or not secrets.compare_digest(row['digest'],digest(email+code.upper())):
             return None
         cur.execute('DELETE FROM job_alerts.codes WHERE address_hash=%s',(digest(email),))
+        cur.execute("""UPDATE job_alerts.accounts SET push_sub=NULL,tg_chat=NULL,tg_code=NULL
+            WHERE email=%s AND NOT verified AND (session_hash IS DISTINCT FROM %s OR expires<=now())""",
+            (email,digest(sid or '')))
         # An inbox owner claiming an unknown draft must never inherit its password.
         cur.execute("""INSERT INTO job_alerts.accounts AS a(email,session_hash,expires,stop_key,verified)
             VALUES (%s,%s,now()+interval '30 days',%s,true)
@@ -184,6 +187,11 @@ def protect(response):
 
 
 def register(server, inbox=None):
+    @server.get('/alerts-worker.js')
+    def notification_worker():
+        return Response(Path(__file__).with_name('alerts-worker.js').read_text(),
+                        mimetype='application/javascript',headers={'Cache-Control':'no-cache'})
+
     @server.route('/alerts',methods=['GET','POST'])
     def account_page():
         csrf = request.cookies.get(CSRF) or secrets.token_urlsafe(32)
@@ -252,7 +260,12 @@ def register(server, inbox=None):
             return signed_in(token)
         if sid:
             with database() as cur:
-                cur.execute("""SELECT id,email,prefs,enabled,verified,since FROM job_alerts.accounts
+                cur.execute("""SELECT id,email,prefs,enabled,verified,since,
+                    push_sub IS NOT NULL AS push_on,tg_chat IS NOT NULL AS tg_on,
+                    CASE WHEN tg_until>now() THEN tg_code END AS pairing,
+                    (SELECT push_public FROM job_alerts.worker WHERE singleton) AS push_public,
+                    (SELECT bot_name FROM job_alerts.worker WHERE singleton) AS bot
+                    FROM job_alerts.accounts
                     WHERE session_hash=%s AND expires>now() FOR UPDATE""",(digest(sid),))
                 account = cur.fetchone()
                 if account and action:
@@ -264,6 +277,24 @@ def register(server, inbox=None):
                             return page(str(exc))
                         cur.execute("""UPDATE job_alerts.accounts SET enabled=verified,prefs=%s,since=now(),
                             stop_key=%s WHERE id=%s""",(Json(prefs),secrets.token_urlsafe(32),uid))
+                    elif action=='push' and account['prefs'] and account['push_public']:
+                        from channels import validate_push
+                        try:
+                            sub = validate_push(request.form.get('subscription',''))
+                        except (ValueError,TypeError,KeyError,AttributeError):
+                            abort(400)
+                        try:
+                            cur.execute('UPDATE job_alerts.accounts SET push_sub=%s,push_since=now() WHERE id=%s',
+                                        (Json(sub),uid))
+                        except psycopg2.errors.UniqueViolation:
+                            abort(409)
+                    elif action=='unpush':
+                        cur.execute('UPDATE job_alerts.accounts SET push_sub=NULL WHERE id=%s',(uid,))
+                    elif action=='pair' and account['prefs'] and account['bot']:
+                        cur.execute("UPDATE job_alerts.accounts SET tg_code=%s,tg_until=now()+interval '2 hours' WHERE id=%s",
+                                    (secrets.token_urlsafe(24),uid))
+                    elif action=='unpair':
+                        cur.execute('UPDATE job_alerts.accounts SET tg_code=NULL,tg_chat=NULL WHERE id=%s',(uid,))
                     elif action=='pause':
                         cur.execute('UPDATE job_alerts.accounts SET enabled=false WHERE id=%s',(uid,))
                     elif action in ('logout','delete'):

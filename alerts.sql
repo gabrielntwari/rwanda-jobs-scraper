@@ -36,3 +36,18 @@ ALTER TABLE job_alerts.accounts
     ADD COLUMN IF NOT EXISTS failures integer NOT NULL DEFAULT 0,
     ADD COLUMN IF NOT EXISTS retry_after timestamptz;
 ALTER TABLE job_alerts.accounts ALTER COLUMN verified SET DEFAULT false;
+
+ALTER TABLE job_alerts.worker
+    ADD COLUMN IF NOT EXISTS push_public text,
+    ADD COLUMN IF NOT EXISTS push_private text,
+    ADD COLUMN IF NOT EXISTS bot_name text,
+    ADD COLUMN IF NOT EXISTS bot_offset bigint NOT NULL DEFAULT 0;
+ALTER TABLE job_alerts.accounts
+    ADD COLUMN IF NOT EXISTS push_sub jsonb,
+    ADD COLUMN IF NOT EXISTS push_since timestamptz,
+    ADD COLUMN IF NOT EXISTS tg_chat bigint UNIQUE,
+    ADD COLUMN IF NOT EXISTS tg_since timestamptz,
+    ADD COLUMN IF NOT EXISTS tg_code text UNIQUE,
+    ADD COLUMN IF NOT EXISTS tg_until timestamptz,
+    ADD COLUMN IF NOT EXISTS last_digest timestamptz;
+CREATE UNIQUE INDEX IF NOT EXISTS one_push_owner ON job_alerts.accounts ((push_sub->>'endpoint'));

@@ -76,12 +76,13 @@ class AlertTests(unittest.TestCase):
                     'Full time','',current_date-7,current_date+days,true,'https://example.org/'||src,
                     now()-age*interval '1 day','' FROM (VALUES
                     ('Analyst','a',7,0),('Analyst','b',7,0),('Manager','c',7,0),
-                    ('Analyst','d',-1,0),('Old analyst','e',7,1)) AS j(role,src,days,age)""")
+                    ('Senior Analyst','f',7,0),('Analyst','d',-1,0),('Old analyst','e',7,1)) AS j(role,src,days,age)""")
             self.assertEqual(notify_jobs.dispatch(),1)
             self.assertEqual(notify_jobs.dispatch(),0)
             self.assertEqual(mail.call_count,2)
             payload = mail.call_args.kwargs['json']
             self.assertEqual(payload['to'],[email])
+            self.assertIn('2 new matches',payload['text'])
             path = payload['text'].splitlines()[-1].removeprefix(alerts.BASE)
             self.assertIn('Unsubscribe',c.get(path,base_url=base).text)
             self.assertIn('Alerts stopped',post('stop',path).text)
@@ -141,3 +142,30 @@ class AlertTests(unittest.TestCase):
             post.return_value.headers = {'Location':'https://example.org/echo'}
             with self.assertRaises(RuntimeError):
                 alerts.send('one@example.invalid','Match','Sample','job')
+
+    @unittest.skipUnless(os.getenv('ALERT_TEST_DB'),'requires isolated test postgres')
+    def test_transport_setup(self):
+        import channels, json
+        with patch.dict(os.environ,DATABASE_URL=os.environ['ALERT_TEST_DB'],TELEGRAM_BOT_TOKEN='simulated'):
+            alerts.install()
+            with alerts.database() as db:
+                db.execute('INSERT INTO job_alerts.worker VALUES(true,true) ON CONFLICT DO NOTHING')
+                channels.init_push(db)
+                db.execute('SELECT push_public,push_private FROM job_alerts.worker')
+                keys=db.fetchone()
+                subscription={'endpoint':'https://fcm.googleapis.com/fcm/send/abc',
+                              'keys':{'p256dh':keys['push_public'],'auth':'A'*22}}
+                with patch('channels.PushSession.post') as http:
+                    http.return_value.status_code=201
+                    self.assertTrue(channels.push(subscription,keys['push_private'],3,alerts.BASE))
+                    self.assertIn('authorization',http.call_args.kwargs['headers'])
+                with self.assertRaises(ValueError):
+                    channels.validate_push(json.dumps(dict(subscription,endpoint='https://example.com/')))
+                code='A'*32
+                db.execute("""INSERT INTO job_alerts.accounts(email,stop_key,tg_code,tg_until)
+                              VALUES('bot@example.invalid','dummy',%s,now()+interval '1 hour')""",(code,))
+                update={'update_id':1,'message':{'chat':{'type':'private','id':123},'text':'/start '+code}}
+                with patch('channels.telegram',side_effect=[{'username':'example_bot'},[update]]):
+                    channels.sync_bot(db)
+                db.execute('DELETE FROM job_alerts.accounts WHERE tg_chat=123 RETURNING tg_code')
+                self.assertIsNone(db.fetchone()['tg_code'])
