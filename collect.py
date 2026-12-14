@@ -165,7 +165,45 @@ def parse(feed, data):
     else:
         soup = BeautifulSoup(data,'html.parser')
         text = soup.get_text(' ',strip=True)
-        if kind == 'ipa':
+        if kind=='ngojobboard':
+            cards=soup.select('.active_jobs_list a.wpjb-job_title[href]')
+            for card in cards:
+                loc=card.select_one('.wpjb-job_location')
+                org=card.select_one('.wpjb-company_name')
+                title=card.select_one('.wpjb-title')
+                if loc and org and title:
+                    add(title.get_text(' ',strip=True),card['href'],org.get_text(' ',strip=True),
+                        loc.get_text(' ',strip=True))
+            empty=bool(cards and soup.select_one('.active_jobs_list .wpjb-job_location'))
+        elif kind=='waterjobs':
+            cards=soup.select('a[href^="/opportunities/"]')
+            for card in cards:
+                fields=[x.get_text(' ',strip=True) for x in card.select('p')]
+                if len(fields)>=3:
+                    add(fields[0],card['href'],fields[1],fields[2])
+            empty=any(len(c.select('p'))>=3 for c in cards)
+        elif kind=='icims':
+            for card in soup.select('li.iCIMS_JobCardItem'):
+                link=card.select_one('.title a[href]')
+                fields={t.get_text(' ',strip=True):t.find_next_sibling('dd').get_text(' ',strip=True)
+                        for t in card.select('dt') if t.find_next_sibling('dd')}
+                if not link or 'Job Locations' not in fields:
+                    continue
+                empty=True
+                title=re.sub(r'^Title\s+', '',link.get_text(' ',strip=True))
+                if not re.search('talent (network|pool)|call for talent',title,re.I):
+                    add(title,link['href'].split('?')[0],location=fields['Job Locations'])
+        elif kind=='hrsmart':
+            for card in soup.select('table tr'):
+                link=card.select_one('a[href*="/Posting/view/"]')
+                cells=[x.get_text(' ',strip=True) for x in card.select('td')]
+                if link and len(cells)==6:
+                    empty=True
+                    if LOCAL.search(cells[4]):
+                        dates=[datetime.strptime(v,'%d/%m/%Y').date().isoformat() if v else ''
+                               for v in (cells[0],cells[5])]
+                        add(cells[1],link['href'],location=cells[4],posted=dates[0],deadline=dates[1])
+        elif kind == 'ipa':
             roles = soup.select('.view-grouping-content a.link-stnd[href]')
             for a in roles:
                 heading = a.find_previous('h3')

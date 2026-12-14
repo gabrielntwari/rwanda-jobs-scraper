@@ -194,3 +194,16 @@ class QualityTests(unittest.TestCase):
         f=next(x for x in records('feeds') if x['key']=='jobgether')
         with self.assertRaises(ValueError):
             parse(f,'Temporarily unavailable')
+
+    def test_ngo_expired_section(self):
+        f=next(x for x in records('feeds') if x['key']=='ngojobboard')
+        card='<a class="wpjb-job_title" href="/post/1"><div class="wpjb-title">Officer</div><span class="wpjb-company_name">Org</span><span class="wpjb-job_location">Kigali</span></a>'
+        page='<div class="active_jobs_list">'+card.replace('Kigali','Nairobi')+'</div><div class="expired_jobs_list">'+card+'</div>'
+        self.assertEqual(parse(f,page),[])
+        self.assertEqual(len(parse(f,page.replace('Nairobi','Kigali'))),1)
+
+    def test_water_jobs(self):
+        f=next(x for x in records('feeds') if x['key']=='joshswaterjobs')
+        card='<a href="/opportunities/1"><p>Researcher</p><p>Org</p><p>Rwanda</p></a>'
+        self.assertEqual(parse(f,card)[0]['company'],'Org')
+        self.assertEqual(parse(f,card.replace('Rwanda','Kenya')),[])

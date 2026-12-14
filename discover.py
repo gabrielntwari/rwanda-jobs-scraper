@@ -52,7 +52,8 @@ def fetch(url):
         r = pool.urlopen('GET', u.path + ('?'+u.query if u.query else ''),
             headers={'Host':host,'User-Agent':AGENT,'Accept-Encoding':'identity'},
             redirect=False, retries=False, preload_content=False)
-        return r.status, r.read(2_000_000, decode_content=False), r.headers
+        limit = 5_000_000 if host == 'www.arbeitnow.com' else 2_000_000
+        return r.status, r.read(limit, decode_content=False), r.headers
     finally:
         pool.close()
 

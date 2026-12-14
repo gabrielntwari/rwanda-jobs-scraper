@@ -177,3 +177,13 @@ jobspresso,Jobspresso,Portal,jobspresso,https://jobspresso.co/feed/?post_type=jo
 oppafrica,Opportunities for Africans,Portal,opportunities,https://www.opportunitiesforafricans.com/wp-json/wp/v2/posts?search=Rwanda
 oppdesk,Opportunity Desk,Portal,opportunities,https://opportunitydesk.org/wp-json/wp/v2/posts?search=Rwanda
 oppyouth,Opportunities for Youth,Portal,opportunities,https://opportunitiesforyouth.org/wp-json/wp/v2/posts?search=Rwanda
+ngojobboard,NGO Job Board,Portal,ngojobboard,https://ngojobboard.org/
+joshswaterjobs,Josh's Water Jobs,Portal,waterjobs,https://www.joshswaterjobs.com/opportunities
+opml,Oxford Policy Management,Employer,icims,https://careers-opml.icims.com/jobs/search?ss=1&in_iframe=1
+dalberg,Dalberg,Employer,hrsmart,https://dalberg.hua.hrsmart.com/hr/ats/JobSearch/viewAll
+worldbicyclerelief,World Bicycle Relief,Employer,bamboo,https://worldbicyclerelief.bamboohr.com/careers/list
+ashesi,Ashesi University,Employer,bamboo,https://ashesi.bamboohr.com/careers/list
+globalcitizen,Global Citizen,Employer,bamboo,https://globalcitizen.bamboohr.com/careers/list
+dtree,D-tree,Employer,bamboo,https://dtree.bamboohr.com/careers/list
+dimagi,Dimagi,Employer,greenhouse,https://boards-api.greenhouse.io/v1/boards/dimagi/jobs
+globalfishingwatch,Global Fishing Watch,Employer,greenhouse,https://boards-api.greenhouse.io/v1/boards/globalfishingwatch/jobs
