@@ -34,3 +34,9 @@
 .alerts .all-choice,.alerts .checks .all-choice{display:inline-flex;align-items:center;min-height:32px;color:#006d64;font-weight:650;cursor:pointer}
 .alerts .checks label{display:inline-flex;align-items:center}
 .alerts .checks .all-choice{flex-basis:100%;border-bottom:1px solid #dbe7ed;padding-bottom:4px}
+.alerts .inbox{background:#f3faf9;border:1px solid #c6e6df;border-radius:14px;padding:18px;margin:22px 0}
+.alerts .inbox article{border-top:1px solid #c6e6df;padding:12px 0}
+.alerts .inbox article p{font-size:14px;margin:3px 0 0}
+.alerts .inbox small{color:#00695f;background:#cef2e8;padding:3px 6px;border-radius:5px;font-size:11px}
+.alerts .inbox details{margin:0}
+.alerts .inbox summary{font-weight:650;color:#00695f}

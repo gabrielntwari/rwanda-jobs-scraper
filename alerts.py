@@ -150,7 +150,7 @@ def protect(response):
     return response
 
 
-def register(server):
+def register(server, inbox=None):
     @server.route('/alerts',methods=['GET','POST'])
     def account_page():
         csrf = request.cookies.get(CSRF) or secrets.token_urlsafe(32)
@@ -158,7 +158,13 @@ def register(server):
         account = None
 
         def page(message='',email='',stop=False,check=False,status=200):
-            response = make_response(render_template('alerts.html',csrf=csrf,account=account,
+            results = None
+            if account and account['prefs'] and inbox and not action:
+                try:
+                    results = inbox(account['prefs'],account['since'])
+                except Exception as exc:
+                    server.logger.warning('Job matches unavailable: %s',type(exc).__name__)
+            response = make_response(render_template('alerts.html',csrf=csrf,account=account,results=results,
                 districts=['Kigali']+DISTRICTS,types=TYPES,ready=available() if not check and not stop else True,
                 login=request.args.get('mode')=='login',saved=request.args.get('saved')=='1',
                 message=message,email=email,stop=stop,check=check),status)
@@ -213,7 +219,7 @@ def register(server):
             return signed_in(token)
         if sid:
             with database() as cur:
-                cur.execute("""SELECT id,email,prefs,enabled,verified FROM job_alerts.accounts
+                cur.execute("""SELECT id,email,prefs,enabled,verified,since FROM job_alerts.accounts
                     WHERE session_hash=%s AND expires>now() FOR UPDATE""",(digest(sid),))
                 account = cur.fetchone()
                 if account and action:

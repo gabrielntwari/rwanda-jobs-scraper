@@ -108,3 +108,20 @@ class CoverageTests(unittest.TestCase):
         self.assertIn('Restricted',labels['bpr'])
         self.assertIn('Check failed',labels['bk'])
         self.assertFalse(any(o.get('disabled') for o in options))
+
+
+class InboxTests(unittest.TestCase):
+    def test_inbox_matches_and_new(self):
+        now = pd.Timestamp.now('UTC')
+        base = dict(title='Data analyst',company='Example',category='Employment',sector='IT',
+                    district='Kigali',location_raw='Rwanda',deadline=pd.NaT,is_active=True,
+                    days_to_deadline=float('nan'),source_url='https://example.com/1',
+                    scraped_at=now.tz_localize(None))
+        frame = pd.DataFrame([base,base,dict(base,source_url='https://example.com/2',
+            scraped_at=base['scraped_at']-pd.Timedelta(days=3)),dict(base,title='Officer'),
+            dict(base,source_url='javascript:invalid'),dict(base,is_active=False)])
+        prefs = dict(types=['Employment'],keywords=['Data'],locations=['Kigali'],sectors=['IT'])
+        with patch.object(app,'get_jobs_data',return_value=frame):
+            result = app.account_inbox(prefs,now-pd.Timedelta(days=1))
+            self.assertEqual((result['total'],result['new']),(2,1))
+            self.assertEqual(app.account_inbox(dict(prefs,locations=['Huye']),now)['total'],0)

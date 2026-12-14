@@ -157,7 +157,33 @@ app.title = "Rwanda Jobs Portal"
 server = app.server  # Required for Gunicorn: gunicorn multi_page_dashboard:server
 
 from alerts import register as register_alerts
-register_alerts(server)
+def account_inbox(prefs, since):
+    from notify_jobs import matches, fingerprint
+    from urllib.parse import urlsplit
+    jobs = visible_listings(get_jobs_data()).sort_values('scraped_at',ascending=False)
+    items = []
+    seen = set()
+    for job in jobs.itertuples():
+        if not matches(job,prefs):
+            continue
+        try:
+            link = urlsplit(job.source_url or '')
+            if link.scheme not in ('http','https') or not link.hostname:
+                continue
+        except ValueError:
+            continue
+        signature = fingerprint(job)
+        if signature in seen:
+            continue
+        seen.add(signature)
+        items.append(dict(title=job.title,company=job.company or 'Employer unspecified',
+                          location=job.district or job.location_raw or 'Rwanda',url=job.source_url,
+                          new=pd.to_datetime(job.scraped_at,utc=True)>=since,
+                          deadline=job.deadline.strftime('%d %b %Y') if pd.notna(job.deadline) else ''))
+    return dict(items=items,total=len(items),new=sum(int(item['new']) for item in items))
+
+
+register_alerts(server,account_inbox)
 
 navbar = html.Div([
     html.Div([

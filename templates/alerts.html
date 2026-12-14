@@ -9,9 +9,9 @@
 <body class="alerts">
 <header><a href="/" class="logo">Rwanda<span>Jobs</span></a><a href="/">← Find jobs</a></header>
 <main>
-<div class="banner"><small>RWANDAJOBS &nbsp; / &nbsp; EMAIL ALERTS</small>
-<h1>{{ 'Stop job alerts?' if stop else 'Your job alerts' if account else 'New jobs in your inbox' }}</h1>
-<p>{{ 'Confirm below to stop these emails.' if stop else 'We check for new matches after every collection.' }}</p></div>
+<div class="banner"><small>RWANDAJOBS &nbsp; / &nbsp; JOB ALERTS</small>
+<h1>{{ 'Stop job alerts?' if stop else 'Your job alerts' if account else 'Find your job matches' }}</h1>
+<p>{{ 'Confirm below to stop these emails.' if stop else 'Save your preferences to see matching jobs here.' }}</p></div>
 <section>
 {% macro token() %}<input type="hidden" name="csrf" value="{{csrf}}">{% endmacro %}
 {% if message %}<p class="notice" role="status">{{message}}</p>{% endif %}
@@ -24,15 +24,34 @@
 <label>Confirmation code<input name="code" minlength="10" maxlength="10" autocomplete="one-time-code" required></label>
 <button name="action" value="verify">Verify and continue</button> <a href="/alerts">Start over</a></form>
 {% elif account %}
-<div class="line"><div><strong>{{account.email}}</strong><p>{{'Email verification pending' if not account.verified else 'Alerts enabled' if account.enabled else 'Alerts paused' if account.prefs else 'Email verified'}}</p></div>
+<div class="line"><div><strong>{{account.email}}</strong><p>{{'Email verification pending' if not account.verified else 'Email alerts enabled' if account.enabled and ready else 'Alerts paused' if account.prefs else 'Email verified'}}</p></div>
 <form method="post">{{token()}}<button class="link" name="action" value="logout">Sign out</button></form></div>
-{% if saved %}<p class="notice" role="status">Preferences saved. {{ 'Alerts are enabled.' if account.enabled else 'Email alerts are paused.' }}</p>{% endif %}
+{% if saved %}<p class="notice" role="status">Preferences saved. {{ 'Email alerts are enabled.' if account.enabled and ready else '' }}</p>{% endif %}
 {% if not account.verified %}
 {% if ready %}
 <form method="post">{{token()}}<input type="hidden" name="email" value="{{account.email}}">
 <p>Verify this address, then save your preferences to enable alerts.</p>
 <button name="action" value="request">Verify my email</button></form>
-{% else %}<p class="notice">You can save preferences now. Email delivery is awaiting setup. Return here to verify your address when delivery is available.</p>{% endif %}
+{% else %}<p class="notice">Email is unavailable while we set up the sender. No verification code or job emails are being sent. You can still see matches here.</p>{% endif %}
+{% endif %}
+{% if account.prefs and not message %}
+<div class="inbox" id="matches">
+<div class="line"><h2>Your matches</h2><a href="/alerts#matches">Refresh</a></div>
+{% if results is none %}<p>We couldn’t load jobs right now. Please refresh in a moment.</p>
+{% elif not results.total %}<p>No open jobs match all your filters yet. Try choosing All for one field and save again.</p>
+{% else %}
+<p><strong>{{ results.total }} open</strong> · {{ results.new }} added since you saved your preferences</p>
+{% for job in results['items'] %}
+{% if loop.index == 6 %}<details><summary>Show {{ results.total - 5 }} more</summary>{% endif %}
+<article>
+{% if job.new %}<small>NEW</small>{% endif %}
+<a href="{{job.url}}" target="_blank" rel="noopener noreferrer">{{job.title}} ↗</a>
+<p>{{job.company}} · {{job.location}}{% if job.deadline %} · Closes {{job.deadline}}{% endif %}</p>
+</article>
+{% if loop.last and loop.index >= 6 %}</details>{% endif %}
+{% endfor %}
+{% endif %}
+</div>
 {% endif %}
 <h2>Job preferences</h2>
 <p>Choose All to remove a filter. Use commas for alternatives. A job must match every filter you keep.</p>
