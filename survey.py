@@ -15,6 +15,12 @@ ROLES = re.compile(r'/(?:jobs?|positions?|vacancies|careers?|openings?|recruitme
 WATCH = {'www.aglgroup.com':'https://www.aglgroup.com/'}
 
 
+for entry in records('employer_links'):
+    url = entry['careers'] or entry['website']
+    if url:
+        WATCH.setdefault(urlsplit(url).hostname, url)
+
+
 def targets():
     portals = {r['host'] for r in records('portals')}
     problems = {urlsplit(r['url']).hostname:r['url'] for r in records('feeds')
@@ -24,7 +30,7 @@ def targets():
         host = r['host']
         if host in portals or r['candidate_link'] or r['status']!='No link detected':
             sites[host] = r['candidate_link'] or 'https://'+host+'/'
-    return {**sites,**problems,**WATCH}
+    return {**sites,**WATCH,**problems}
 
 
 def assess(url,body):

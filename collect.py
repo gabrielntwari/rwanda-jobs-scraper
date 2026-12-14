@@ -54,6 +54,8 @@ def parse(feed, data):
         link = urljoin(url, href)
         u = urlsplit(link)
         domains = {host,host.removeprefix('www.')}
+        if kind == 'ashby':
+            domains.add('jobs.ashbyhq.com')
         if kind == 'vanguard':
             domains.add('vanguardeconomics0-my.sharepoint.com')
         if kind == 'sonarwa':
@@ -75,7 +77,16 @@ def parse(feed, data):
         if remote:
             rows[key].update(is_remote=True,country='',eligibility_reason=location)
 
-    if kind == 'workable':
+    if kind == 'ashby':
+        jobs = json.loads(data)['jobs']
+        if not isinstance(jobs,list):
+            raise ValueError('Unexpected job list')
+        for job in jobs:
+            places = [job['location']] + [place['location'] for place in job.get('secondaryLocations',[])]
+            if job.get('isListed',True):
+                add(job['title'],job['jobUrl'],location=', '.join(places),posted=job.get('publishedAt'))
+        empty = True
+    elif kind == 'workable':
         jobs=json.loads(data)['jobs']
         if not isinstance(jobs,list):
             raise ValueError('Invalid feed')
@@ -131,7 +142,39 @@ def parse(feed, data):
     else:
         soup = BeautifulSoup(data,'html.parser')
         text = soup.get_text(' ',strip=True)
-        if kind == 'stellar':
+        if kind == 'breezy':
+            for link in soup.select('a[href^="/p/"]'):
+                loc = link.select_one('.location span')
+                if not link.h2 or not loc:
+                    continue
+                title = link.h2.get_text(' ',strip=True)
+                if re.search('talent (community|pool)|general application',title,re.I):
+                    continue
+                add(title,link['href'],location=loc.get_text(' ',strip=True))
+            empty = bool(soup.select_one('a[href^="/p/"] .location span')) or 'no open positions' in text.lower()
+        elif kind == 'kazispace':
+            # Match the public cards to their ISO deadlines without inferring a year.
+            prefix = 'self.__next_f.push('
+            stream = ''.join(json.loads(s.text[len(prefix):].rstrip(');'))[1]
+                             for s in soup.select('script') if s.text.startswith(prefix+'[1,'))
+            start = stream.index('{"success":"Jobs fetched')
+            payload = json.JSONDecoder().raw_decode(stream[start:])[0]
+            cards = {a['href'] for a in soup.select('article a[href^="/en/jobs/"]')}
+            closed = {a['href'] for a in soup.select('article a[href^="/en/jobs/"]')
+                      if a.find_parent('article').get_text(' ',strip=True).endswith('Closed')}
+            if payload['data'] and not cards:
+                raise ValueError('Missing job cards')
+            for job in payload['data']:
+                href = '/en/jobs/'+job['slug']
+                end = day(job.get('deadline'))
+                if href not in cards or href in closed or not end or end < datetime.now(timezone.utc).date().isoformat():
+                    continue
+                if str(job.get('status','')).lower() in ('closed','expired','cancelled'):
+                    continue
+                add(job['title'],href,(job.get('company') or {}).get('name') or 'Not specified',
+                    job.get('location') or '',job.get('createdAt'),end)
+            empty = True
+        elif kind == 'stellar':
             cards = soup.select('.awsm-job-listing-item')
             for card in cards:
                 a = card.select_one('.awsm-job-post-title a[href]')
@@ -230,7 +273,8 @@ def parse(feed, data):
                     a = card.select_one('a.jobTitle-link[href]')
                     loc = card.select_one('.jobLocation')
                     if a and loc:
-                        add(a.get_text(strip=True),a['href'],location=loc.get_text(' ',strip=True))
+                        place = re.sub(r',\s*RW$',', Rwanda',loc.get_text(' ',strip=True))
+                        add(a.get_text(strip=True),a['href'],location=place)
         elif kind == 'air':
             for card in soup.select('.media-center-caption'):
                 a = card.select_one('a[href*="/careers/"]')
@@ -272,7 +316,10 @@ def parse(feed, data):
                             location='Kigali, Rwanda' if 'Kigali' in loc else 'Rwanda',
                             posted=job.get('datePosted'),
                             deadline=job.get('validThrough'))
-            empty = (kind=='memorial' and 'No positions presently advertised' in text) or (kind=='uok' and 'Vacancies currently unavailable' in text) or (
+            notices = {'brd':'There are currently no vacancies','bpr':'No Jobs available at the moment',
+                       'adfinance':'No open roles right now','edencare':'do not have any open roles'}
+            empty = notices.get(feed['key'],'') in text and feed['key'] in notices
+            empty = empty or (kind=='memorial' and 'No positions presently advertised' in text) or (kind=='uok' and 'Vacancies currently unavailable' in text) or (
                 kind=='ktrn' and 'No Open Vacancy' in ' '.join(text.split())) or (kind=='reg' and 'No published job notices matched' in text) or (
                 kind=='rssb' and 'Showing 0 results of 0' in text)
     if not rows and not empty:

@@ -887,8 +887,29 @@ def source_page():
                 style_data_conditional=[{'if':{'column_id':'Latest record','filter_query':'{Latest record} = "'+label+'"'},'color':color,'fontWeight':700}
                     for label,color in [('Listings found',GREEN),('Check failed','#b33f27'),('Restricted','#975c10')]])
         ],className="chart-card"),
-        directory, page_footer()
+        employer_directory(), directory, page_footer()
     ],className="page-wrap market")
+
+
+def employer_directory():
+    entries = read_registry('employer_links')
+    links = {r['careers'] for r in entries if r['careers']}
+    data = [{'company':r['company'], 'directory':r['directory'],
+             'link':f"[View careers]({r['careers']})" if r['careers'] else 'Unconfirmed',
+             'feed':SOURCE_LABELS.get(r['feed'],'—')} for r in entries]
+    return html.Section([
+        html.H2('Employer career pages',className='chart-head'),
+        html.P(f"{len(links)} distinct career links across {len(data)} directory entries. Some employers appear in several directories. Check each posting for Rwanda eligibility."),
+        dash_table.DataTable(data=sorted(data,key=lambda r:r['company'].casefold()),
+            columns=[{'id':'company','name':'Employer'}, {'id':'directory','name':'Directory'},
+                     {'id':'link','name':'Career page','presentation':'markdown'},
+                     {'id':'feed','name':'Configured feed'}],
+            page_size=10,sort_action='native',filter_action='native',
+            style_table={'overflowX':'auto'},
+            style_cell={'textAlign':'left','padding':'10px','fontFamily':'system-ui','fontSize':14,
+                        'whiteSpace':'normal','maxWidth':'340px','border':'none','borderBottom':'1px solid #e3ebf1'},
+            style_header={'fontWeight':700,'backgroundColor':'#edf4f8'})
+    ],className='chart-card',style={'marginTop':'18px'})
 
 
 def directory_summary():

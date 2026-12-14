@@ -105,3 +105,27 @@ class QualityTests(unittest.TestCase):
         rows = parse(feed,json.dumps({'jobs':jobs}))
         self.assertEqual([r['location_raw'] for r in rows],['Remote · Worldwide','Remote · EMEA'])
         self.assertTrue(all(r['is_remote'] and not r['district'] for r in rows))
+
+    def test_sap_country_codes(self):
+        feed = next(f for f in records('feeds') if f['key']=='contourglobal')
+        card = '<table><tr class="data-row"><td><a class="jobTitle-link" href="/job/1">Operator</a><span class="jobLocation">Kibuye, RW</span></td></tr></table>'
+        self.assertEqual(parse(feed,card)[0]['location_raw'],'Kibuye, Rwanda')
+        self.assertEqual(parse(feed,'Currently no open positions matching '+card),[])
+
+    def test_talent_pool(self):
+        feed = next(f for f in records('feeds') if f['key']=='ampersand')
+        card = '<a href="/p/x"><h2>Join our Talent Community</h2><div class="location"><span>Kigali, RW</span></div></a>'
+        self.assertEqual(parse(feed,card),[])
+        self.assertEqual(len(parse(feed,card.replace('Join our Talent Community','Engineer'))),1)
+
+    def test_directory(self):
+        from urllib.parse import urlsplit
+        from survey import WATCH
+        feeds = {r['key'] for r in records('feeds')}
+        for row in records('employer_links'):
+            if row['feed']:
+                self.assertIn(row['feed'],feeds)
+            url = row['careers'] or row['website']
+            if url:
+                self.assertTrue(url.startswith('https://'),url)
+                self.assertIn(urlsplit(url).hostname,WATCH)
