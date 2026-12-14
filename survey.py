@@ -22,15 +22,14 @@ for entry in records('employer_links'):
 
 
 def targets():
-    portals = {r['host'] for r in records('portals')}
+    portals = {r['host']:'https://'+r['host']+'/' for r in records('portals')}
     problems = {urlsplit(r['url']).hostname:r['url'] for r in records('feeds')
                 if r['key'] in ('digitaline','rdb','bnr','bk','rra','mtn','wasac')}
     sites = {}
     for r in records('discovery'):
         host = r['host']
-        if host in portals or r['candidate_link'] or r['status']!='No link detected':
-            sites[host] = r['candidate_link'] or 'https://'+host+'/'
-    return {**sites,**WATCH,**problems}
+        sites[host] = r['candidate_link'] or 'https://'+host+'/'
+    return {**portals,**sites,**WATCH,**problems}
 
 
 def assess(url,body):
@@ -67,6 +66,9 @@ def investigate(item):
         if code!=200 or 'html' not in headers.get('content-type',''):
             raise PermissionError(f'HTTP {code}')
         data=assess(final,body)
+        if data['careers']:
+            result['candidates'] = [
+                u for u in data['careers'] if not urlsplit(u).query and len(u)<300]
         if urlsplit(url).path=='/' and data['careers'] and data['status']=='Page only':
             dest=data['careers'][0]
             if urlsplit(dest).hostname==urlsplit(final).hostname:

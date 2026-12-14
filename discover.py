@@ -18,7 +18,10 @@ from bs4 import BeautifulSoup
 AGENT = 'RwandaJobsDirectory/1.0 (+https://github.com/gabrielntwari/rwanda-jobs-scraper)'
 CAREERS = re.compile(r'\b(careers?|vacanc(?:y|ies)|jobs?|join (our team|us)|work (with|for) us|recruitment|open (roles|positions)|emplois?|recrutement|akazi)\b', re.I)
 ATS = ('greenhouse.io', 'lever.co', 'myworkdayjobs.com', 'smartrecruiters.com',
-       'workable.com', 'ashbyhq.com', 'bamboohr.com', 'oraclecloud.com')
+       'workable.com', 'ashbyhq.com', 'bamboohr.com', 'oraclecloud.com',
+       'talent-soft.com', 'breezy.hr', 'icims.com', 'careers-page.com',
+       'odoo.com', 'zohorecruit.com', 'successfactors.com', 'jobvite.com',
+       'recruitee.com', 'teamtailor.com', 'myworkdaysite.com')
 
 
 def records(name):
