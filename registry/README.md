@@ -14,3 +14,9 @@ The December 13, 2026 survey covers all distinct hosts from both lists. [Initial
 A robots status means discovery stopped at the policy check. An HTTP status means the homepage was requested. A DNS or TLS error may be temporary. A link or heading match can be a false positive. A failed check does not imply that an employer has stopped hiring.
 
 [Page checks](https://github.com/gabrielntwari/rwanda-jobs-scraper/actions/runs/49138063648) look for JobPosting markup or a career-related heading. The school feed was added after checking individual job records for local addresses, application links and dates. Other matches remain leads.
+
+### Employer links collected 14 December 2026
+
+[Employer directory](employer_links.csv) includes public company entries from [StartupBlink Rwanda](https://www.startupblink.com/top-startups/rwanda) and linked Kigali industry rankings, [Glassdoor Kigali](https://www.glassdoor.com/Explore/top-companies-kigali-rwanda_IL.14,27_IS6420.htm) and its Kigali sector lists, and [Wikipedia](https://en.wikipedia.org/wiki/List_of_companies_of_Rwanda). StartupBlink and Glassdoor exposed partial lists. Wikipedia includes historical firms. Entries retain directory names, so aliases and overlaps exist. The website field is a research lead. Career links may cover multiple countries or be unavailable. A blank career link indicates an unresolved entry.
+
+Weekly checks use one URL per host, prioritizing career pages over general homepages within a row. Only keys in feeds.csv have collectors. Kazispace is a portal and the collector reads its initial public results page. Roles beyond that page may be missed.

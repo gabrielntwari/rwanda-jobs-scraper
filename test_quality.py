@@ -129,3 +129,12 @@ class QualityTests(unittest.TestCase):
             if url:
                 self.assertTrue(url.startswith('https://'),url)
                 self.assertIn(urlsplit(url).hostname,WATCH)
+
+    def test_andela_board(self):
+        feed = next(f for f in records('feeds') if f['key']=='andela')
+        board = '<script>window.data={"jobPostings":[{"title":"Designer","id":"abc-123","locationName":"United Kingdom"}]}</script>'
+        self.assertEqual(parse(feed,board),[])
+        self.assertEqual(parse(feed,board.replace('United Kingdom','Rwanda'))[0]['source_url'],
+                         'https://jobs.ashbyhq.com/andela/abc-123')
+        with self.assertRaises(ValueError):
+            parse(feed,'Access denied')

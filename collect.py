@@ -54,8 +54,6 @@ def parse(feed, data):
         link = urljoin(url, href)
         u = urlsplit(link)
         domains = {host,host.removeprefix('www.')}
-        if kind == 'ashby':
-            domains.add('jobs.ashbyhq.com')
         if kind == 'vanguard':
             domains.add('vanguardeconomics0-my.sharepoint.com')
         if kind == 'sonarwa':
@@ -78,13 +76,19 @@ def parse(feed, data):
             rows[key].update(is_remote=True,country='',eligibility_reason=location)
 
     if kind == 'ashby':
-        jobs = json.loads(data)['jobs']
+        # Public Ashby boards embed their posting list in the HTML.
+        page = data.decode('utf-8') if isinstance(data,bytes) else data
+        marker = re.search(r'"jobPostings"\s*:\s*',page)
+        if not marker:
+            raise ValueError('Missing job board')
+        jobs = json.JSONDecoder().raw_decode(page[marker.end():])[0]
         if not isinstance(jobs,list):
             raise ValueError('Unexpected job list')
         for job in jobs:
-            places = [job['location']] + [place['location'] for place in job.get('secondaryLocations',[])]
-            if job.get('isListed',True):
-                add(job['title'],job['jobUrl'],location=', '.join(places),posted=job.get('publishedAt'))
+            places = [job['locationName']] + [place.get('locationName') or place.get('name','')
+                      for place in job.get('secondaryLocations') or []]
+            if re.fullmatch(r'[a-zA-Z0-9-]+',job['id']):
+                add(job['title'],url.rstrip('/')+'/'+job['id'],location=', '.join(places))
         empty = True
     elif kind == 'workable':
         jobs=json.loads(data)['jobs']
