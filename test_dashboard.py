@@ -95,3 +95,16 @@ class CoverageTests(unittest.TestCase):
         self.assertEqual(app.public_board(app.FEEDS['airalo']),'https://jobs.lever.co/airalo')
         self.assertEqual(app.public_board(app.FEEDS['alxafrica']),'https://job-boards.greenhouse.io/alxafrica')
         self.assertNotIn('/api/',app.public_board(app.FEEDS['iita']))
+
+    def test_source_options_include_zero_and_failed(self):
+        with patch.object(app,'latest_runs',return_value={
+                'busara':{'status':'completed'},'bk':{'status':'failed'},
+                'bpr':{'status':'failed','error_message':'HTTP 403'}}):
+            options=app.source_options({'agl':10})
+        labels={o['value']:o['label'] for o in options}
+        self.assertEqual(set(labels),set(app.SOURCE_LABELS))
+        self.assertEqual(options[0]['value'],'agl')
+        self.assertEqual(labels['busara'],'Busara (0)')
+        self.assertIn('Restricted',labels['bpr'])
+        self.assertIn('Check failed',labels['bk'])
+        self.assertFalse(any(o.get('disabled') for o in options))

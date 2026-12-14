@@ -224,6 +224,30 @@ def collapse(df):
     return consolidate(df, {k for k,v in FEEDS.items() if v['kind']=='Employer'})
 
 
+def source_options(counts):
+    try:
+        latest = latest_runs()
+    except Exception as exc:
+        # Keep browsing available if the monitoring query fails.
+        print(f"Source status unavailable ({type(exc).__name__})")
+        latest = {}
+    keys = set(SOURCE_LABELS).union(counts)
+    options = []
+    for key in sorted(keys, key=lambda k: (not counts.get(k,0), SOURCE_LABELS.get(k,k).casefold())):
+        run = latest.get(key,{})
+        state = run.get('status')
+        label = f"{SOURCE_LABELS.get(key,key)} ({counts.get(key,0)})"
+        if state == 'failed':
+            blocked = run.get('error_message') in ('HTTP 403','HTTP 401','robots policy')
+            label += ' · Restricted' if blocked else ' · Check failed'
+        elif state == 'running':
+            label += ' · Checking'
+        elif not state and not counts.get(key,0):
+            label += ' · Unverified'
+        options.append({'label':label,'value':key})
+    return options
+
+
 def create_job_seeker_page():
     df = get_jobs_data()
     active_df = visible_listings(df)
@@ -306,10 +330,8 @@ def create_job_seeker_page():
                     options=[{'label': 'All sources', 'value': 'all'},
                              {'label':'Direct employers','value':'_employers'},
                              {'label':'Job portals','value':'_portals'}] +
-                            [{'label': f"{SOURCE_LABELS.get(s, s)} ({jobs_by_source.get(s, 0)})",
-                              'value': s, 'disabled': s not in jobs_by_source}
-                             for s in sorted(jobs_by_source.index,key=lambda k:SOURCE_LABELS.get(k,k).casefold())],
-                    optionHeight=48,
+                            source_options(jobs_by_source.to_dict()),
+                    optionHeight=66,
                     value='all', clearable=False),
             ]),
             html.Div([
@@ -669,6 +691,7 @@ def update_job_cards(search, sector, district, source, deadline, sort_by, reset_
                 html.I(className="fas fa-seedling"),
                 html.H4("No listings match these filters"),
                 html.P("Try a different keyword or reset the filters."),
+                dcc.Link("Check the latest source status", href="/sources") if source in SOURCE_LABELS else None,
             ], className="empty-state")
         ], html.Div([
             html.Span("0 listings", className="results-count")
@@ -829,14 +852,18 @@ def labour_patterns(df):
     ], className="patterns")
 
 
-def source_rows():
+def latest_runs():
     with _get_engine().connect() as conn:
         runs = pd.read_sql("""
             SELECT DISTINCT ON (lower(source)) lower(source) AS source,
                 started_at, status, jobs_found, jobs_new, error_message
             FROM scraper_runs ORDER BY lower(source), started_at DESC
         """, conn)
-    latest = runs.set_index('source').to_dict('index')
+    return runs.set_index('source').to_dict('index')
+
+
+def source_rows():
+    latest = latest_runs()
     counts = visible_listings(get_jobs_data()).source.value_counts()
     rows = []
     for key, name in SOURCE_LABELS.items():
