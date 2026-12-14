@@ -37,6 +37,8 @@ h1,h2,h3,p{margin:0}
 .filter-label,#reset-btn{font-size:14px;font-weight:650;margin:0 7px}
 #reset-btn,.trend-badge{background:transparent;color:var(--teal)}
 .Select-control{border:1px solid #d9e3e9!important;border-radius:8px!important;height:40px!important;cursor:pointer!important}
+/* Dash draws focus on the full control around its narrow search input. */
+.Select-input input:focus-visible{outline:none}
 .Select,.Select-value-label{font-size:14px;color:var(--ink)!important}
 .Select-value,.Select-placeholder{line-height:38px!important}
 .Select-menu-outer{z-index:15!important}
