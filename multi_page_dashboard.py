@@ -295,7 +295,9 @@ def create_job_seeker_page():
             ]),
             html.Div([
                 dcc.Dropdown(id='district-dropdown',
-                    options=[{'label': 'All locations', 'value': 'all'}] +
+                    options=[{'label': 'All locations', 'value': 'all'},
+                             {'label':'Rwanda listings','value':'_local'},
+                             {'label':'Remote worldwide or EMEA','value':'_global'}] +
                             [{'label': d, 'value': d} for d in sorted(active_df.district.dropna().unique()) if d and d != 'EMPTY'],
                     value='all', clearable=False),
             ]),
@@ -306,7 +308,7 @@ def create_job_seeker_page():
                              {'label':'Job portals','value':'_portals'}] +
                             [{'label': f"{SOURCE_LABELS.get(s, s)} ({jobs_by_source.get(s, 0)})",
                               'value': s, 'disabled': s not in jobs_by_source}
-                             for s in sorted(set(SOURCE_LABELS).union(jobs_by_source.index))],
+                             for s in sorted(jobs_by_source.index,key=lambda k:SOURCE_LABELS.get(k,k).casefold())],
                     optionHeight=48,
                     value='all', clearable=False),
             ]),
@@ -357,7 +359,8 @@ def create_job_seeker_page():
                         html.Summary("Source coverage"),
                         html.P("Counts include listings with upcoming deadlines and recent listings without a deadline. For undated jobs, check the original posting before applying."),
                         *[html.Div([html.Span(label), html.Strong(str(jobs_by_source.get(key, 0)))],
-                                   className="rank-label") for key, label in SOURCE_LABELS.items()],
+                                   className="rank-label") for key, label in SOURCE_LABELS.items() if key in jobs_by_source],
+                        dcc.Link("See all configured sources",href="/sources"),
                     ], className="coverage"),
                     html.P("Location", className="sidebar-section-title"),
                     dcc.Checklist(
@@ -521,7 +524,7 @@ def _job_badges(job):
         return pd.notna(v) and str(v).strip() != '' and str(v).strip().upper() != 'EMPTY'
     badges = [html.Span(job.get("category","Other / review"), className="job-badge kind-tag")]
     district = job['district'] if has(job['district']) else 'Rwanda'
-    if job['source']=='canonical' and job.get('location_raw') in ('Remote · Worldwide','Remote · EMEA'):
+    if job.get('location_raw') in ('Remote · Worldwide','Remote · EMEA','Remote · Rwanda eligible'):
         district = job['location_raw']
     badges.append(html.Span([html.I(className="fas fa-map-marker-alt"), district],
                             className="job-badge badge-location"))
@@ -567,7 +570,10 @@ def update_job_cards(search, sector, district, source, deadline, sort_by, reset_
     if sector != 'all':
         filtered_df = filtered_df[filtered_df['sector'] == sector]
 
-    if district != 'all':
+    if district in ('_local','_global'):
+        global_remote = filtered_df.location_raw.isin(['Remote · Worldwide','Remote · EMEA'])
+        filtered_df = filtered_df[global_remote if district=='_global' else ~global_remote]
+    elif district != 'all':
         filtered_df = filtered_df[filtered_df['district'] == district]
 
     if source in ('_employers','_portals'):
@@ -862,6 +868,7 @@ def source_rows():
 def source_page():
     rows = source_rows()
     directory = directory_summary()
+    employers = sum(r["Channel"]=="Employer" for r in rows)
     return html.Main([
         html.Div([html.Div([
             html.Div("Collection monitoring",className="hero-eyebrow"),
@@ -878,7 +885,7 @@ def source_page():
         ],className="market-stats"),
         html.Section([
             html.H2("Collection results",className="chart-head"),
-            html.P("Found counts include repeats. Visible counts are per source before duplicate grouping. Older collectors may only log successful imports. Check the run date for stale records.",className="rank-note"),
+            html.P(f"{employers} employer feeds and {len(rows)-employers} portal feeds configured. Found counts include repeats. Visible counts are per source before duplicate grouping. Older collectors may only log successful imports. Check the run date for stale records.",className="rank-note"),
             dash_table.DataTable(data=rows,columns=[{'name':k,'id':k,'type':'numeric' if k in ['Visible','Found','Added'] else 'text'} for k in rows[0]],
                 page_size=12, sort_action='native',filter_action='native',
                 style_table={'overflowX':'auto'},

@@ -10,6 +10,7 @@ from urllib.parse import parse_qs, quote, urljoin, urlsplit
 import pandas as pd
 from bs4 import BeautifulSoup
 from discover import read_page, records
+import public_portals
 
 LOCAL = re.compile(r'\b(Rwanda|Kigali)\b', re.I)
 
@@ -49,6 +50,8 @@ def parse(feed, data):
 
     def add(title, href, company=None, location='Rwanda', posted='', deadline='', description=''):
         remote = feed['key']=='canonical' and location in ('Remote · Worldwide','Remote · EMEA')
+        if kind in public_portals.KINDS:
+            remote = location in (public_portals.WORLD,public_portals.LOCAL)
         if not href or not title or not (remote or LOCAL.search(location)):
             return
         link = urljoin(url, href)
@@ -67,7 +70,7 @@ def parse(feed, data):
         if kind == 'greenhouse':
             domains.update(['job-boards.greenhouse.io','boards.greenhouse.io',
                             'oneacrefund.org','www.zipline.com','job-boards.eu.greenhouse.io'])
-        if u.scheme != 'https' or u.netloc not in domains or link == url or len(link)>950:
+        if u.scheme != 'https' or u.netloc.lower() not in domains or link == url or len(link)>950:
             return
         key = hashlib.sha256(link.encode()).hexdigest()[:32]
         rows[key] = dict(id=key, duplicate_hash=key, source_job_id=key,
@@ -79,7 +82,10 @@ def parse(feed, data):
         if remote:
             rows[key].update(is_remote=True,country='',eligibility_reason=location)
 
-    if kind == 'lever':
+    if kind in public_portals.KINDS:
+        public_portals.collect_portal(kind,data,add)
+        empty = True
+    elif kind == 'lever':
         jobs = json.loads(data)
         if not isinstance(jobs,list):
             raise ValueError('Invalid Lever board')

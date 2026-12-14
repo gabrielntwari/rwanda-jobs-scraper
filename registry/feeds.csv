@@ -166,3 +166,14 @@ airalo,Airalo,Employer,lever,https://api.lever.co/v0/postings/airalo?mode=json
 tala,Tala,Employer,lever,https://api.lever.co/v0/postings/tala?mode=json
 ipa,Innovations for Poverty Action,Employer,ipa,https://poverty-action.org/current-opportunities
 jpal,J-PAL,Employer,jpal,https://www.povertyactionlab.org/careers?country=201
+jobgether,Jobgether,Portal,jobgether,https://jobgether.com/remote-jobs/rwanda?scope=local
+remote4africa,Remote4Africa,Portal,remote4africa,https://remote4africa.com/remote-jobs/rw
+jobicy,Jobicy,Portal,jobicy,https://jobicy.com/api/v2/remote-jobs?count=100
+remoteok,Remote OK,Portal,remoteok,https://remoteok.com/api
+workingnomads,Working Nomads,Portal,workingnomads,https://www.workingnomads.com/api/exposed_jobs/
+arbeitnow,Arbeitnow,Portal,arbeitnow,https://www.arbeitnow.com/api/job-board-api
+wwr,We Work Remotely,Portal,wwr,https://weworkremotely.com/remote-jobs.rss
+jobspresso,Jobspresso,Portal,jobspresso,https://jobspresso.co/feed/?post_type=job_listing
+oppafrica,Opportunities for Africans,Portal,opportunities,https://www.opportunitiesforafricans.com/wp-json/wp/v2/posts?search=Rwanda
+oppdesk,Opportunity Desk,Portal,opportunities,https://opportunitydesk.org/wp-json/wp/v2/posts?search=Rwanda
+oppyouth,Opportunities for Youth,Portal,opportunities,https://opportunitiesforyouth.org/wp-json/wp/v2/posts?search=Rwanda

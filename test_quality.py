@@ -170,3 +170,27 @@ class QualityTests(unittest.TestCase):
         self.assertEqual(parse(f,json.dumps([job])),[])
         job['categories']['allLocations']=['Canada','Kigali']
         self.assertEqual(parse(f,json.dumps([job]))[0]['district'],'Kigali')
+
+    def test_remote_evidence(self):
+        import json
+        f=next(x for x in records('feeds') if x['key']=='jobicy')
+        jobs=[dict(jobTitle='Analyst',companyName='Acme',jobGeo=loc,url=f'https://jobicy.com/jobs/{i}')
+              for i,loc in enumerate(['USA','Europe','Remote','Anywhere','Rwanda',''])]
+        rows=parse(f,json.dumps({'jobs':jobs}))
+        self.assertEqual([r['location_raw'] for r in rows],['Remote · Worldwide','Remote · Rwanda eligible'])
+        self.assertTrue(all(r['is_remote'] for r in rows))
+
+    def test_remote_rss(self):
+        f=next(x for x in records('feeds') if x['key']=='wwr')
+        item="""<item><title>A &amp; B: Data Engineer</title><region>Anywhere in the World</region>
+        <pubDate>Mon, 14 Dec 2026 05:23:30 +0000</pubDate><link>https://weworkremotely.com/jobs/123</link></item>"""
+        def rss(x):
+            return parse(f,'<rss><channel>'+x+'</channel></rss>')
+        self.assertEqual(rss(item)[0]['company'],'A & B')
+        self.assertEqual(rss(item.replace('</item>','<country>Germany</country></item>')),[])
+        self.assertEqual(rss(item.replace('</item>','<expires_at>Mon, 14 Dec 2020 05:23:30 +0000</expires_at></item>')),[])
+
+    def test_portal_missing_layout(self):
+        f=next(x for x in records('feeds') if x['key']=='jobgether')
+        with self.assertRaises(ValueError):
+            parse(f,'Temporarily unavailable')
