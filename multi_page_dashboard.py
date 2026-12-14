@@ -11,7 +11,7 @@ Prod: gunicorn multi_page_dashboard:server
 """
 
 import os
-from quality import TYPES, standardize, consolidate, category
+from quality import TYPES, reviewed, consolidate, category
 import csv
 from pathlib import Path
 from datetime import datetime, timedelta
@@ -92,7 +92,7 @@ def _load_jobs_from_db():
         df = pd.read_sql(query, conn)
 
     df['source'] = df['source'].str.strip().str.lower()
-    df['posted_date'] = pd.to_datetime(df['posted_date'], errors='coerce')
+    df = reviewed(df, {k:v['name'] for k,v in FEEDS.items() if v['kind']=='Employer'})
     df['deadline'] = pd.to_datetime(df['deadline'], errors='coerce')
     df['scraped_at'] = pd.to_datetime(df["scraped_at"], utc=True).dt.tz_localize(None)
 
@@ -110,7 +110,6 @@ def _load_jobs_from_db():
     df['time_to_deadline'] = df['deadline'] - pd.Timestamp.now('Africa/Kigali').tz_localize(None)
     df['days_to_deadline'] = df['time_to_deadline'].dt.days
 
-    df = standardize(df)
     with _cache_lock:
         _data_cache["df"] = df
         _data_cache["ts"] = time.time()
@@ -929,6 +928,8 @@ def public_board(feed):
     """Translate data endpoints into links suitable for applicants."""
     url = feed['url'].split('?')[0].rstrip('/')
     parser = feed['parser']
+    if parser == 'teamtailor':
+        return url.removesuffix('.rss')
     if parser == 'jobfeed':
         return ''
     if parser == 'greenhouse':

@@ -150,3 +150,31 @@ def consolidate(frame, direct):
     result=frame.iloc[[i for i,_ in keep]].copy()
     result['also_listed']=[links for _,links in keep]
     return result
+
+
+def reviewed(frame, employers):
+    """Build the public view from newest-first records without editing raw data."""
+    df = standardize(frame)
+    urls = df.source_url.map(identity)
+    # Only borrow evidence from a matching listing. Never infer a company from a portal name.
+    for field, other in [('company','title'), ('title','company')]:
+        groups = [urls, df[other].map(key)]
+        values = df[field].replace('',pd.NA).groupby(groups,sort=False)
+        safe = df[field].eq('') & urls.astype(bool) & df[other].ne('') & values.transform('nunique').eq(1)
+        df.loc[safe,field] = values.transform('first')[safe]
+    missing = df.company.eq('')
+    explicit = df.title.str.extract(r'(?i)\s+job at\s+([^|;]{2,120})$',expand=False).map(clean)
+    df.loc[missing,'company'] = explicit[missing]
+    direct = df.source.map(employers)
+    known = df.company.eq('') & direct.notna()
+    df.loc[known,'company'] = direct[known]
+    df = standardize(df)
+    for field in ('posted_date','deadline'):
+        df[field] = pd.to_datetime(df[field],errors='coerce')
+    conflict = df.deadline.dt.normalize() < df.posted_date.dt.normalize()
+    df.loc[conflict,'deadline'] = pd.NaT
+    df.loc[conflict,'is_active'] = False
+    # Preserve different jobs sharing a board URL and distinct recruitment rounds.
+    signature = df[['source','title','company','district','deadline','posted_date']].assign(url=urls)
+    repeat = urls.astype(bool) & signature.duplicated()
+    return df.loc[~repeat & df.title.ne('')].copy()

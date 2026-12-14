@@ -5,7 +5,7 @@ from pathlib import Path
 import pandas as pd
 
 from db_adapter import SupabaseAdapter
-from quality import standardize, consolidate
+from quality import standardize, consolidate, reviewed
 
 
 def failed_sources():
@@ -49,7 +49,7 @@ def audit(frame, employers):
 
 def main():
     with Path('registry/feeds.csv').open() as stream:
-        employers = {r['key'] for r in csv.DictReader(stream) if r['kind'] == 'Employer'}
+        employers = {r['key']:r['name'] for r in csv.DictReader(stream) if r['kind'] == 'Employer'}
     with SupabaseAdapter() as db:
         db.cursor.execute("""
             SELECT title, company, source, sector, district, employment_type,
@@ -57,7 +57,14 @@ def main():
             FROM jobs ORDER BY scraped_at DESC
         """)
         frame = pd.DataFrame(db.cursor.fetchall(), columns=[c[0] for c in db.cursor.description])
-    for name, count in audit(frame, employers).items():
+    public = reviewed(frame, employers)
+    print('Raw rows:',len(frame),'Reviewed rows:',len(public))
+    for label, data in [('Raw',standardize(frame)),('Reviewed',public)]:
+        print(label,'missing employers by source:',data.loc[data.company.eq(''),'source'].value_counts().to_dict())
+        print(label,'missing titles:',int(data.title.eq('').sum()))
+        print(label,'conflicting dates:',int((pd.to_datetime(data.deadline)<pd.to_datetime(data.posted_date)).sum()))
+    print('Duplicate groups consolidated for display:',len(public)-len(consolidate(public,employers)))
+    for name, count in audit(public, employers).items():
         prefix = '::warning::' if count and name != 'records' else ''
         print(f'{prefix}{name}: {count}')
 

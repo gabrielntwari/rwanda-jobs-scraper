@@ -106,3 +106,10 @@ class PrivateEmployers(unittest.TestCase):
         card = '<a href="/career/guide/"><h2>Guide</h2><p>Volcanoes National Park - Rwanda</p></a>'
         self.assertEqual(parse(feeds['singita'],card)[0]['title'],'Guide')
         self.assertEqual(parse(feeds['singita'],card.replace('Rwanda','Tanzania')),[])
+
+    def test_jobvite_locations(self):
+        card = '<tr><td class="jv-job-list-name"><a href="/pih/job/123">Radiologist</a></td><td class="jv-job-list-location">Burera, Rwanda</td></tr>'
+        self.assertEqual(parse(feeds['pih'],card)[0]['title'],'Radiologist')
+        self.assertEqual(parse(feeds['pih'],card.replace('Burera, Rwanda','Kenya')),[])
+        with self.assertRaises(ValueError):
+            parse(feeds['pih'],'Please sign in')

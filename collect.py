@@ -82,7 +82,22 @@ def parse(feed, data):
         if remote:
             rows[key].update(is_remote=True,country='',eligibility_reason=location)
 
-    if kind=='jobfeed':
+    if kind=='teamtailor':
+        from xml.etree import ElementTree as ET
+        channel = ET.fromstring(data).find('channel')
+        if channel is None or channel.findtext('title','').strip() != 'Keyrus Group':
+            raise ValueError('Unexpected careers feed')
+        for item in channel.findall('item'):
+            for place in item.findall('.//{*}location'):
+                location = ', '.join(place.findtext('{*}'+k,'') for k in ('city','country'))
+                if LOCAL.search(location):
+                    link = item.findtext('link','')
+                    if urlsplit(link).hostname != host:
+                        raise ValueError('Unreviewed regional board')
+                    add(item.findtext('title'),link,location=location)
+                if place.findtext('{*}country'):
+                    empty=True
+    elif kind=='jobfeed':
         from xml.etree import ElementTree as ET
         from email.utils import parsedate_to_datetime
         channel = ET.fromstring(data).find('channel')
@@ -178,7 +193,21 @@ def parse(feed, data):
     else:
         soup = BeautifulSoup(data,'html.parser')
         text = soup.get_text(' ',strip=True)
-        if kind=='singita':
+        if kind in ('jobvite','wri'):
+            if kind=='jobvite':
+                selector,place = '.jv-job-list-name a[href^="/pih/job/"]','.jv-job-list-location'
+            else:
+                selector,place = '.views-field-title a[href^="/careers/jobs/"]','.views-field-field-job-location'
+            for card in soup.select('tr'):
+                link = card.select_one(selector)
+                area = card.select_one(place)
+                if not link or not area:
+                    continue
+                location = ' '.join(area.stripped_strings)
+                if location:
+                    empty=True
+                    add(link.get_text(' ',strip=True),link['href'],location=location)
+        elif kind=='singita':
             for link in soup.select('a[href^="/career/"]'):
                 if link.h2 and link.p:
                     empty=True
@@ -252,7 +281,7 @@ def parse(feed, data):
                 if not link or not place:
                     continue
                 empty=True
-                title=re.sub(r'^(?:Descriptive Job Title|Job Title|Title)\s+', '',link.get_text(' ',strip=True))
+                title=re.sub(r'^(?:Descriptive Job Title|Job Posting Title|Job Title|Title)\s+', '',link.get_text(' ',strip=True))
                 if not re.search('talent (network|pool)|call for talent',title,re.I):
                     add(title,link['href'].split('?')[0],location=place)
         elif kind=='hrsmart':

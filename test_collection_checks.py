@@ -23,3 +23,16 @@ class CollectionChecks(unittest.TestCase):
         self.assertEqual(result['invalid links'],1)
         self.assertEqual(result['deadline before posting'],3)
         self.assertEqual(len(frame),3)
+
+    def test_reviewed(self):
+        from quality import reviewed
+        row = dict(title='Analyst job at Example Ltd',company='',source='portal',district='Kigali',
+                   deadline='2026-06-01',posted_date='2026-02-01',education_level='',employment_type='',
+                   sector='',source_url='https://example.org/job',is_active=True)
+        raw = pd.DataFrame([row,row,dict(row,title='Analyst',source='bk',deadline='2026-01-01'),
+                            dict(row,title='Other',source_url='https://example.org/other')])
+        result = reviewed(raw,{'bk':'Bank of Kigali'})
+        self.assertEqual(list(result.company),['Example Ltd','Bank of Kigali',''])
+        self.assertFalse(result.loc[2,'is_active'])
+        self.assertTrue(pd.isna(result.loc[2,'deadline']))
+        self.assertEqual(raw.loc[2,'deadline'],'2026-01-01')
