@@ -127,7 +127,18 @@ def standardize(frame):
         df[col]=df[col].map(lambda v: aliases.get(key(v),clean(v)))
     df['district']=df.district.map(area)
     df['title']=[role(t,c) for t,c in zip(df.title,df.company)]
+    mistaken = pd.Series(False, index=df.index)
+    if 'source_url' in df:
+        # Great Rwanda Jobs sometimes mentions tenders in job-page navigation.
+        job_ad = df.source_url.fillna('').str.contains(
+            r'(?i)^https?://(?:www\.)?greatrwandajobs\.com/jobs/job-detail/job-[^/?]+-job-at-')
+        mistaken = job_ad & df.sector.eq('Tender') & df.title.map(
+            lambda t: category(t) in ('Employment','Other / review') and
+            bool(re.search(r'(?i)\b(?:officer|director|clerk|assistant|specialist|manager|collector|coordinator|engineer|head)\b',t)))
+        df.loc[mistaken,'sector'] = ''
+        df.loc[mistaken,'employment_type'] = ''
     df['category']=[category(t,e,s) for t,e,s in zip(df.title,df.employment_type,df.sector)]
+    df.loc[mistaken,'category'] = 'Employment'
     tenders = df.category.eq('Tender')
     df.loc[tenders, 'education_level'] = ''
     df.loc[tenders, "employment_type"] = ""
@@ -210,6 +221,21 @@ def listing_employer(name):
     if words and words[-1] in ('plc', 'limited', 'ltd'):
         words.pop()
     compact = ''.join(words)
+    equivalents = {
+        'bankafricarwanda': 'bankafrica',
+        'worldvisioninternationalrwanda0': 'worldvisioninternationalrwanda',
+        'partnershealthinshutimubuzima': 'partnershealth',
+        'wfpworldfoodprogramme': 'worldfoodprogramme',
+        'ilointernationallabourorganization': 'internationallabourorganization',
+        'sonarwalifeassuranceco': 'sonarwalife',
+        'wildlifeconservationsocietywcsrwanda': 'wildlifeconservationsociety',
+        'icparinstitutecertifiedpublicaccountantsrwanda': 'icpar',
+        'globalnexusinstitute': 'globalnexus',
+        'rwandaconventionbureau': 'rcb',
+        'aviationtravellogisticsholding': 'aviationtravellogistics',
+    }
+    if compact in equivalents:
+        return equivalents[compact]
     if compact in ('rightplayrwanda','rightplay'):
         return 'rightplay'
     if compact in ('bankkigalibk','bankkigali'):
@@ -224,6 +250,18 @@ def board_spelling(company):
     text = re.sub(r'\s+(?:plc|limited|ltd)\.?$', '', text)
     return ''.join(re.findall(r'[^\W_]+', text))
 
+
+
+_AUDIT_NOTICE = {
+    'https://jobnziza.com/read_job_post/terms-of-reference-for-provision-of-statutory-audit-services-for-the-financial-year-2026',
+    'https://www.jobinrwanda.com/job/terms-reference-provision-statutory-audit-services-financial-year-2026',
+}
+
+# Deadlines verified in the public job descriptions. UN Jobs uses unique vacancy IDs.
+_VERIFIED_UN_DATES = {
+    'https://unjobs.org/vacancies/1797013279475': ('financial reporting specialist','2027-01-17'),
+    'https://unjobs.org/vacancies/1791290039405': ('rwanda audit compliance specialist fixed term','2027-01-03'),
+}
 
 
 def consolidate(frame, direct):
@@ -243,6 +281,8 @@ def consolidate(frame, direct):
         options = aliases.get(board_spelling(r.company),set())
         firm = next(iter(options)) if len(options)==1 else listing_employer(r.company)
         title = ' '.join(re.findall(r'\w+',key(r.title)))
+        if len(title) >= 35:
+            title = ' '.join(w for w in title.split() if w != 'and')
         city = key(r.district)
         if city == 'rwanda':
             city = ''
@@ -258,12 +298,20 @@ def consolidate(frame, direct):
                 return False
             same_link = identity(r.source_url) and identity(r.source_url)==identity(old.source_url)
             old_cat = 'Employment' if old.category=='Other / review' else old.category
+            # Both copies of the same procurement notice can have different
+            # closing dates. Limit exceptions to verified source pairs.
+            if (listed and listed == start and deadline and end
+                    and {cat,old_cat}=={'Tender','Consultancy'}
+                    and {clean(r.source_url).rstrip('/'),clean(old.source_url).rstrip('/')} == _AUDIT_NOTICE):
+                return True
             if cat != old_cat:
-                # A contract label can vary across boards. Require a matching
-                # closing date and posting window before relaxing this check.
-                if not (deadline and deadline == end and listed and start
-                        and abs((listed-start).days) <= 3 and r.source != old.source
-                        and {cat, old_cat} == {'Employment','Consultancy'}):
+                close_dates = (deadline and deadline == end and listed and start
+                               and abs((listed-start).days)<=3 and r.source!=old.source)
+                weak_label = 'Other / review' in (r.category,old.category)
+                if not (close_dates and ({cat,old_cat}=={'Employment','Consultancy'}
+                        or (weak_label and len(title)>=24)
+                        or (len(title)>=45 and 'Tender' in (cat,old_cat)
+                            and title.startswith('hiring and engaging ')))):
                     return False
             if deadline and end:
                 if abs((deadline-end).days)>1:
@@ -271,7 +319,8 @@ def consolidate(frame, direct):
                 return same_link or r.source!=old.source
             if same_link and listed==start:
                 return True
-            if not (listed and start and len(title)>=16 and abs((listed-start).days)<=14):
+            limit = 21 if len(title)>=22 and r.source!=old.source else 14
+            if not (listed and start and len(title)>=16 and abs((listed-start).days)<=limit):
                 return False
             if (deadline or end) and max(listed,start) > (deadline or end):
                 return False
@@ -481,6 +530,10 @@ def enrich_details(df):
             deadline = stated_deadline(text)
             if pd.notna(deadline):
                 df.at[i,'deadline'] = deadline
+        verified = _VERIFIED_UN_DATES.get(url)
+        if (verified and pd.isna(df.at[i,'deadline']) and employer_key(company)=='one acre fund'
+                and ' '.join(re.findall(r'\w+',key(title))) == verified[0]):
+            df.at[i,'deadline'] = pd.Timestamp(verified[1])
         if kind == 'Tender':
             continue
         if not df.at[i,'sector']:

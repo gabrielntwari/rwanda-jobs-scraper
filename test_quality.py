@@ -133,6 +133,24 @@ class QualityTests(unittest.TestCase):
         self.assertEqual(merged.iloc[0].deadline,pd.Timestamp(base['deadline']))
         self.assertEqual(len(merge(direct,dict(portal,source_url='https://example.com/job'))),2)
 
+    def test_portal_contract_noise(self):
+        from quality import reviewed
+        base=dict(title='WASAC - Senior Engineer, Production',company='WASAC',
+                  source='grj',source_url='https://www.greatrwandajobs.com/jobs/job-detail/job-WASAC-Engineer-job-at-WASAC-49963',
+                  district='Kigali',sector='Tender',employment_type='',education_level='',
+                  deadline='2026-12-31',posted_date='2026-12-11',is_active=True)
+        other=dict(base,source='portal',source_url='https://example.org/1',sector='')
+        view=consolidate(reviewed(pd.DataFrame([base,other]),{}),set())
+        self.assertEqual(len(view),1)
+        self.assertEqual(view.iloc[0].category,'Employment')
+        tender=dict(base,title='Tender for supply of equipment',source_url='https://example.org/tender')
+        self.assertEqual(standardize(pd.DataFrame([tender])).iloc[0].category,'Tender')
+        for a,b in [('WFP - World Food Programme','World Food Programme'),
+                    ('ILO - International Labour Organization','International Labour Organization'),
+                    ('Partners In Health/Inshuti Mu Buzima (PIH)','Partners in Health')]:
+            frame=pd.DataFrame([dict(base,company=a),dict(other,company=b)])
+            self.assertEqual(len(consolidate(reviewed(frame,{}),set())),1)
+
     def test_redirect_safety(self):
         self.assertEqual(redirect('https://example.org/',{'location':'https://www.example.org/a'}),'https://www.example.org/a')
         for target in ('http://example.org/','https://other.org','https://127.0.0.1'):
