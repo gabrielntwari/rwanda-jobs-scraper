@@ -10,6 +10,27 @@ class ScraperTests(unittest.TestCase):
         self.assertIsNone(infer_field("international internet attachment", contracts))
         self.assertEqual(infer_field("Marketing internship", contracts), "Internship")
 
+    def test_jobnziza_homepage(self):
+        scraper = runner.JobNzizaScraper()
+        page = BeautifulSoup("""
+            <article class="job-card">
+              <a href="/read_job_post/audit"><div class="job-title">Statutory Audit</div></a>
+              <div class="job-company">International Alert</div>
+              Published: 15/12/2026 Deadline: 22/12/2026
+              <div class="badges"><span class="badge"> tender </span></div>
+            </article>""", "html.parser")
+        scraper._get = Mock(return_value=page)
+        stub, = scraper._get_all_stubs()
+        self.assertEqual(stub["category"], "tender")
+        record = scraper._build_record(stub, {})
+        self.assertEqual(record["sector"], "Tender")
+        self.assertEqual(record["deadline"], "on 22-12-2026")
+        sidebar = BeautifulSoup('<a href="/read_job_post?slug=unrelated">Featured</a>', "html.parser")
+        self.assertEqual(scraper._parse_listing_page(sidebar, "volunteer"), [])
+        scraper._get = Mock(return_value=None)
+        with self.assertRaises(RuntimeError):
+            scraper._get_all_stubs()
+
     def test_jobnziza(self):
         scraper = runner.JobNzizaScraper()
         page = BeautifulSoup("""

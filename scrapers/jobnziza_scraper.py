@@ -532,11 +532,10 @@ class JobScraper:
         # /read_job_post.php?slug=SLUG and /read_job_post/SLUG, so accept both.
         # A card can contain several links to the same job (logo + title), so
         # keep the one that carries the most text and drop duplicates.
-        has_cards = bool(soup.select_one("article.job-card"))
         best: Dict[str, Tag] = {}
         for a in soup.find_all("a", href=True):
             href = a.get("href", "")
-            if has_cards and not a.find_parent("article", class_="job-card"):
+            if not a.find_parent("article", class_="job-card"):
                 continue
             if "read_job_post" not in href:
                 continue
