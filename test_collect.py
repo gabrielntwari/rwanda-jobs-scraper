@@ -162,3 +162,24 @@ class PrivateEmployers(unittest.TestCase):
             with self.assertRaises(PermissionError):
                 collect(feeds['primeinsurance'])
             self.assertEqual(get.call_count,1)
+
+class AkaziKoseTests(unittest.TestCase):
+    def test_screening(self):
+        from datetime import date
+        from akazikose import parse_page, matches
+        card = """<a href="/advert/nurse"><p>Med-X Imaging Medical Center Ltd</p>
+        <h3>Nurse at Med-X Imaging Medical Center Ltd</h3><span>Published: 12-12-2026</span>
+        <span>Deadline: 08-01-2027</span><span>Location: BURERA</span>
+        <span>Experience: 3+ Years</span></a>"""
+        def read(html):
+            return parse_page(html,'jobs',date(2026,12,15))[0]
+        row, = read(card)
+        self.assertEqual((row['title'],row['district'],row['deadline']),('Nurse','Burera','2027-01-08'))
+        self.assertTrue(matches(row,[('other','Nurse','Med X Imaging Medical Center',date(2027,1,8))]))
+        self.assertFalse(matches(row,[('other','Nurse','Another Hospital',date(2027,1,8))]))
+        self.assertFalse(matches(row,[('other','Nurse',row['company'],date(2027,2,8))]))
+        for change in ('08-01-2015','20-11-2030','14-12-2026','Unknown'):
+            self.assertEqual(read(card.replace('08-01-2027',change)),[])
+        self.assertEqual(read(card.replace('BURERA','Nairobi')),[])
+        with self.assertRaises(ValueError):
+            read(card.replace('/advert/','https://example.org/advert/'))

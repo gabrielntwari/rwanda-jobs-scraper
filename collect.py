@@ -626,6 +626,9 @@ def icims_details(rows, cache):
 
 def collect(feed, saving=False, policy_cache=None):
     url = feed['url']
+    if feed['parser']=='akazikose':
+        from akazikose import collect_board
+        return collect_board(read_page, {} if policy_cache is None else policy_cache)
     if feed['parser']=='rightseat':
         from rightseat import collect_board
         completed = set()
@@ -791,6 +794,11 @@ def save(feed, rows, error, direct):
         urls = {x[0] for x in known}
         pairs = {(t,c,str(d)) for _,t,c,d in known if d and c and c!='not specified'}
         fresh = []
+        rows_seen = len(rows)
+        if key == 'akazikose':
+            from akazikose import matches
+            rows = [row for row in rows if not matches(row,known)]
+            print('Akazi Kose overlaps skipped:',rows_seen-len(rows))
         for row in rows:
             pair = (row['title'].lower(),row['company'].lower(),row['deadline'])
             if feed['kind']=='Portal' and pair[:2] in direct:
@@ -802,9 +810,9 @@ def save(feed, rows, error, direct):
                 pairs.add(pair)
             fresh.append(row)
         if not fresh:
-            db.complete_run(db.start_run(key),len(rows),0,0)
+            db.complete_run(db.start_run(key),rows_seen,0,0)
             return 0
-        stats = db.save_jobs_from_dataframe(pd.DataFrame(fresh),key,observed=len(rows))
+        stats = db.save_jobs_from_dataframe(pd.DataFrame(fresh),key,observed=rows_seen)
         return stats['new']
 
 
