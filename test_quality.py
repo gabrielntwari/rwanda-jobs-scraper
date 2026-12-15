@@ -111,6 +111,11 @@ class QualityTests(unittest.TestCase):
             self.assertEqual(result.iloc[0].source,'jobnziza')
             self.assertEqual(result.iloc[0].experience_years,'3 years')
         self.assertEqual(len(merge(base,dict(base,source_url=base['source_url'].replace('/job/','/index.php/job/')))),1)
+        for a,b in [('Rwanda Social Security Board(RSSB)','Rwanda Social Security Boardrssb'),
+                    ('King Faisal Hospital Rwanda (KFHR)','King Faisal Hospital Rwanda Kfhr'),
+                    ('Rwanda Society of Obstetricians and Gynecologists (RSOG)',
+                     'Rwanda Society Obstetricians And Gynecologists Rsog')]:
+            self.assertEqual(len(merge(dict(base,company=a),dict(copy,company=b))),1)
         first=dict(base,company='Expertise France',title='Deputy Team Leader')
         second=dict(copy,company='Expertise France',title=first['title'],employment_type='Consultancy')
         self.assertEqual(len(merge(first,second)),1)

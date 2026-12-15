@@ -200,9 +200,30 @@ def job_function(title):
 def listing_employer(name):
     """Normalize punctuation for matching without changing the displayed brand."""
     firm = re.sub(r'[\s‐‑–—-]+', ' ', employer_key(name)).strip()
-    return {'raising village': 'raising the village',
-            'right play rwanda': 'right to play', 'right to play rwanda': 'right to play',
-            'bank of kigali bk': 'bank of kigali'}.get(firm, firm)
+    firm = re.sub(r'\b(?:of|the|to|in|for|and)\b', ' ', firm)
+    words = re.findall(r'[^\W_]+', firm)
+    # Some boards append initials as ordinary words instead of parentheses.
+    if len(words) >= 4:
+        initials = ''.join(w[0] for w in words[:-1])
+        if words[-1] == initials:
+            words.pop()
+    if words and words[-1] in ('plc', 'limited', 'ltd'):
+        words.pop()
+    compact = ''.join(words)
+    if compact in ('rightplayrwanda','rightplay'):
+        return 'rightplay'
+    if compact in ('bankkigalibk','bankkigali'):
+        return 'bankkigali'
+    # Preserve short company names, including names made up of stop words.
+    return compact if len(compact) >= 7 else employer_key(name)
+
+
+def board_spelling(company):
+    """Handle truncated spaces in board slugs, e.g. Board(RSSB) -> Boardrssb."""
+    text = re.sub(r'\b(?:of|the|to|in|for|and)\b', '', key(company))
+    text = re.sub(r'\s+(?:plc|limited|ltd)\.?$', '', text)
+    return ''.join(re.findall(r'[^\W_]+', text))
+
 
 
 def consolidate(frame, direct):
@@ -211,8 +232,16 @@ def consolidate(frame, direct):
         return frame
     records = list(frame.itertuples(index=False))
     groups = {}
+    # Resolve a board slug only when it maps to a single full spelling.
+    aliases = {}
+    for r in records:
+        if '(' in clean(r.company):
+            slug = board_spelling(r.company)
+            if len(slug) >= 12:
+                aliases.setdefault(slug,set()).add(listing_employer(r.company))
     for i,r in enumerate(records):
-        firm = listing_employer(r.company)
+        options = aliases.get(board_spelling(r.company),set())
+        firm = next(iter(options)) if len(options)==1 else listing_employer(r.company)
         title = ' '.join(re.findall(r'\w+',key(r.title)))
         city = key(r.district)
         if city == 'rwanda':
