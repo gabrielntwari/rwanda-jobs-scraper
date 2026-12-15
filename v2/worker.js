@@ -1,21 +1,13 @@
 // Filled by the private backend deployment after its readiness check.
-const accounts = "";
+const accounts = "https://ecotfgnfglxnyoerwobm.supabase.co/functions/v1/rwanda-accounts";
 const feeds =
   "https://raw.githubusercontent.com/gabrielntwari/rwanda-jobs-scraper/public-feeds/feeds/";
-const previous = "https://rwanda-jobs-scraper.onrender.com";
 const noStore = {
   "Cache-Control": "private, no-store",
   "Referrer-Policy": "no-referrer",
 };
 
 async function account(request, url) {
-  // Keep old sign-ins reachable until the Supabase account service is ready.
-  if (!accounts) {
-    return new Response(null, {
-      status: 303,
-      headers: { ...noStore, Location: previous + "/alerts" + url.search },
-    });
-  }
   if (!["GET", "POST"].includes(request.method)) {
     return new Response(null, { status: 405 });
   }
