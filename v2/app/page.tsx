@@ -26,7 +26,7 @@ import {
   FileText,
 } from "lucide-react";
 import dynamic from "next/dynamic";
-const Chart = dynamic(() => import("./chart"), { ssr: false });
+const Insights = dynamic(() => import("./chart"), { ssr: false });
 const origin = "";
 const pages = {
   jobs: "Find jobs",
@@ -420,33 +420,7 @@ export default function Home() {
                 ),
               )}
             </div>
-            <div className="charts">
-              {Object.entries({ ...criteria, company: "", added: "" }).map(
-                ([k], i) => (
-                  <Chart
-                    key={k}
-                    title={
-                      [
-                        "Listing types",
-                        "Top locations",
-                        "Top industries",
-                        "Top job functions",
-                        "Top sources",
-                        "Top employers",
-                        "Latest collection dates",
-                      ][i]
-                    }
-                    data={
-                      k === "added"
-                        ? tally(results, k)
-                            .sort((a, b) => b[0].localeCompare(a[0]))
-                            .slice(0, 7)
-                        : tally(results, k).slice(0, 7)
-                    }
-                  />
-                ),
-              )}
-            </div>
+            <Insights rows={results} updated={feed!.updated} tally={tally} />
           </>
         ) : (
           <>

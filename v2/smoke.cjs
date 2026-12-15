@@ -68,9 +68,15 @@ const { chromium } = require("playwright"),
             return plots.length === 7 && [...plots].every(plot => {
               const svg = plot.querySelector("svg");
               return svg && svg.clientWidth >= plot.clientWidth - 1 &&
-                svg.clientHeight >= 230 && svg.querySelector("text");
+                svg.clientHeight >= 230 && svg.querySelector("path");
             });
           });
+          for (const [name,points] of [["30 days",30],["12 weeks",12]]) {
+            await page.getByRole("button",{name,exact:true}).click();
+            const label = await page.locator(".trendPanel [role=img]").getAttribute("aria-label");
+            assert.equal(label.split(", ").length,points);
+          }
+          assert.equal(await page.locator(".coverage progress").count(),5);
         }
         const footer = page.getByRole("contentinfo");
         assert.match(await footer.innerText(), /© [0-9]{4} Rwanda Jobs Portal/);
