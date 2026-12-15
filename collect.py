@@ -513,6 +513,53 @@ def parse(feed, data):
     return list(rows.values())
 
 
+def unjobnet_details(row, body):
+    """Read only the requested post, excluding recommendations and portal expiry."""
+    soup = BeautifulSoup(body, 'html.parser')
+    number = row['source_url'].rsplit('-', 1)[-1]
+    for script in soup.select('script[type="application/ld+json"]'):
+        try:
+            data = json.loads(script.get_text())
+        except ValueError:
+            continue
+        for job in postings(data):
+            ident = job.get('identifier')
+            if not isinstance(ident, dict) or str(ident.get('value')) != number:
+                continue
+            text = BeautifulSoup(str(job.get('description') or ''), 'html.parser').get_text(' ', strip=True)
+            row['posted_date'] = day(str(job.get('datePosted') or '')) or row['posted_date']
+            row['description'] = text[-12000:]
+            area = soup.select_one('a[title="Area of work"][href^="/jobs/areas-of-work/"]')
+            if area:
+                row['sector'] = area.get_text(' ',strip=True)[:100]
+            basic = re.search(r'\bBasic Requirements\b(.+?)(?:Additional Qualifications|Preferred Qualifications|$)',text,re.I)
+            row['experience_years'] = experience(basic[1] if basic else text)
+            # validThrough may be a board expiry date, not an application cutoff.
+            end = stated_deadline(text)
+            if pd.notna(end):
+                row['deadline'] = end.date().isoformat()
+            return True
+    return False
+
+
+def unjobnet_rows(rows, cache):
+    for row in rows:
+        row.update(sector='',experience_years='')
+    for row in rows:
+        url = row['source_url']
+        try:
+            final, code, body, _ = read_page(url,cache)
+        except (PermissionError,HTTPError,ValueError) as exc:
+            print('UNjobnet detail collection paused:',type(exc).__name__)
+            break
+        if code in (403,429):
+            break
+        if code == 200 and urlsplit(final).path == urlsplit(url).path:
+            unjobnet_details(row,body)
+    print('UNjobnet detail dates:',sum(bool(r['posted_date']) for r in rows),'of',len(rows))
+    return rows
+
+
 def icims_details(rows, cache):
     for row in rows:
         row['experience_years'] = ''
@@ -622,6 +669,8 @@ def collect(feed, saving=False, policy_cache=None):
             if code!=200:
                 raise PermissionError(f'HTTP {code}')
         raise ValueError('Pagination limit')
+    if feed['parser']=='unjobnet':
+        return unjobnet_rows(parse(feed,data),cache)
     if feed['parser'] not in ('ngo','untalent'):
         return parse(feed,data)
     combined = {}
@@ -662,6 +711,23 @@ def save(feed, rows, error, direct):
             run = db.start_run(key)
             db.complete_run(run,0,0,0,error)
             return 0
+        if key == 'unjobnet':
+            for row in rows:
+                if not row['posted_date']:
+                    continue
+                db.cursor.execute("""
+                    UPDATE jobs SET posted_date=COALESCE(posted_date,%s::date),
+                        deadline=COALESCE(deadline,%s::date),
+                        sector=COALESCE(NULLIF(sector,''),%s),
+                        experience_years=COALESCE(NULLIF(experience_years,''),%s),
+                        description=COALESCE(NULLIF(description,''),%s)
+                    WHERE source=%s AND source_url=%s AND
+                        (posted_date IS NULL OR (deadline IS NULL AND %s::date IS NOT NULL)
+                        OR (COALESCE(sector,'')='' AND %s<>'')
+                        OR (COALESCE(experience_years,'')='' AND %s<>''))
+                    """,(row['posted_date'],row['deadline'] or None,row['sector'],
+                         row['experience_years'],row['description'],key,row['source_url'],
+                         row['deadline'] or None,row['sector'],row['experience_years']))
         if key == 'rightseat' or feed.get('parser') == 'icims':
             # Later runs can fill in previously rate-limited details.
             for row in rows:

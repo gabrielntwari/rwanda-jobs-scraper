@@ -38,6 +38,19 @@ class TestCollection(unittest.TestCase):
         row = parse(feeds['unjobnet'],page)[0]
         self.assertEqual((row['company'],row['deadline']),('Agency','2027-01-02'))
 
+    def test_unjobnet_original_date_and_basic_requirements(self):
+        from collect import unjobnet_details
+        row = dict(source_url='https://www.unjobnet.org/jobs/detail/example-123',posted_date='',deadline='')
+        job = dict(identifier={'value':'123'},datePosted='2026-09-30T15:19:01-04:00',
+                   validThrough='2026-12-29',description='Basic Requirements 6+ years relevant experience. Additional Qualifications 4 years of experience.')
+        job['@type']='JobPosting'
+        html = ('<a title="Area of work" href="/jobs/areas-of-work/mel">Monitoring, Evaluation and Learning</a>'
+                '<script type="application/ld+json">'+json.dumps(job)+'</script>Closes 15 Dec 2026')
+        self.assertTrue(unjobnet_details(row,html))
+        self.assertEqual((row['posted_date'],row['deadline'],row['experience_years']),('2026-09-30','','6+'))
+        self.assertEqual(row['sector'],'Monitoring, Evaluation and Learning')
+        self.assertFalse(unjobnet_details(row,html.replace('123','999')))
+
     def test_search_fallback_not_local(self):
         fallback = 'There are currently no open positions matching "Rwanda". <tr class="data-row"><td><a class="jobTitle-link" href="/job/1">Admin</a><span class="jobLocation">Kenya</span></td></tr>'
         self.assertEqual(parse(feeds['plan'],fallback),[])
