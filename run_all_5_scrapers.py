@@ -74,7 +74,9 @@ def main():
         ("JobWebRwanda",    JobWebRwandaScraper),
     ]
     
-    if os.getenv("RUN_PAIR") == "true":
+    if os.getenv("JOBNZIZA_ONLY") == "true":
+        scrapers = [("JobNziza", JobNzizaScraper)]
+    elif os.getenv("RUN_PAIR") == "true":
         scrapers = [(name, cls) for name, cls in scrapers if name in {"JobInRwanda", "NewTimes"}]
 
     from collection_checks import due, failed_sources, record_result

@@ -4,7 +4,7 @@ Job Scraper for jobnziza.com
 Outputs a rich structured schema matching all other Rwanda Jobs scrapers.
 
 CONFIRMED SITE STRUCTURE (fetched 2026-03-19):
-  Listing : https://jobnziza.com/latest-jobs?category=job
+  Listing : https://jobnziza.com/?category=job
             -> All active jobs on ONE page, fully static HTML, no JS needed
             -> Additional categories: consultancy, internship, volunteer, training
   Detail  : https://jobnziza.com/read_job_post.php?slug={slug}
@@ -186,8 +186,9 @@ CATEGORY_TO_EMPLOYMENT_TYPE = {
     "other":       "Contract",
 }
 
-# Categories to scrape (skip tender, cyamunara, public - not job listings)
-SCRAPE_CATEGORIES = ["job", "consultancy", "internship", "volunteer", "training"]
+# Use the site's public category links to include cards beyond the homepage limit.
+SCRAPE_CATEGORIES = ["job", "tender", "consultancy", "internship", "volunteer",
+                     "training", "scholarships", "public", "cyamunara", "other"]
 
 
 # ----------------------------------------------
@@ -502,20 +503,20 @@ class JobScraper:
     # ------------------------------------------------------------------
 
     def _get_all_stubs(self) -> List[Dict]:
-        all_stubs: List[Dict] = []
-
-        for category in SCRAPE_CATEGORIES:
-            url = f"{self.BASE_URL}/latest-jobs?category={category}"
-            logger.info(f"  Scraping category '{category}': {url}")
+        cards = {}
+        for category in [""] + SCRAPE_CATEGORIES:
+            url = self.BASE_URL + "/" + (f"?category={category}" if category else "")
             soup = self._get(url)
-            if not soup:
+            if soup is None:
                 continue
-
-            stubs = self._parse_listing_page(soup, category)
-            logger.info(f"  Category '{category}': {len(stubs)} stubs found.")
-            all_stubs.extend(stubs)
-
-        return all_stubs
+            stubs = self._parse_listing_page(soup, category or "other")
+            logger.info("JobNziza %s: %d cards, page title %.90s", category or "home",
+                        len(stubs), soup.title.get_text(strip=True) if soup.title else "(none)")
+            for stub in stubs:
+                cards.setdefault(stub["source_url"], stub)
+        if not cards:
+            raise RuntimeError("JobNziza returned no readable cards on homepage or category pages")
+        return list(cards.values())
 
     def _parse_listing_page(self, soup: BeautifulSoup, category: str) -> List[Dict]:
         """
@@ -605,16 +606,20 @@ class JobScraper:
                 if not title:
                     continue
 
+                badge = container.select_one(".badges .badge") if container else None
+                kind = badge.get_text(strip=True).lower() if badge else category
+                if kind not in SCRAPE_CATEGORIES:
+                    kind = category
                 stubs.append({
                     "title":          title,
                     "company":        company or "",
-                    "category":       category,
+                    "category":       kind,
                     "source_url":     source_url,
                     "source_job_id":  source_job_id,
                     "location_raw":   clean(location) or "Rwanda",
                     "posted_date":    parse_jobnziza_date(published or ""),
                     "deadline":       parse_jobnziza_date(deadline or "") or deadline_from_remaining(card_text),
-                    "employment_type": CATEGORY_TO_EMPLOYMENT_TYPE.get(category, "Contract"),
+                    "employment_type": CATEGORY_TO_EMPLOYMENT_TYPE.get(kind, "Contract"),
                 })
 
             except Exception as e:
@@ -771,6 +776,9 @@ class JobScraper:
         )
 
         sector          = infer_field(combo, SECTOR_KEYWORDS, title=title) or ""
+        if stub.get("category") == "tender":
+            sector = "Tender"
+            employment_type = ""
         job_level       = infer_field(combo, JOB_LEVEL_KEYWORDS, title=title) or ""
 
         # Education: detail page has structured field "Bachelor's Degree (A0)"
