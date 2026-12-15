@@ -111,6 +111,8 @@ def identity(url):
           if not k.lower().startswith('utm_') and k.lower() not in ('fbclid','gclid')]
     host = u.hostname.removeprefix('www.')
     path = u.path.rstrip('/')
+    if host == 'jobinrwanda.com' and path.startswith('/index.php/job/'):
+        path = path[len('/index.php'):]
     if host == 'jobnziza.com' and path in ('/read_job_post', '/read_job_post.php'):
         slug = dict(args).get('slug', '')
         if re.fullmatch(r'[a-zA-Z0-9_-]+', slug):
@@ -195,6 +197,14 @@ def job_function(title):
     return {'HR':'Human Resources','Healthcare':'Health services','Agriculture':'Agricultural services'}.get(label,label)
 
 
+def listing_employer(name):
+    """Normalize punctuation for matching without changing the displayed brand."""
+    firm = re.sub(r'[\s‐‑–—-]+', ' ', employer_key(name)).strip()
+    return {'raising village': 'raising the village',
+            'right play rwanda': 'right to play', 'right to play rwanda': 'right to play',
+            'bank of kigali bk': 'bank of kigali'}.get(firm, firm)
+
+
 def consolidate(frame, direct):
     """Group compatible postings without changing the stored source rows."""
     if frame.empty or 'title' not in frame or 'source' not in frame:
@@ -202,7 +212,7 @@ def consolidate(frame, direct):
     records = list(frame.itertuples(index=False))
     groups = {}
     for i,r in enumerate(records):
-        firm = employer_key(r.company)
+        firm = listing_employer(r.company)
         title = ' '.join(re.findall(r'\w+',key(r.title)))
         city = key(r.district)
         if city == 'rwanda':
@@ -211,13 +221,21 @@ def consolidate(frame, direct):
         stamp = clean(getattr(r,'posted_date',None)) or clean(getattr(r,'scraped_at',None))
         listed = pd.Timestamp(stamp).date() if stamp else None
         cat = 'Employment' if r.category=='Other / review' else r.category
-        bucket = groups.setdefault((firm,title,cat),[])
+        bucket = groups.setdefault((firm,title),[])
         def compatible(other):
             j,place,end,start = other
             old = records[j]
             if not firm or not title or (city and place and city!=place):
                 return False
             same_link = identity(r.source_url) and identity(r.source_url)==identity(old.source_url)
+            old_cat = 'Employment' if old.category=='Other / review' else old.category
+            if cat != old_cat:
+                # A contract label can vary across boards. Require a matching
+                # closing date and posting window before relaxing this check.
+                if not (deadline and deadline == end and listed and start
+                        and abs((listed-start).days) <= 3 and r.source != old.source
+                        and {cat, old_cat} == {'Employment','Consultancy'}):
+                    return False
             if deadline and end:
                 if abs((deadline-end).days)>1:
                     return False
@@ -238,6 +256,7 @@ def consolidate(frame, direct):
         group.append((i,city,deadline,listed))
 
     keep=[]
+    supplements=[]
     for bucket in groups.values():
         for group in bucket:
             ids=[x[0] for x in group]
@@ -248,6 +267,17 @@ def consolidate(frame, direct):
                 detail+=int(key(r.district) not in ('','rwanda'))
                 return (bool(r.is_active) if pd.notna(r.is_active) else False, detail, getattr(r,'detail_size',0),r.source in direct,-i)
             winner=max(ids,key=score) if len(ids)>1 else ids[0]
+            if len(ids)>1:
+                for field in ('district','experience_years','education_level','job_level','industry','job_function'):
+                    if field not in frame:
+                        continue
+                    def known(j):
+                        value = clean(getattr(records[j],field))
+                        return '' if field=='district' and key(value)=='rwanda' else value
+                    if not known(winner):
+                        values = {known(j):getattr(records[j],field) for j in ids if known(j)}
+                        if len(values)==1:
+                            supplements.append((winner,field,next(iter(values.values()))))
             links=[(records[j].source,records[j].source_url) for j in ids if j!=winner]
             dated=[j for j in ids if clean(records[j].deadline)]
             official=[j for j in dated if records[j].source in direct]
@@ -256,6 +286,8 @@ def consolidate(frame, direct):
             keep.append((winner,links,records[chosen].deadline,conflict))
     keep.sort()
     result=frame.iloc[[item[0] for item in keep]].copy()
+    for winner,field,value in supplements:
+        result.at[frame.index[winner],field] = value
     result['also_listed']=[item[1] for item in keep]
     if len(result)<len(frame):
         result['deadline']=pd.Series([item[2] for item in keep],index=result.index,dtype=frame.deadline.dtype)
@@ -279,6 +311,15 @@ def reviewed(frame, employers):
     if 'evidence' in df:
         missing = df.company.eq('')
         df.loc[missing,'company'] = df.loc[missing,'evidence'].map(named_employer)
+    # This board abbreviates several organizations. Only expand SPARK
+    # with employer evidence or the verified repost linking to BambooHR 186.
+    spark = df.company.map(key).eq('spark')
+    verified = df.source_url.map(lambda url: identity(url) == (
+        'ngojobsinafrica.com','/job/deputy-country-director-partnerships','',''))
+    if 'evidence' in df:
+        verified |= df.evidence.fillna('').str.contains(
+            r'(?i)\bsparkmicrogrants\.bamboohr\.com/careers/|\babout spark microgrants\b')
+    df.loc[spark & verified,'company'] = 'Spark MicroGrants'
     direct = df.source.map(employers)
     known = df.company.eq('') & direct.notna()
     df.loc[known,'company'] = direct[known]

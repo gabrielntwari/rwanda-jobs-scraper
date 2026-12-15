@@ -93,6 +93,41 @@ class QualityTests(unittest.TestCase):
         self.assertEqual(frame.iloc[0].company,base['company'])
         self.assertEqual(len(consolidate(standardize(frame.assign(deadline=None)),{'bk'})),4)
 
+    def test_cross_board_variants(self):
+        from quality import reviewed
+        base=dict(company='Med X Imaging Medical Center Ltd',title='Nurse',
+                  district='Kigali',employment_type='Full-time',education_level='',sector='',
+                  posted_date='2026-12-09',scraped_at='2026-12-09',deadline='2027-01-08',
+                  source='jobinrwanda',source_url='https://www.jobinrwanda.com/job/nurse-6',
+                  is_active=True,experience_years='3 years')
+        copy=dict(base,company='MED-X Imaging Medical Center Ltd',source='jobnziza',
+                  source_url='https://jobnziza.com/read_job_post/nurse-1',experience_years='',
+                  education_level='Bachelor’s',job_level='Senior')
+        def merge(*rows):
+            return consolidate(reviewed(pd.DataFrame(rows),{}),set())
+        for rows in [(base,copy),(copy,base)]:
+            result=merge(*rows)
+            self.assertEqual(len(result),1)
+            self.assertEqual(result.iloc[0].source,'jobnziza')
+            self.assertEqual(result.iloc[0].experience_years,'3 years')
+        self.assertEqual(len(merge(base,dict(base,source_url=base['source_url'].replace('/job/','/index.php/job/')))),1)
+        first=dict(base,company='Expertise France',title='Deputy Team Leader')
+        second=dict(copy,company='Expertise France',title=first['title'],employment_type='Consultancy')
+        self.assertEqual(len(merge(first,second)),1)
+        for change in [dict(district='Huye'),dict(posted_date='2026-11-11'),
+                       dict(employment_type='Internship'),dict(deadline='2027-02-01')]:
+            self.assertEqual(len(merge(first,dict(second,**change))),2)
+        direct=dict(base,company='Spark MicroGrants',title='Deputy Country Director, Partnerships',
+                    deadline=None,source='sparkmicrogrants',source_url='https://sparkmicrogrants.bamboohr.com/careers/186')
+        portal=dict(copy,company='SPARK',title=direct['title'],district='',source='ngo',
+                    source_url='https://ngojobsinafrica.com/job/deputy-country-director-partnerships/')
+        merged=merge(direct,portal)
+        self.assertEqual(len(merged),1)
+        self.assertEqual(merged.iloc[0].company,'Spark MicroGrants')
+        self.assertEqual(merged.iloc[0].district,'Kigali')
+        self.assertEqual(merged.iloc[0].deadline,pd.Timestamp(base['deadline']))
+        self.assertEqual(len(merge(direct,dict(portal,source_url='https://example.com/job'))),2)
+
     def test_redirect_safety(self):
         self.assertEqual(redirect('https://example.org/',{'location':'https://www.example.org/a'}),'https://www.example.org/a')
         for target in ('http://example.org/','https://other.org','https://127.0.0.1'):
