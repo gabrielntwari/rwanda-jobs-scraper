@@ -1,1 +1,8 @@
-{"name":"rwandajobs-v2","main":"worker.js","compatibility_date":"2026-01-01","assets":{"directory":"./out","binding":"ASSETS"}}
+{
+  "name": "rwandajobs-v2",
+  "main": "worker.js",
+  "workers_dev": true,
+  "compatibility_date": "2026-01-01",
+  "build": { "command": "npm run edge" },
+  "assets": { "directory": "./out", "binding": "ASSETS" }
+}

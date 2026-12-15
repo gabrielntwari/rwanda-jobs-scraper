@@ -25,5 +25,8 @@
     "react-dom": "^19.3.1",
     "typescript": "^5.9.3"
   },
-  "private": true
+  "private": true,
+  "devDependencies": {
+    "wrangler": "^4.173.1"
+  }
 }
