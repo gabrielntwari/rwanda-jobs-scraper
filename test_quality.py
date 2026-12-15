@@ -151,6 +151,20 @@ class QualityTests(unittest.TestCase):
             frame=pd.DataFrame([dict(base,company=a),dict(other,company=b)])
             self.assertEqual(len(consolidate(reviewed(frame,{}),set())),1)
 
+    def test_notice_and_review_label(self):
+        base=dict(title='Rehabilitation works of Bugarama marshland',company='Example',
+                  district='Kigali',source='portal',source_url='https://example.org/1',
+                  category='Other / review',posted_date='2026-11-14',deadline='2027-01-05',
+                  is_active=True,detail_size=900)
+        other=dict(base,source='second',source_url='https://example.com/2',
+                   category='Tender',posted_date='2026-11-15',detail_size=20)
+        merged=consolidate(pd.DataFrame([base,other]),set())
+        self.assertEqual(len(merged),1)
+        self.assertEqual(merged.iloc[0].source,'portal')
+        self.assertEqual(merged.iloc[0].category,'Tender')
+        separate=dict(other,district='Huye')
+        self.assertEqual(len(consolidate(pd.DataFrame([base,separate]),set())),2)
+
     def test_redirect_safety(self):
         self.assertEqual(redirect('https://example.org/',{'location':'https://www.example.org/a'}),'https://www.example.org/a')
         for target in ('http://example.org/','https://other.org','https://127.0.0.1'):

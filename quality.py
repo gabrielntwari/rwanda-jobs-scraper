@@ -139,6 +139,8 @@ def standardize(frame):
         df.loc[mistaken,'employment_type'] = ''
     df['category']=[category(t,e,s) for t,e,s in zip(df.title,df.employment_type,df.sector)]
     df.loc[mistaken,'category'] = 'Employment'
+    df.loc[df.title.str.fullmatch('principal examiners',case=False) &
+           df.company.str.match(r'(?i)^icpar\b'),'category'] = 'Employment'
     tenders = df.category.eq('Tender')
     df.loc[tenders, 'education_level'] = ''
     df.loc[tenders, "employment_type"] = ""
@@ -252,6 +254,14 @@ def board_spelling(company):
 
 
 
+# PIH Jobvite vacancy osQaBfwN and its three matching reposts.
+_PIH_POSTS = {
+    'https://jobnziza.com/read_job_post/radiologist',
+    'https://jobs.jobvite.com/pih/job/osQaBfwN',
+    'https://www.unjobnet.org/jobs/detail/pih-radiologist-91174516',
+    'https://www.greatrwandajobs.com/jobs/job-detail/job-Radiologist-job-at-Partners-In-Health-PIH-49973',
+}
+
 _AUDIT_NOTICE = {
     'https://jobnziza.com/read_job_post/terms-of-reference-for-provision-of-statutory-audit-services-for-the-financial-year-2026',
     'https://www.jobinrwanda.com/job/terms-reference-provision-statutory-audit-services-financial-year-2026',
@@ -283,6 +293,8 @@ def consolidate(frame, direct):
         title = ' '.join(re.findall(r'\w+',key(r.title)))
         if len(title) >= 35:
             title = ' '.join(w for w in title.split() if w != 'and')
+        if firm=='access' and title.startswith('request for expression of interest for provision of promotional corporate gifts'):
+            firm='accessbankrwanda'
         city = key(r.district)
         if city == 'rwanda':
             city = ''
@@ -304,6 +316,10 @@ def consolidate(frame, direct):
                     and {cat,old_cat}=={'Tender','Consultancy'}
                     and {clean(r.source_url).rstrip('/'),clean(old.source_url).rstrip('/')} == _AUDIT_NOTICE):
                 return True
+            if (r.source_url in _PIH_POSTS and old.source_url in _PIH_POSTS
+                    and r.source!=old.source and listed and start
+                    and abs((listed-start).days)<=14):
+                return True
             if cat != old_cat:
                 close_dates = (deadline and deadline == end and listed and start
                                and abs((listed-start).days)<=3 and r.source!=old.source)
@@ -311,12 +327,16 @@ def consolidate(frame, direct):
                 if not (close_dates and ({cat,old_cat}=={'Employment','Consultancy'}
                         or (weak_label and len(title)>=24)
                         or (len(title)>=45 and 'Tender' in (cat,old_cat)
-                            and title.startswith('hiring and engaging ')))):
+                            and title.startswith('hiring engaging ')))):
                     return False
             if deadline and end:
                 if abs((deadline-end).days)>1:
                     return False
-                return same_link or r.source!=old.source
+                if same_link or r.source!=old.source:
+                    return True
+                return (deadline==end and len(title)>=35 and city and city==place
+                        and listed and start and abs((listed-start).days)<=3
+                        and urlsplit(r.source_url).hostname in ('www.greatrwandajobs.com','greatrwandajobs.com'))
             if same_link and listed==start:
                 return True
             limit = 21 if len(title)>=22 and r.source!=old.source else 14
@@ -345,6 +365,11 @@ def consolidate(frame, direct):
                 detail+=int(key(r.district) not in ('','rwanda'))
                 return (bool(r.is_active) if pd.notna(r.is_active) else False, detail, getattr(r,'detail_size',0),r.source in direct,-i)
             winner=max(ids,key=score) if len(ids)>1 else ids[0]
+            categories={records[j].category for j in ids} - {'Other / review'}
+            if len(categories)==1 and records[winner].category=='Other / review':
+                supplements.append((winner,'category',next(iter(categories))))
+            if categories=={'Consultancy','Tender'} and any(records[j].source_url in _AUDIT_NOTICE for j in ids):
+                supplements.append((winner,'category','Tender'))
             if len(ids)>1:
                 for field in ('district','experience_years','education_level','job_level','industry','job_function'):
                     if field not in frame:
