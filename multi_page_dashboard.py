@@ -1174,6 +1174,9 @@ def display_page(pathname):
 # RUN APP
 # ============================================================================
 
+from v2_api import register as register_v2
+register_v2(server, get_jobs_data, visible_listings, collapse, SOURCE_LABELS, source_rows)
+
 if __name__ == '__main__':
     print("\n" + "=" * 70)
     print("Opening dashboard at: http://localhost:8050")

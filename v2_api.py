@@ -1,0 +1,46 @@
+"""Read-only V2 public projections. No account fields or raw descriptions."""
+import gzip
+import json
+import time
+from functools import lru_cache
+from flask import Response, request, send_from_directory
+from pathlib import Path
+import pandas as pd
+
+
+def register(server, jobs, visible, collapse, labels, sources):
+    root = Path(__file__).parent / 'v2' / 'dist'
+
+    @server.get('/v2/')
+    @server.get('/v2/<path:file>')
+    def site(file='index.html'):
+        return send_from_directory(root, file)
+
+    @lru_cache(maxsize=6)
+    def snapshot(kind, minute):
+        if kind == 'sources':
+            data = sources()
+        else:
+            df = jobs()
+            df = collapse(visible(df) if kind == 'jobs' else df).copy()
+            df['source'] = df.source.map(lambda k: labels.get(k,k))
+            df['added'] = (df.scraped_at + pd.Timedelta(hours=2)).dt.strftime('%Y-%m-%d')
+            columns = ['company','district','sector','category','source','added']
+            if kind == 'jobs':
+                df['deadline'] = df.deadline.dt.strftime('%Y-%m-%dT%H:%M:%S+02:00')
+                columns += ['title','deadline','source_url']
+            data = json.loads(df[columns].to_json(orient='records'))
+        payload = json.dumps(dict(rows=data, updated=minute*60, boards=sorted(set(labels.values()))),
+                             ensure_ascii=False, allow_nan=False).encode()
+        return payload, gzip.compress(payload, compresslevel=4)
+
+    @server.get('/v2/api/<any(jobs,insights,sources):kind>')
+    def api(kind):
+        raw, packed = snapshot(kind, int(time.time()//60))
+        compress = request.accept_encodings['gzip'] > 0
+        result = Response(packed if compress else raw, mimetype='application/json')
+        if compress:
+            result.headers['Content-Encoding'] = 'gzip'
+        result.headers.update({'Cache-Control':'public, max-age=60, s-maxage=300',
+                               'Vary':'Accept-Encoding','Access-Control-Allow-Origin':'*'})
+        return result

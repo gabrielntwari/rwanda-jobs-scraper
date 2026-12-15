@@ -121,6 +121,7 @@ def standardize(frame):
     df['category']=[category(t,e,s) for t,e,s in zip(df.title,df.employment_type,df.sector)]
     tenders = df.category.eq('Tender')
     df.loc[tenders, 'education_level'] = ''
+    df.loc[tenders, "employment_type"] = ""
     if 'experience_years' in df:
         df.loc[tenders, 'experience_years'] = None
     return df

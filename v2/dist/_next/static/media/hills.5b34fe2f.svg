@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 280">
+<defs>
+ <linearGradient id="sky"><stop stop-color="#102e48"/><stop offset="1" stop-color="#398598"/></linearGradient>
+ <linearGradient id="veil"><stop stop-color="#102e48"/><stop offset=".55" stop-color="#102e48" stop-opacity="0"/></linearGradient>
+ <pattern id="fields" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(27)"><path d="M0 0V12" stroke="#94dfbd" stroke-opacity=".22" stroke-width="4"/></pattern>
+ <g id="tree" fill="#10394a"><path d="M-2 0L-1 -29H1L2 0"/><ellipse cy="-27" rx="6" ry="19"/></g>
+</defs>
+<path fill="url(#sky)" d="M0 0H720V280H0z"/>
+<g fill="#ffda81"><circle cx="525" cy="115" r="104" opacity=".06"/><circle cx="525" cy="115" r="81" opacity=".11"/><circle cx="525" cy="115" r="60"/></g>
+<path stroke="#10394a" stroke-width="2.4" stroke-linecap="round" fill="none" d="M375 72q9-2 14 5 2-8 13-10m15-18q6-1 11 4 2-6 9-7m-23 45q6-1 10 4 3-6 9-7"/>
+<path fill="#559f9e" d="M0 150Q145 25 330 132T720 72V280H0"/>
+<path fill="#317d84" d="M0 158Q190 75 374 148T720 101V280H0"/>
+<path fill="#62b496" d="M100 272Q303 208 466 145T720 148V280H100"/>
+<path fill="url(#fields)" d="M100 272Q303 208 466 145T720 148V280H100"/>
+<path fill="#197675" d="M0 188Q229 109 422 191T720 186V280H0"/>
+<path fill="#125564" d="M140 280Q438 226 555 181T720 150V280"/>
+<g transform="translate(615 168)"><use href="#tree"/><use href="#tree" transform="translate(14 0) scale(.7)"/><use href="#tree" transform="translate(33 -4) scale(1.4)"/></g>
+<path fill="#10394a" d="M280 280Q516 211 720 138V280"/>
+<path fill="#0e273e" d="M0 176Q142 152 387 229T720 211V280H0"/>
+<path fill="url(#veil)" d="M0 0H720V280H0z"/>
+</svg>
