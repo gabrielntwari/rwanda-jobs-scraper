@@ -17,7 +17,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from flask import Response, abort, make_response, redirect, render_template, request
 from quality import DISTRICTS, TYPES
 
-BASE = 'https://rwanda-jobs-scraper.onrender.com'
+BASE = 'https://rwandajobs.pages.dev'
 SESSION = '__Host-rj-session'
 CSRF = '__Host-rj-form'
 FIELDS = ['keywords','locations','sectors']

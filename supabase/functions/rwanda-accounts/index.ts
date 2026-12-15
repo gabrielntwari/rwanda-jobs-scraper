@@ -1,0 +1,265 @@
+// Private V2 accounts. Use existing Werkzeug hashes, sessions and job_alerts tables.
+import postgres from "npm:postgres@3.4.7";
+import templates from "npm:nunjucks@3.2.4";
+import {
+  createHash,
+  randomBytes,
+  scryptSync,
+  timingSafeEqual,
+} from "node:crypto";
+import view from "./view.ts";
+
+const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, {
+  prepare: false,
+  max: 1,
+  idle_timeout: 5,
+  connect_timeout: 8,
+});
+const render = new templates.Environment([], { autoescape: true });
+const random = () => randomBytes(32).toString("base64url");
+const hash = (s: string) => createHash("sha256").update(s).digest("hex");
+async function password(value: string, salt: string) {
+  const bytes = scryptSync(value, salt, 64, {
+    N: 32768,
+    r: 8,
+    p: 1,
+    maxmem: 67108864,
+  });
+  return "scrypt:32768:8:1$" + salt + "$" + bytes.toString("hex");
+}
+function equal(a: string, b: string) {
+  const enc = new TextEncoder();
+  return enc.encode(a).length === enc.encode(b).length &&
+    timingSafeEqual(enc.encode(a), enc.encode(b));
+}
+const source =
+  "https://raw.githubusercontent.com/gabrielntwari/rwanda-jobs-scraper/public-feeds/feeds/jobs.json";
+async function inbox(account: any) {
+  const { prefs, since } = account;
+  const response = await fetch(source, { redirect: "error" });
+  if (!response.ok) return null;
+  const rows = (await response.json()).rows;
+  const match = (words: string[], text: string) =>
+    !words.length ||
+    words.some((w) => text.toLowerCase().includes(w.toLowerCase()));
+  const items = rows.filter((r: any) =>
+    Date.parse(r.deadline || r.archive_at) > Date.now() &&
+    /^https?:\/\//i.test(r.source_url) && prefs.types.includes(r.category) &&
+    match(prefs.keywords, r.title + " " + r.company) &&
+    match(prefs.locations, r.district || "Rwanda") &&
+    match(prefs.sectors, [r.industry, r.job_function].join(" "))
+  )
+    .map((r: any) => ({
+      title: r.title,
+      company: r.company || "Employer unspecified",
+      location: r.district || "Rwanda",
+      url: r.source_url,
+      deadline: r.deadline?.slice(0, 10),
+      new: Date.parse(r.added + "T00:00:00+02:00") >= Date.parse(since),
+    }));
+  return {
+    items,
+    total: items.length,
+    new: items.filter((x: any) => x.new).length,
+  };
+}
+function preferences(form: FormData) {
+  const types = view.types.filter((t) =>
+    form.has("all_types") || form.getAll("types").includes(t)
+  );
+  if (!types.length) return null;
+  const prefs: Record<string, string[]> = { types };
+  for (const field of ["keywords", "locations", "sectors"]) {
+    const raw = String(form.get(field) || "").trim();
+    prefs[field] = form.has("all_" + field) || /^all$/i.test(raw)
+      ? []
+      : [...new Set(raw.split(",").map((s) => s.trim()).filter(Boolean))];
+    if (prefs[field].length > 12 || prefs[field].some((s) => s.length > 80)) {
+      return null;
+    }
+  }
+  return prefs;
+}
+function validPush(sub: any) {
+  return typeof sub.endpoint === "string" &&
+    /^https:\/\/(?:fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|push\.services\.mozilla\.com|web\.push\.apple\.com)\/[A-Za-z0-9:_./%=-]+$/
+      .test(sub.endpoint) &&
+    /^[a-zA-Z0-9_-]{87}$/.test(sub.keys?.p256dh) &&
+    /^[a-zA-Z0-9_-]{22}$/.test(sub.keys?.auth);
+}
+async function handle(req: Request) {
+  const url = new URL(req.url);
+  const headers = new Headers({
+    "cache-control": "private, no-store",
+    "content-type": "text/plain; charset=utf-8",
+  });
+  const respond = (html: string, status = 200) =>
+    new Response(html, { status, headers });
+  if (url.search === "?health") {
+    await sql`SELECT email,prefs,password_hash,expires FROM job_alerts.accounts LIMIT 0`;
+    return respond("rwanda-accounts-v1");
+  }
+  const cookies = req.headers.get("x-rj-cookies") || "";
+  const cookie = (key: string) =>
+    cookies.match(
+      new RegExp(
+        "(?:^|; *)__Host-rj-" + key + "=([a-zA-Z0-9_-]{40,48})(?:;|$)",
+      ),
+    )?.[1];
+  const sid = hash(cookie("session") || "");
+  const csrf = cookie("form") || random();
+  headers.set("x-rj-form", csrf);
+  if (!["GET", "POST"].includes(req.method)) {
+    return respond("Invalid method", 405);
+  }
+  if (Number(req.headers.get("content-length")) > 24000) {
+    return respond("Form too large", 400);
+  }
+  const post = req.method === "POST";
+  const form = post ? await req.formData() : new FormData();
+  const get = (name: string) => String(form.get(name) || "");
+  if (post && !equal(get("csrf"), csrf)) {
+    return respond("Reload the page and try again.", 403);
+  }
+  const action = get("action");
+  const email = get("email").toLowerCase().trim();
+  const stop = url.searchParams.get("unsubscribe");
+  let account: any = null;
+  function page(message = "", results: any = null, status = 200) {
+    return respond(
+      render.renderString(view.html, {
+        csrf,
+        account,
+        email,
+        results,
+        message,
+        stop: !!stop,
+        types: view.types,
+        districts: view.districts,
+        ready: false,
+        check: false,
+        login: url.searchParams.get("mode") === "login",
+        saved: url.searchParams.has("saved"),
+      }),
+      status,
+    );
+  }
+  function redirect(session?: string) {
+    headers.set("x-rj-redirect", "1");
+    if (session) headers.set("x-rj-session", session);
+    if (action === "save") headers.set("x-saved", "1");
+    return respond("", 200);
+  }
+  if (stop) {
+    if (action === "stop") {
+      await sql`UPDATE job_alerts.accounts SET enabled=false WHERE stop_key=${stop}`;
+      return respond("Alerts stopped. You can close this page.");
+    }
+    return page();
+  }
+  if (action === "login" || action === "signup") {
+    const pass = get("password");
+    if (
+      email.length > 254 ||
+      !/^[-a-z0-9._%+]+@[a-z0-9.-]+\.[a-z]{2,63}$/.test(email) ||
+      pass.length < 12 || pass.length > 128
+    ) {
+      return page(
+        "Enter a valid email and a password of 12 to 128 characters.",
+      );
+    }
+    const token = random();
+    const session = hash(token);
+    if (action === "signup") {
+      if (pass !== get("confirm_password")) {
+        return page("Passwords must match.");
+      }
+      const pw = await password(pass, random().slice(0, 16));
+      const created =
+        await sql`INSERT INTO job_alerts.accounts(email,password_hash,session_hash,expires,stop_key,verified)
+ VALUES(${email},${pw},${session},now()+interval '30 days',${random()},false) ON CONFLICT(email) DO NOTHING RETURNING id`;
+      return created.length
+        ? redirect(token)
+        : page("Account already registered. Choose Sign in.");
+    }
+    const success = await sql.begin(async (tx) => {
+      const [user] =
+        await tx`SELECT id,password_hash,retry_after>now() AS locked FROM job_alerts.accounts WHERE email=${email} FOR UPDATE`;
+      if (
+        !user || user.locked ||
+        !user.password_hash?.startsWith("scrypt:32768:8:1$")
+      ) return false;
+      const candidate = await password(pass, user.password_hash.split("$")[1]);
+      if (!equal(candidate, user.password_hash)) {
+        await tx`UPDATE job_alerts.accounts SET failures=(failures+1)%5,retry_after=CASE WHEN failures>=4 THEN now()+interval '15 minutes' END WHERE id=${user.id}`;
+        return false;
+      }
+      await tx`UPDATE job_alerts.accounts SET failures=0,retry_after=NULL,session_hash=${session},expires=now()+interval '30 days' WHERE id=${user.id}`;
+      return true;
+    });
+    return success
+      ? redirect(token)
+      : page("Check your login details. After five failures wait 15 minutes.");
+  }
+  if (!cookie("session")) return post ? respond("Sign in again.", 403) : page();
+  const [a] =
+    await sql`SELECT id,email,prefs,enabled,verified,since,push_sub IS NOT NULL AS push_on,tg_chat IS NOT NULL AS tg_on,
+ CASE WHEN tg_until>now() THEN tg_code END AS pairing,
+ (SELECT push_public FROM job_alerts.worker WHERE singleton) AS push_public,
+ (SELECT bot_name FROM job_alerts.worker WHERE singleton) AS bot
+ FROM job_alerts.accounts WHERE session_hash=${sid} AND expires>now()`;
+  if (!a) return post ? respond("Sign in again.", 403) : page();
+  account = a;
+  if (!post) return page("", a.prefs ? await inbox(a).catch(() => null) : null);
+  const valid = sql`WHERE session_hash=${sid} AND expires>now()`;
+  if (action === "save") {
+    const prefs = preferences(form);
+    if (!prefs) {
+      return page(
+        "Choose at least one listing type and up to 12 short phrases per field.",
+      );
+    }
+    await sql`UPDATE job_alerts.accounts SET prefs=${
+      sql.json(prefs)
+    },since=now(),enabled=verified,stop_key=${random()} ${valid}`;
+  } else if (action === "logout") {
+    await sql`UPDATE job_alerts.accounts SET session_hash=NULL ${valid}`;
+    return redirect("clear");
+  } else if (action === "delete" && get("confirm") === "yes") {
+    await sql.begin(async (tx) => {
+      const deleted =
+        await tx`DELETE FROM job_alerts.accounts WHERE session_hash=${sid} AND expires>now() RETURNING id`;
+      if (deleted.length) {
+        await tx`DELETE FROM job_alerts.codes WHERE address_hash=${
+          hash(a.email)
+        }`;
+      }
+    });
+    return redirect("clear");
+  } else if (action === "push" && a.prefs && a.push_public) {
+    const sub = JSON.parse(get("subscription"));
+    if (!validPush(sub)) return respond("Invalid subscription", 400);
+    await sql`UPDATE job_alerts.accounts SET push_sub=${
+      sql.json({ endpoint: sub.endpoint, keys: sub.keys })
+    },push_since=now() ${valid}`;
+  } else if (action === "unpush") {
+    await sql`UPDATE job_alerts.accounts SET push_sub=NULL ${valid}`;
+  } else if (action === "pair" && a.prefs && a.bot) {
+    await sql`UPDATE job_alerts.accounts SET tg_code=${random()},tg_until=now()+interval '2 hours' ${valid}`;
+  } else if (action === "unpair") {
+    await sql`UPDATE job_alerts.accounts SET tg_code=NULL,tg_chat=NULL ${valid}`;
+  } else if (action === "pause") {
+    await sql`UPDATE job_alerts.accounts SET enabled=false ${valid}`;
+  } else return respond("Invalid action", 400);
+  return redirect();
+}
+Deno.serve(async (req) => {
+  try {
+    return await handle(req);
+  } catch {
+    return new Response("Account service temporarily unavailable.", {
+      status: 503,
+      headers: { "cache-control": "no-store" },
+    });
+  }
+});

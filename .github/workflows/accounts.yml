@@ -1,0 +1,74 @@
+name: Deploy private accounts
+on: workflow_dispatch
+permissions:
+  contents: read
+concurrency: deploy-accounts
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      url: ${{ steps.release.outputs.url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python supabase/prepare.py
+      - id: project
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          python - <<'PY' >> "$GITHUB_OUTPUT"
+          import os,re,urllib.parse as u
+          db=u.urlsplit(os.environ["DATABASE_URL"])
+          ref=db.hostname.split('.')[1] if db.hostname.startswith("db.") else u.unquote(db.username).split(".")[-1]
+          assert re.fullmatch("[a-z0-9]{20}",ref), "Cannot identify Supabase project"
+          print("ref="+ref)
+          PY
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - id: release
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          REF: ${{ steps.project.outputs.ref }}
+        run: |
+          test -n "$SUPABASE_ACCESS_TOKEN" || { echo "::error::Add SUPABASE_ACCESS_TOKEN in Actions secrets"; exit 1; }
+          supabase functions deploy rwanda-accounts --project-ref "$REF" --no-verify-jwt --use-api
+          url="https://$REF.supabase.co/functions/v1/rwanda-accounts"
+          test "$(curl -fsS --retry 6 --retry-all-errors "$url?health")" = rwanda-accounts-v1
+          curl -fsS -D headers "$url" | grep -q 'Create your account'
+          grep -qi '^x-rj-form:' headers
+          curl -fsS "$url?mode=login" | grep -q 'Welcome back'
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+  switch:
+    needs: deploy
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          URL: ${{ needs.deploy.outputs.url }}
+        run: |
+          git fetch origin v2
+          test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
+          python - <<'PY'
+          import os,re,pathlib
+          url=os.environ['URL']
+          assert re.fullmatch(r'https://[a-z0-9]{20}\.supabase\.co/functions/v1/rwanda-accounts',url)
+          path=pathlib.Path('v2/worker.js')
+          source=path.read_text()
+          if url in source: exit()
+          assert 'const accounts = "";' in source
+          source=source.replace('const accounts = "";',f'const accounts = "{url}";')
+          source=re.sub(r'const previous = .*?;\n','',source)
+          source=source[:source.index('  // Keep old')] + source[source.index('  if (!["GET"'):]
+          path.write_text(source)
+          PY
+          git diff --quiet && exit 0
+          git config user.name github-actions[bot]
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -am "Connect Pages to verified Supabase account service"
+          git push origin HEAD:v2
+          git push origin HEAD:main

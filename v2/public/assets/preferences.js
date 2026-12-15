@@ -45,8 +45,8 @@
         report.textContent = 'Allow notifications in your browser settings to continue.';
         return;
       }
-      await navigator.serviceWorker.register('/alerts-worker.js',{scope:'/alerts'});
-      const reg = await navigator.serviceWorker.ready;
+      const reg = await navigator.serviceWorker.register('/alerts-worker.js',{scope:'/alerts'});
+      for(let i=0; !reg.active && i<50; i++) await new Promise(resolve=>setTimeout(resolve,100));
       const key = button.dataset.key.replace(/-/g,'+').replace(/_/g,'/');
       const bytes = Uint8Array.from(atob(key),c=>c.charCodeAt(0));
       const sub = await reg.pushManager.getSubscription() ||

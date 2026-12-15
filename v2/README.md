@@ -1,15 +1,12 @@
 # RwandaJobs V2
-V1 remains at /. V2 lives at /v2/ on Render. It uses the same read-only listing view, plus the existing /alerts account and notification service. Browser storage holds public snapshots only. The snapshot time reports API generation, not a scrape time. Market insights include closed listings and count distinct listings after consolidation. Collection dates use Kigali time.
 
-Use Node 24 and npm ci in v2. Run sh publish.sh to regenerate the Render static bundle and include dist in the commit. For local testing start python test_v2.py at the repo root and run npm test in v2 with Chromium installed. Set CHROME for other browser paths.
+Production runs at https://rwandajobs.pages.dev on Cloudflare Pages. Use branch `v2`, root `v2`, Node 24, command `npm run edge && cp worker.js out/_worker.js` and output `out`. Disable preview builds for public-feeds to conserve free builds. GitHub Actions reads Supabase after collections and hourly, publishing only public JSON. Pages caches responses for five minutes.
 
-## Cloudflare Workers
+## Account deployment
 
-Connect the existing GitHub repository in Workers & Pages. Select branch `v2`, root directory `v2`, and Worker name `rwandajobs-v2`. Leave the build command empty and set the deploy command to `npx wrangler deploy`. Wrangler runs `npm run edge` automatically. Select Node 24 if needed. After deployment check Find Jobs, Archive, Sources and Market insights on the assigned workers.dev URL. Verify the alerts link opens the original account service.
+Run Deploy private accounts on main with a temporary SUPABASE_ACCESS_TOKEN repository secret and the existing DATABASE_URL secret. Keep main and v2 aligned before running. The workflow checks database access and both forms before updating the Pages proxy. Remove the token and revoke it after verification. No database secrets belong in Pages. Run `node --test supabase/proxy.test.mjs` from the repository root to check cookie handling.
 
-For a separate copy use [Deploy to Cloudflare](https://deploy.workers.cloudflare.com/?url=https://github.com/gabrielntwari/rwanda-jobs-scraper/tree/v2/v2). This creates a new repository and future changes to the original repository will not sync automatically.
-
-Use the free plan with no paid add-ons. This serves static files at the root and caches the four public JSON feeds for five minutes. The first request on a cache miss may wait for Render. No database credentials belong in this project. Authentication and push permissions remain on the original origin. No changes to the database or scheduled collectors are required.
+Keep V1 running until /alerts on Pages serves the form without redirecting and an existing user can sign in and save preferences. Users need to sign in again and enable browser notifications on the new origin. Email verification is disabled in this release. V1 remains separate on Render.
 
 ## Classification and duplicates
 Industry describes the employer. Job function describes the role. Both are derived in quality.py before display and filtering. Unclassified fields lack a matching rule. Original source labels remain in storage.

@@ -10,7 +10,7 @@
 <header><a href="/" class="logo">Rwanda<span>Jobs</span></a><a href="/">← Find jobs</a></header>
 <main>
 <div class="banner"><small>RWANDAJOBS &nbsp; / &nbsp; JOB ALERTS</small>
-<h1>{{ 'Stop job alerts?' if stop else 'Your job alerts' if account else 'Find your job matches' }}</h1>
+<h1>{{ 'Stop job alerts?' if stop else ('Your job alerts' if account else 'Find your job matches') }}</h1>
 <p>{{ 'Confirm below to stop these emails.' if stop else 'Save your preferences to see matching jobs here.' }}</p></div>
 <section>
 {% macro token() %}<input type="hidden" name="csrf" value="{{csrf}}">{% endmacro %}
@@ -24,7 +24,7 @@
 <label>Confirmation code<input name="code" minlength="10" maxlength="10" autocomplete="one-time-code" required></label>
 <button name="action" value="verify">Verify and continue</button> <a href="/alerts">Start over</a></form>
 {% elif account %}
-<div class="line"><div><strong>{{account.email}}</strong><p>{{'Email verification pending' if not account.verified else 'Email alerts enabled' if account.enabled and ready else 'Alerts paused' if account.prefs else 'Email verified'}}</p></div>
+<div class="line"><div><strong>{{account.email}}</strong><p>{{'Email verification pending' if not account.verified else ('Email alerts enabled' if account.enabled and ready else ('Alerts paused' if account.prefs else 'Email verified'))}}</p></div>
 <form method="post">{{token()}}<button class="link" name="action" value="logout">Sign out</button></form></div>
 {% if saved %}<p class="notice" role="status">Preferences saved. {{ 'Email alerts are enabled.' if account.enabled and ready else '' }}</p>{% endif %}
 {% if not account.verified %}
