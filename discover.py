@@ -47,11 +47,11 @@ def fetch(url):
     host = u.hostname
     pool = urllib3.HTTPSConnectionPool(public_ip(host), server_hostname=host,
         assert_hostname=host, cert_reqs='CERT_REQUIRED', ca_certs=certifi.where(),
-        timeout=urllib3.Timeout(connect=15, read=35) if host in ('www.wasac.rw','www.bk.rw','prime.rw','www.prime.rw','www.rra.gov.rw') else urllib3.Timeout(connect=4, read=6))
+        timeout=urllib3.Timeout(connect=15, read=35) if host in ('akazikose.com','www.wasac.rw','www.bk.rw','prime.rw','www.prime.rw','www.rra.gov.rw') else urllib3.Timeout(connect=4, read=6))
     try:
         r = pool.urlopen('GET', u.path + ('?'+u.query if u.query else ''),
             headers={'Host':host,'User-Agent':AGENT,'Accept-Encoding':'identity'},
-            redirect=False, retries=False, preload_content=False)
+            redirect=False, retries=urllib3.Retry(total=1, connect=1, read=0) if host=='akazikose.com' else False, preload_content=False)
         limit = 5_000_000 if host == 'www.arbeitnow.com' else 2_000_000
         return r.status, r.read(limit, decode_content=False), r.headers
     finally:
