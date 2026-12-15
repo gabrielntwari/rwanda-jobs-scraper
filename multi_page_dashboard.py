@@ -11,7 +11,7 @@ Prod: gunicorn multi_page_dashboard:server
 """
 
 import os
-from quality import TYPES, reviewed, consolidate, category
+from quality import recent_undated, TYPES, reviewed, consolidate, category
 import csv
 from pathlib import Path
 from datetime import datetime, timedelta
@@ -241,10 +241,8 @@ def page_footer():
 def visible_listings(df):
     """Keep future deadlines and recent listings whose closing date is unknown."""
     today = pd.Timestamp.now("Africa/Kigali").tz_localize(None).normalize()
-    added = df.scraped_at + pd.Timedelta(hours=2)
-    published = df.posted_date.fillna(added) if "posted_date" in df else added
-    recent = published.between(today - pd.Timedelta(days=29), today + pd.Timedelta(days=1), inclusive="left")
-    available = df.days_to_deadline.ge(0) | (df.deadline.isna() & recent)
+    recent = recent_undated(df, today)
+    available = df.deadline.ge(pd.Timestamp.now("Africa/Kigali").tz_localize(None)) | (df.deadline.isna() & recent)
     return df.loc[df.is_active.eq(True) & available]
 
 

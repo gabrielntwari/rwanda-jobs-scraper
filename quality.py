@@ -221,3 +221,16 @@ def stated_deadline(text):
         if pd.notna(value):
             dates.add(value.normalize())
     return next(iter(dates)) if len(dates)==1 else pd.NaT
+
+
+def listing_dates(frame):
+    """Local posting day, falling back to first collection, and calendar-month cutoff."""
+    added = pd.to_datetime(frame.scraped_at, utc=True).dt.tz_convert('Africa/Kigali').dt.tz_localize(None)
+    start = frame.posted_date.fillna(added) if 'posted_date' in frame else added
+    start = start.dt.normalize()
+    return start, start + pd.DateOffset(months=1)
+
+
+def recent_undated(frame, today):
+    start, cutoff = listing_dates(frame)
+    return start.le(today) & cutoff.gt(today)

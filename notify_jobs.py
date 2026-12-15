@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pandas as pd
 from alerts import BASE, configured, database, digest, install, send
-from quality import reviewed, identity, key
+from quality import recent_undated, reviewed, identity, key
 
 
 def matches(row, prefs):
@@ -40,7 +40,7 @@ def candidates(cur):
     frame = reviewed(pd.DataFrame(rows),employers)
     frame['scraped_at'] = pd.to_datetime(frame.scraped_at,utc=True)
     today = pd.Timestamp.now('Africa/Kigali').tz_localize(None).normalize()
-    recent = frame.posted_date.fillna(frame.scraped_at.dt.tz_localize(None)).between(today-pd.Timedelta(days=29),today)
+    recent = recent_undated(frame, today)
     valid = frame.deadline.ge(today) | (frame.deadline.isna() & recent)
     frame = frame.loc[valid & frame.is_active].copy()
     frame['direct'] = frame.source.isin(employers)

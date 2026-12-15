@@ -10,7 +10,7 @@ Search current opportunities in Rwanda or explore the history of listings collec
 
 ## What the views measure
 
-- **Find Jobs** filters active listings by deadline. For missing deadlines it uses a 30-day window based on posting or collection date. Confirm availability with the publisher.
+- **Find Jobs** filters active listings by deadline. For missing deadlines it uses a calendar month from posting or first collection in Kigali time. V2 keeps older, closed and inactive listings in Archive. Confirm availability with the publisher.
 - **Market Insights** includes expired, inactive and undated records. The history chart groups by collection date. The application window uses valid posting and deadline pairs. Each chart can therefore cover a different subset.
 - **Archive** is a placeholder.
 

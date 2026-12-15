@@ -699,3 +699,17 @@ button.showfilters {
     width: 100%;
   }
 }
+@media (max-width: 1120px) {
+  nav button svg {
+    display: none;
+  }
+  nav {
+    gap: 2px;
+  }
+}
+@media (max-width: 390px) {
+  nav button {
+    font-size: 11px;
+    padding: 8px 3px;
+  }
+}

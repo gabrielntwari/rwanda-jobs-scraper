@@ -36,7 +36,12 @@ const { chromium } = require("playwright"),
         await page.getByText(/No matches/).waitFor();
         await page.getByText("Reset").click();
       }
-      for (const name of ["Find jobs", "Market insights", "Sources"]) {
+      for (const name of [
+        "Find jobs",
+        "Market insights",
+        "Sources",
+        "Archive",
+      ]) {
         await page.getByRole("button", { name, exact: true }).click();
         await page
           .locator(name === "Market insights" ? ".charts svg" : "article h3")

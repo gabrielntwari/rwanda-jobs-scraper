@@ -4,7 +4,7 @@ export default {
     if (!pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
     if (
       request.method !== "GET" ||
-      !/^\/api\/(jobs|insights|sources)$/.test(pathname)
+      !/^\/api\/(jobs|insights|sources|archive)$/.test(pathname)
     )
       return new Response("Not found", { status: 404 });
     const url = new URL(pathname, request.url);

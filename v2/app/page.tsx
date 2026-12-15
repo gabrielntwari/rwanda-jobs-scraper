@@ -13,6 +13,7 @@ import {
   MapPin,
   Building2,
   Clock,
+  Archive,
   ChevronDown,
   Tags,
   Globe2,
@@ -31,6 +32,7 @@ const pages = {
   jobs: "Find jobs",
   insights: "Market insights",
   sources: "Sources",
+  archive: "Archive",
 };
 type Page = keyof typeof pages;
 type Row = Record<string, string>;
@@ -132,7 +134,7 @@ export default function Home() {
   }, []);
   useEffect(() => {
     const ctrl = new AbortController(),
-      key = "rw2:" + page;
+      key = "rw2:feed2:" + page;
     setStatus("Loading…");
     try {
       const old = localStorage.getItem(key);
@@ -163,10 +165,11 @@ export default function Home() {
       clearInterval(timer);
     };
   }, [page, refresh]);
+  const archive = page === "archive";
   const jobs = page === "jobs",
     sources = page === "sources";
   const rows = (feed?.rows || []).filter(
-    (r) => !jobs || !r.deadline || Date.parse(r.deadline) > now,
+    (r) => !jobs || Date.parse(r.deadline || r.archive_at) > now,
   );
   const results = rows.filter(
     (r) =>
@@ -209,6 +212,8 @@ export default function Home() {
               >
                 {p === "jobs" ? (
                   <BriefcaseBusiness />
+                ) : p === "archive" ? (
+                  <Archive />
                 ) : p === "sources" ? (
                   <Layers />
                 ) : (
@@ -252,9 +257,11 @@ export default function Home() {
             </h1>
             {!jobs && (
               <p>
-                {sources
-                  ? "Collection status across job boards and employers"
-                  : "All recorded listings, including closed opportunities"}
+                {archive
+                  ? "Closed and inactive listings. Listings without deadlines move here after one month."
+                  : sources
+                    ? "Collection status across job boards and employers"
+                    : "All recorded listings, including closed opportunities"}
               </p>
             )}
           </div>
@@ -266,7 +273,7 @@ export default function Home() {
               placeholder={
                 sources
                   ? "Search sources…"
-                  : jobs
+                  : jobs || archive
                     ? "Search job titles or employers…"
                     : "Search employers…"
               }
@@ -340,7 +347,9 @@ export default function Home() {
                 ? "Open positions"
                 : sources
                   ? "Source directory"
-                  : "Market overview"}{" "}
+                  : archive
+                    ? "Archived listings"
+                    : "Market overview"}{" "}
             {feed && <small>{results.length.toLocaleString()}</small>}
           </h2>
           {status}
@@ -454,7 +463,7 @@ export default function Home() {
                   <article key={i} className="job">
                     <div className="line">
                       <h3>{r.title}</h3>
-                      {r.source_url && (
+                      {jobs && r.source_url && (
                         <button
                           aria-label={
                             saved.includes(savedKey(r))
@@ -491,16 +500,30 @@ export default function Home() {
                           {r.district}
                         </span>
                       )}
-                      {r.sector && (
+                      <span>
+                        <Tags />
+                        Sector · {r.sector || "Not specified"}
+                      </span>
+                      {r.category !== "Tender" && (
                         <span>
-                          <Tags />
-                          {r.sector}
+                          <Clock />
+                          Experience ·{" "}
+                          {r.experience
+                            ? /^[0-9+–. -]+$/.test(r.experience)
+                              ? r.experience +
+                                (r.experience === "1" ? " year" : " years")
+                              : r.experience
+                            : "Not specified"}
                         </span>
                       )}
                     </div>
                     <footer>
                       <div className="detail">
-                        <Deadline value={r.deadline} now={now} />
+                        {archive ? (
+                          <span>Archived · Listed {r.listed || r.added}</span>
+                        ) : (
+                          <Deadline value={r.deadline} now={now} />
+                        )}
                         <span>
                           {r.source === r.company
                             ? "Employer website"
@@ -513,7 +536,8 @@ export default function Home() {
                           rel="noopener noreferrer"
                           href={r.source_url}
                         >
-                          View listing <ArrowUpRight />
+                          {archive ? "Original source" : "View listing"}{" "}
+                          <ArrowUpRight />
                         </a>
                       )}
                     </footer>

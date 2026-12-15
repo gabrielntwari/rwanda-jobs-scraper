@@ -6,6 +6,7 @@ from functools import lru_cache
 from flask import Response, request, send_from_directory
 from pathlib import Path
 import pandas as pd
+from quality import clean, listing_dates
 
 
 def register(server, jobs, visible, collapse, labels, sources):
@@ -22,11 +23,19 @@ def register(server, jobs, visible, collapse, labels, sources):
             data = sources()
         else:
             df = jobs()
-            df = collapse(visible(df) if kind == 'jobs' else df).copy()
+            if kind in ('jobs','archive'):
+                active = visible(df)
+                df = active if kind == 'jobs' else df.loc[~df.index.isin(active.index)]
+            df = collapse(df).copy()
             df['source'] = df.source.map(lambda k: labels.get(k,k))
             df['added'] = (df.scraped_at + pd.Timedelta(hours=2)).dt.strftime('%Y-%m-%d')
             columns = ['company','district','sector','category','source','added']
-            if kind == 'jobs':
+            if kind in ('jobs','archive'):
+                start, cutoff = listing_dates(df)
+                df['listed'] = start.dt.strftime('%Y-%m-%d')
+                df['archive_at'] = cutoff.dt.strftime('%Y-%m-%dT00:00:00+02:00')
+                df['experience'] = df.experience_years.map(clean)
+                columns += ['listed','archive_at','experience']
                 df['deadline'] = df.deadline.dt.strftime('%Y-%m-%dT%H:%M:%S+02:00')
                 columns += ['title','deadline','source_url']
             data = json.loads(df[columns].to_json(orient='records'))
@@ -34,7 +43,7 @@ def register(server, jobs, visible, collapse, labels, sources):
                              ensure_ascii=False, allow_nan=False).encode()
         return payload, gzip.compress(payload, compresslevel=4)
 
-    @server.get('/v2/api/<any(jobs,insights,sources):kind>')
+    @server.get('/v2/api/<any(jobs,insights,sources,archive):kind>')
     def api(kind):
         raw, packed = snapshot(kind, int(time.time()//60))
         compress = request.accept_encodings['gzip'] > 0
