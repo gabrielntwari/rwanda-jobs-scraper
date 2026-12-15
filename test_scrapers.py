@@ -5,6 +5,11 @@ import run_all_5_scrapers as runner
 
 
 class ScraperTests(unittest.TestCase):
+    def test_internship_keywords(self):
+        from scrapers.jobinrwanda_scraper import infer_field, EMPLOYMENT_TYPE_KEYWORDS as contracts
+        self.assertIsNone(infer_field("international internet attachment", contracts))
+        self.assertEqual(infer_field("Marketing internship", contracts), "Internship")
+
     def test_jobnziza(self):
         scraper = runner.JobNzizaScraper()
         page = BeautifulSoup("""

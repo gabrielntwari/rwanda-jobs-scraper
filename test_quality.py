@@ -8,9 +8,6 @@ from survey import assess, targets
 
 class QualityTests(unittest.TestCase):
     def test_procurement_overrides_scraped_contract(self):
-        from scrapers.jobinrwanda_scraper import infer_field, EMPLOYMENT_TYPE_KEYWORDS as contracts
-        self.assertIsNone(infer_field("international internet attachment", contracts))
-        self.assertEqual(infer_field("Marketing internship", contracts), "Internship")
         for title in ["Itangazo Ryo Gupiganira Isoko Ryo Kugura Ingurube",
                       "Itangazo ryo Gutanga Isoko ryo Kugurira Abana 269 Amakoti y'imvura"]:
             self.assertEqual(category(title, "Internship"), "Tender")
