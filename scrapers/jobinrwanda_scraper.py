@@ -182,6 +182,8 @@ def infer_field(text: str, keyword_map: Dict[str, List[str]],
         best_cat, best_len = None, 0
         for category, keywords in keyword_map.items():
             for kw in sorted(keywords, key=len, reverse=True):
+                if category == "Internship" and not re.search(r"\b(?:interns?|internships?|industrial attachments?|apprentices?|apprenticeships?)\b", h):
+                    continue
                 if kw in h and len(kw) > best_len:
                     best_cat, best_len = category, len(kw)
                     break

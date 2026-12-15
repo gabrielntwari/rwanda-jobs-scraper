@@ -45,7 +45,7 @@ EDUCATION = {
 TYPES = ['Employment','Internship','Consultancy','Tender','Scholarship','Training','Other / review']
 RULES = [
     ('Other / review',r'\b(shortlist(?:ed)?|recruitment results?|exam results?|interview results?|notice of cancellation|prequalified|non.selected candidates)\b'),
-    ('Tender',r'\b(tenders?|rfp|rfq|eoi|ifb|invitation (?:to|for) bids?|expression[s]? of interest|request for (proposals?|quotations?|bids?)|supply (and delivery )?of|procurement of|appel d.offres?)\b'),
+    ('Tender',r"\b(tenders?|(?:gupiganira|gutanga|gutangaza) (?:isoko|amasoko)|(?:itangazo|inyandiko) (?:ry|y)[’']isoko|rfp|rfq|eoi|ifb|invitation (?:to|for) bids?|expression[s]? of interest|request for (proposals?|quotations?|bids?)|supply (and delivery )?of|procurement of|appel d.offres?)\b"),
     ('Scholarship',r'\b(scholarships?|bursar(?:y|ies)|fellowship programme?|fully funded)\b'),
     ('Internship',r'\b(interns?|internships?|industrial attachment|stage professionnel)\b'),
     ('Training',r'\b(training (opportunit(?:y|ies)|programme?|course|workshop)|short courses?|call for (trainees|participants)|bootcamp|course registration)\b'),
@@ -119,6 +119,10 @@ def standardize(frame):
     df['district']=df.district.map(area)
     df['title']=[role(t,c) for t,c in zip(df.title,df.company)]
     df['category']=[category(t,e,s) for t,e,s in zip(df.title,df.employment_type,df.sector)]
+    tenders = df.category.eq('Tender')
+    df.loc[tenders, 'education_level'] = ''
+    if 'experience_years' in df:
+        df.loc[tenders, 'experience_years'] = None
     return df
 
 
