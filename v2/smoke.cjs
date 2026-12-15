@@ -10,9 +10,22 @@ const { chromium } = require("playwright"),
       const page = await browser.newPage({ viewport: { width, height: 900 } });
       page.setDefaultTimeout(8000);
       page.on("pageerror", console.error);
+      if (!process.env.SITE) {
+        await page.clock.install({ time: new Date("2026-12-14T08:00:00Z") });
+        await page.route("**/api/jobs", async (route) => {
+          const response = await route.fetch();
+          const json = await response.json();
+          json.rows[0].deadline = "2026-12-14T23:07:59+02:00";
+          await route.fulfill({ json });
+        });
+      }
       await page.goto(process.env.SITE || "http://127.0.0.1:8511/v2/");
       await page.locator("article h3").first().waitFor();
       if (!process.env.SITE) {
+        await page.getByText("Closes in 13h 7m").waitFor();
+        await page.clock.fastForward(60000);
+        await page.getByText("Closes in 13h 6m").waitFor();
+        await page.getByText("Deadline not listed").waitFor();
         assert.equal(
           await page.locator("article small").first().innerText(),
           "Tender",

@@ -122,7 +122,10 @@ nav button,
   color: white;
 }
 section {
-  background: #102e48 url(../public/hills.svg) right center/auto 124% no-repeat;
+  background: linear-gradient(106deg, #0c304c, #205578 65%, #35769e);
+  display: flex;
+  align-items: center;
+  gap: 4%;
   border-radius: 18px 18px 0 0;
   margin-top: 22px;
   color: white;
@@ -141,7 +144,7 @@ h1 {
   font-weight: 800;
 }
 em {
-  color: #ffdb80;
+  color: inherit;
   font-style: normal;
 }
 section p {
@@ -149,8 +152,8 @@ section p {
   margin-top: 5px;
 }
 .search {
-  margin-top: 15px;
-  width: min(58%, 700px);
+  flex: 1;
+  min-width: 0;
   background: white;
   padding: 0 16px;
   height: 48px;
@@ -405,9 +408,6 @@ article footer a:hover {
     padding: 12px;
     gap: 7px;
   }
-  section {
-    background-size: auto 103%;
-  }
 }
 @media (max-width: 940px) {
   header .wrap {
@@ -446,18 +446,11 @@ article footer a:hover {
   section {
     padding: 17px;
     margin-top: 12px;
-    background-size: auto 92%;
-    background-position: right bottom;
-    background-image:
-      linear-gradient(90deg, #102e48 15%, #102e4870 72%, transparent),
-      url(../public/hills.svg);
   }
   h1 {
-    font-size: 22px;
-    max-width: 65%;
+    font-size: clamp(18px, 5.5vw, 23px);
   }
   .search {
-    width: 100%;
     height: 43px;
     padding: 0 10px;
     font-size: 14px;
@@ -577,9 +570,6 @@ button.showfilters {
   .showfilters[aria-expanded="true"] svg:last-child {
     transform: rotate(180deg);
   }
-  section {
-    background-size: auto 101%;
-  }
 }
 .site-footer {
   margin-top: 36px;
@@ -621,7 +611,7 @@ button.showfilters {
 .site-footer a:hover,
 .site-footer button:hover {
   background: none;
-  color: #ffdb80;
+  color: inherit;
   text-decoration: underline;
 }
 .site-footer a svg,
@@ -655,5 +645,57 @@ button.showfilters {
   .site-footer a,
   .site-footer button {
     padding: 9px 0;
+  }
+}
+
+.job .line {
+  align-items: flex-start;
+}
+.job h3 {
+  margin: 0 0 6px;
+  font-size: clamp(18px, 1.45vw, 22px);
+  line-height: 1.29;
+}
+.job .line button {
+  margin: -4px -5px 0 0;
+}
+.job .meta b {
+  font-size: 16px;
+  color: #22536a;
+  margin-bottom: 6px;
+}
+.job .meta {
+  gap: 7px 12px;
+  margin-bottom: 15px;
+}
+.job .meta small svg {
+  color: inherit;
+}
+.job .detail time {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 800;
+  color: #006b5e;
+}
+.job .detail time.urgent {
+  color: #b53516;
+}
+.job .detail time svg {
+  width: 15px;
+  height: 15px;
+}
+.job .detail span:last-child {
+  font-size: 12px;
+  color: #547186;
+}
+@media (max-width: 900px) {
+  section {
+    display: block;
+  }
+  .search {
+    margin-top: 12px;
+    width: 100%;
   }
 }

@@ -12,7 +12,7 @@ import {
   ArrowUpRight,
   MapPin,
   Building2,
-  CalendarDays,
+  Clock,
   ChevronDown,
   Tags,
   Globe2,
@@ -51,12 +51,45 @@ const fmt = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",
   month: "short",
   year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
   timeZone: "Africa/Kigali",
 });
 function savedKey(r: Row) {
   return JSON.stringify([r.source_url, r.title, r.company]);
 }
+function Deadline({ value, now }: { value: string; now: number }) {
+  const remaining = Date.parse(value) - now;
+  if (!Number.isFinite(remaining)) return <span>Deadline not listed</span>;
+  const minutes = Math.floor(remaining / 60000);
+  const hours = Math.floor(minutes / 60);
+  const text =
+    hours >= 48
+      ? Math.floor(hours / 24) + "d " + (hours % 24) + "h"
+      : minutes < 1
+        ? "under 1m"
+        : hours + "h " + (minutes % 60) + "m";
+  return (
+    <>
+      <time className={hours < 48 ? "urgent" : ""} dateTime={value}>
+        <Clock />
+        Closes in {text}
+      </time>
+      <span>{fmt.format(new Date(value))} CAT</span>
+    </>
+  );
+}
 export default function Home() {
+  const [now, tick] = useState(Date.now);
+  useEffect(() => {
+    const update = () => tick(Date.now());
+    const timer = setInterval(update, 15000);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, []);
   const [page, setPage] = useState<Page>("jobs"),
     [feed, setFeed] = useState<Feed>(),
     [status, setStatus] = useState(""),
@@ -133,7 +166,7 @@ export default function Home() {
   const jobs = page === "jobs",
     sources = page === "sources";
   const rows = (feed?.rows || []).filter(
-    (r) => !jobs || !r.deadline || Date.parse(r.deadline) > Date.now(),
+    (r) => !jobs || !r.deadline || Date.parse(r.deadline) > now,
   );
   const results = rows.filter(
     (r) =>
@@ -207,22 +240,24 @@ export default function Home() {
       </header>
       <main className="wrap">
         <section>
-          <h1>
-            {jobs ? (
-              <>
-                Find your next <em>opportunity</em>
-              </>
-            ) : (
-              pages[page]
+          <div>
+            <h1>
+              {jobs ? (
+                <>
+                  Find your next <em>opportunity</em>
+                </>
+              ) : (
+                pages[page]
+              )}
+            </h1>
+            {!jobs && (
+              <p>
+                {sources
+                  ? "Collection status across job boards and employers"
+                  : "All recorded listings, including closed opportunities"}
+              </p>
             )}
-          </h1>
-          {!jobs && (
-            <p>
-              {sources
-                ? "Collection status across job boards and employers"
-                : "All recorded listings, including closed opportunities"}
-            </p>
-          )}
+          </div>
           <label className="search">
             <Search />{" "}
             <input
@@ -418,16 +453,7 @@ export default function Home() {
                 ) : (
                   <article key={i} className="job">
                     <div className="line">
-                      <small data-type={r.category}>
-                        {r.category === "Tender" ? (
-                          <FileText />
-                        ) : r.category === "Internship" ? (
-                          <GraduationCap />
-                        ) : (
-                          <BriefcaseBusiness />
-                        )}
-                        {r.category}
-                      </small>
+                      <h3>{r.title}</h3>
                       {r.source_url && (
                         <button
                           aria-label={
@@ -442,7 +468,6 @@ export default function Home() {
                         </button>
                       )}
                     </div>
-                    <h3>{r.title}</h3>
                     <div className="meta">
                       {r.company && (
                         <b>
@@ -450,6 +475,16 @@ export default function Home() {
                           {r.company}
                         </b>
                       )}
+                      <small data-type={r.category}>
+                        {r.category === "Tender" ? (
+                          <FileText />
+                        ) : r.category === "Internship" ? (
+                          <GraduationCap />
+                        ) : (
+                          <BriefcaseBusiness />
+                        )}
+                        {r.category}
+                      </small>
                       {r.district && (
                         <span>
                           <MapPin />
@@ -465,23 +500,11 @@ export default function Home() {
                     </div>
                     <footer>
                       <div className="detail">
+                        <Deadline value={r.deadline} now={now} />
                         <span>
                           {r.source === r.company
                             ? "Employer website"
                             : r.source}
-                        </span>
-                        <span
-                          className={
-                            r.deadline &&
-                            Date.parse(r.deadline) - Date.now() < 172800000
-                              ? "urgent"
-                              : ""
-                          }
-                        >
-                          <CalendarDays />
-                          {r.deadline
-                            ? "Closes " + fmt.format(new Date(r.deadline))
-                            : "Deadline not listed"}
                         </span>
                       </div>
                       {/^https?:\/\//i.test(r.source_url) && (
