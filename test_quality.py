@@ -7,6 +7,13 @@ from survey import assess, targets
 
 
 class QualityTests(unittest.TestCase):
+    def test_jobnziza_alias(self):
+        from quality import identity
+        base = "https://jobnziza.com/read_job_post"
+        self.assertEqual(identity(base + "?slug=grants-manager"), identity(base + "/grants-manager"))
+        self.assertNotEqual(identity(base + "?slug=other"), identity(base + "/grants-manager"))
+        self.assertEqual(category("Invitation for Submission of Quotations for Maintenance"), "Tender")
+
     def test_procurement_overrides_scraped_contract(self):
         for title in ["Itangazo Ryo Gupiganira Isoko Ryo Kugura Ingurube",
                       "Itangazo ryo Gutanga Isoko ryo Kugurira Abana 269 Amakoti y'imvura"]:

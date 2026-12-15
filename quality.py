@@ -45,7 +45,7 @@ EDUCATION = {
 TYPES = ['Employment','Internship','Consultancy','Tender','Scholarship','Training','Other / review']
 RULES = [
     ('Other / review',r'\b(shortlist(?:ed)?|recruitment results?|exam results?|interview results?|notice of cancellation|prequalified|non.selected candidates)\b'),
-    ('Tender',r"\b(tenders?|(?:gupiganira|gutanga|gutangaza) (?:isoko|amasoko)|(?:itangazo|inyandiko) (?:ry|y)[’']isoko|rfp|rfq|eoi|ifb|invitation (?:to|for) bids?|expression[s]? of interest|request for (proposals?|quotations?|bids?)|supply (and delivery )?of|procurement of|appel d.offres?)\b"),
+    ('Tender',r"\b(tenders?|(?:gupiganira|gutanga|gutangaza) (?:isoko|amasoko)|(?:itangazo|inyandiko) (?:ry|y)[’']isoko|rfp|rfq|eoi|ifb|invitation for submission of quotations?|invitation (?:to|for) bids?|expression[s]? of interest|request for (proposals?|quotations?|bids?)|supply (and delivery )?of|procurement of|appel d.offres?)\b"),
     ('Scholarship',r'\b(scholarships?|bursar(?:y|ies)|fellowship programme?|fully funded)\b'),
     ('Internship',r'\b(interns?|internships?|industrial attachment|stage professionnel)\b'),
     ('Training',r'\b(training (opportunit(?:y|ies)|programme?|course|workshop)|short courses?|call for (trainees|participants)|bootcamp|course registration)\b'),
@@ -109,7 +109,14 @@ def identity(url):
         return ''
     args=[(k,v) for k,v in parse_qsl(u.query,keep_blank_values=True)
           if not k.lower().startswith('utm_') and k.lower() not in ('fbclid','gclid')]
-    return (u.hostname.removeprefix('www.'),u.path.rstrip('/'),urlencode(sorted(args)),u.fragment)
+    host = u.hostname.removeprefix('www.')
+    path = u.path.rstrip('/')
+    if host == 'jobnziza.com' and path in ('/read_job_post', '/read_job_post.php'):
+        slug = dict(args).get('slug', '')
+        if re.fullmatch(r'[a-zA-Z0-9_-]+', slug):
+            path = '/read_job_post/' + slug
+            args = [(k,v) for k,v in args if k != 'slug']
+    return (host,path,urlencode(sorted(args)),u.fragment)
 
 
 def standardize(frame):
