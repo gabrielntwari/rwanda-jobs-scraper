@@ -51,7 +51,7 @@ header .wrap,
 .filters,
 .bar,
 .line,
-footer,
+article footer,
 .meta,
 .meta > *,
 small,
@@ -208,8 +208,7 @@ select {
   font-size: 14px;
   font-weight: 650;
 }
-.filters button,
-.bottom a {
+.filters button {
   color: var(--green);
 }
 .bar {
@@ -286,8 +285,7 @@ article {
   box-shadow: 0 4px 18px #183a460d;
 }
 .line,
-footer,
-.bottom {
+article footer {
   justify-content: space-between;
 }
 .line button {
@@ -323,7 +321,7 @@ h3 {
 .meta svg {
   color: #688095;
 }
-footer {
+article footer {
   margin-top: auto;
   padding-top: 14px;
   border-top: 1px solid #e6edf1;
@@ -343,23 +341,19 @@ footer {
 .urgent {
   color: #ba4524;
 }
-footer a {
+article footer a {
   background: #e5f5f1;
   color: #006f64;
   font-size: 13px;
 }
-footer a:hover {
+article footer a:hover {
   background: var(--green);
   color: white;
 }
 .more {
   margin: 24px auto;
 }
-.bottom {
-  color: var(--muted);
-  padding: 28px 0;
-  font-size: 13px;
-}
+
 .charts {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
@@ -585,5 +579,81 @@ button.showfilters {
   }
   section {
     background-size: auto 101%;
+  }
+}
+.site-footer {
+  margin-top: 36px;
+  background: #102e48;
+  color: #ccdee8;
+  font-size: 14px;
+}
+.foot-grid {
+  display: grid;
+  grid-template-columns: 1.5fr 1.2fr 0.7fr 0.8fr;
+  gap: 28px;
+  padding: 34px 0 28px;
+}
+.site-footer strong,
+.site-footer h3 {
+  color: white;
+  margin: 0 0 10px;
+}
+.site-footer h3 {
+  font-size: 16px;
+}
+.site-footer strong span {
+  color: #67dfc9;
+}
+.site-footer p {
+  max-width: 355px;
+  line-height: 1.65;
+}
+.site-footer p[lang] {
+  color: #8cede0;
+  margin-bottom: 9px;
+}
+.site-footer a,
+.site-footer button {
+  width: fit-content;
+  font-weight: 550;
+  padding: 6px 0;
+}
+.site-footer a:hover,
+.site-footer button:hover {
+  background: none;
+  color: #ffdb80;
+  text-decoration: underline;
+}
+.site-footer a svg,
+.site-footer button svg {
+  width: 15px;
+  color: #87ded3;
+}
+.rights {
+  border-top: 1px solid #ffffff30;
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 18px 0;
+  color: #c2d6e4;
+  font-size: 13px;
+}
+@media (max-width: 1000px) {
+  .foot-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 650px) {
+  .foot-grid {
+    grid-template-columns: 1fr 1.2fr;
+    gap: 20px 12px;
+  }
+  .foot-grid > div:nth-child(-n + 2) {
+    grid-column: 1/-1;
+  }
+  .site-footer a,
+  .site-footer button {
+    padding: 9px 0;
   }
 }

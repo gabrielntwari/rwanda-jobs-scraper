@@ -17,6 +17,9 @@ import {
   Tags,
   Globe2,
   SlidersHorizontal,
+  Mail,
+  MessageCircle,
+  ArrowUp,
   ArrowDownWideNarrow,
   GraduationCap,
   FileText,
@@ -502,13 +505,77 @@ export default function Home() {
             )}
           </>
         )}
-        <div className="bottom">
-          RwandaJobs V2{" "}
-          <a href={origin + "/"}>
-            Classic dashboard <ArrowUpRight />
-          </a>
-        </div>
       </main>
+      <footer className="site-footer">
+        <div className="wrap">
+          <div className="foot-grid">
+            <div>
+              <strong>
+                <i>
+                  <BriefcaseBusiness />
+                </i>
+                Rwanda<span>Jobs</span>
+              </strong>
+              <p lang="rw">Umurimo mwiza utangirira hano.</p>
+              <p>
+                Check deadlines and application instructions on the original
+                listing. Never pay to apply for a job.
+              </p>
+            </div>
+            <div>
+              <h3>Contact</h3>
+              <a href="mailto:ntwaridigabia@gmail.com">
+                <Mail />
+                ntwaridigabia@gmail.com
+              </a>
+              <a
+                href="https://wa.me/250782765421"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <MessageCircle />
+                WhatsApp
+              </a>
+              <a href="mailto:ntwaridigabia@gmail.com?subject=Report%20a%20RwandaJobs%20listing">
+                Report a listing <ArrowUpRight />
+              </a>
+            </div>
+            <div>
+              <h3>Connect</h3>
+              {[
+                ["LinkedIn", "https://www.linkedin.com/in/gabriel-ntwari/"],
+                ["GitHub", "https://github.com/gabrielntwari"],
+                ["X", "https://x.com/ntwari_gabriel"],
+              ].map(([label, url]) => (
+                <a
+                  key={label}
+                  href={url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {label}
+                  <ArrowUpRight />
+                </a>
+              ))}
+            </div>
+            <div>
+              <h3>RwandaJobs V2</h3>
+              <a href={origin + "/alerts"}>Manage alerts</a>
+              <a href={origin + "/"}>Classic dashboard</a>
+              <button onClick={() => window.scrollTo(0, 0)}>
+                Back to top <ArrowUp />
+              </button>
+            </div>
+          </div>
+          <div className="rights">
+            <span>
+              © {new Date().getUTCFullYear()} Rwanda Jobs Portal. All rights
+              reserved.
+            </span>
+            <span>Built by Gabriel Ntwari</span>
+          </div>
+        </div>
+      </footer>
     </>
   );
 }

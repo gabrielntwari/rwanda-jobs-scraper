@@ -32,6 +32,11 @@ const { chromium } = require("playwright"),
         assert.ok(
           await page.evaluate(() => document.body.scrollWidth <= innerWidth),
         );
+        const footer = page.getByRole("contentinfo");
+        assert.match(await footer.innerText(), /© [0-9]{4} Rwanda Jobs Portal/);
+        assert.equal(await footer.locator("a").count(), 8);
+        await footer.getByRole("button", { name: "Back to top" }).click();
+        await page.waitForFunction(() => window.scrollY === 0);
         console.log(width, name, await page.locator("section").innerText());
       }
       await page.close();
