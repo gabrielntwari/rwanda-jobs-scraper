@@ -19,7 +19,7 @@ body {
   width: min(93%, 1740px);
   margin: auto;
 }
-svg {
+svg:where(.lucide) {
   width: 17px;
   height: 17px;
   flex: none;

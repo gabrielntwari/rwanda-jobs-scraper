@@ -62,6 +62,16 @@ const { chromium } = require("playwright"),
         assert.ok(
           await page.evaluate(() => document.body.scrollWidth <= innerWidth),
         );
+        if (name === "Market insights") {
+          await page.waitForFunction(() => {
+            const plots = document.querySelectorAll('.charts [role="img"]');
+            return plots.length === 7 && [...plots].every(plot => {
+              const svg = plot.querySelector("svg");
+              return svg && svg.clientWidth >= plot.clientWidth - 1 &&
+                svg.clientHeight >= 230 && svg.querySelector("text");
+            });
+          });
+        }
         const footer = page.getByRole("contentinfo");
         assert.match(await footer.innerText(), /© [0-9]{4} Rwanda Jobs Portal/);
         assert.equal(await footer.locator("a").count(), 8);
