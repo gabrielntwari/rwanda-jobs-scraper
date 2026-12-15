@@ -7,11 +7,12 @@ import time
 from datetime import date, datetime, timezone
 from urllib.parse import parse_qs, quote, urljoin, urlsplit
 
-from urllib3.exceptions import ConnectTimeoutError, ReadTimeoutError
+from urllib3.exceptions import HTTPError, ConnectTimeoutError, ReadTimeoutError
 import pandas as pd
 from bs4 import BeautifulSoup
 from discover import read_page, records
 import public_portals
+from quality import stated_deadline, experience
 
 LOCAL = re.compile(r'\b(Rwanda|Kigali)\b', re.I)
 
@@ -512,6 +513,31 @@ def parse(feed, data):
     return list(rows.values())
 
 
+def icims_details(rows, cache):
+    for row in rows:
+        row['experience_years'] = ''
+        url = row['source_url']
+        if not re.fullmatch(r'/jobs/\d+/[^/]+/job/?',urlsplit(url).path):
+            continue
+        try:
+            final, code, body, _ = read_page(url+'?in_iframe=1',cache)
+        except (PermissionError,HTTPError,ValueError):
+            break
+        if code in (403,429):
+            break
+        if code != 200 or urlsplit(final).path != urlsplit(url).path:
+            continue
+        blocks = BeautifulSoup(body,'html.parser').select('.iCIMS_InfoMsg_Job')
+        text = ' '.join(b.get_text(' ',strip=True) for b in blocks)
+        if text:
+            row['description'] = text[-12000:]
+            row['experience_years'] = experience(text)
+            end = stated_deadline(text)
+            if pd.notna(end):
+                row['deadline'] = end.date().isoformat()
+    return rows
+
+
 def collect(feed, saving=False, policy_cache=None):
     url = feed['url']
     if feed['parser']=='rightseat':
@@ -544,7 +570,7 @@ def collect(feed, saving=False, policy_cache=None):
             nxt = next((a for a in soup.select('a[href*="pr="]')
                         if 'invisible' not in a.get('class',[]) and a.get_text(strip=True).startswith('Next page')),None)
             if not nxt:
-                return list(combined.values())
+                return icims_details(list(combined.values()),cache)
             dest = urljoin(final,nxt['href'])
             if (urlsplit(dest)[:3]!=urlsplit(final)[:3] or
                     parse_qs(urlsplit(dest).query).get('pr')!=[str(page+1)]):
@@ -636,7 +662,7 @@ def save(feed, rows, error, direct):
             run = db.start_run(key)
             db.complete_run(run,0,0,0,error)
             return 0
-        if key == 'rightseat':
+        if key == 'rightseat' or feed.get('parser') == 'icims':
             # Later runs can fill in previously rate-limited details.
             for row in rows:
                 if row['description']:

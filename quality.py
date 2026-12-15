@@ -179,6 +179,7 @@ def reviewed(frame, employers):
     df = standardize(df)
     for field in ('posted_date','deadline'):
         df[field] = pd.to_datetime(df[field],errors='coerce')
+    enrich_details(df)
     conflict = df.deadline.dt.normalize() < df.posted_date.dt.normalize()
     if 'evidence' in df:
         for i in df.index[conflict]:
@@ -214,7 +215,7 @@ def named_employer(text):
 def stated_deadline(text):
     dates = set()
     for match in re.finditer(
-            r'\b(?:application deadline|deadline for applications|closing date|deadline)\s*[:\-]?\s*'
+            r'\b(?:application deadline|deadline for applications|closing date|deadline)\s*(?:is\s+)?[:\-]?\s*'
             r'(\d{1,2} [A-Za-z]{3,9} \d{4}|[A-Za-z]{3,9} \d{1,2},? \d{4}|\d{4}-\d{2}-\d{2})\b',
             clean(text),re.I):
         value = pd.to_datetime(match[1],errors='coerce')
@@ -234,3 +235,49 @@ def listing_dates(frame):
 def recent_undated(frame, today):
     start, cutoff = listing_dates(frame)
     return start.le(today) & cutoff.gt(today)
+
+
+# Verified excerpts for older card-only records. Scope by URL and collection
+# period so a future posting using the same slug cannot inherit old dates.
+_VERIFIED = {
+    'https://careers-chai.icims.com/jobs/15690/associate%2c-data-science/job',
+    'https://untalent.org/jobs/associate-data-science',
+}
+_EXPERIENCE = re.compile(
+    r'(?<![\d.,-])([1-9]\d?)(?:\s*(?:-|–|—|to)\s*([1-9]\d?)|(\+))?\s+years?'
+    r"(?:['’]s?)?\s+(?:of\s+)?(?:(?:relevant|professional|related|work|working|practical|progressive|prior)\s+){0,4}experience\b", re.I)
+
+
+def experience(text):
+    values = set()
+    for m in _EXPERIENCE.finditer(text):
+        low, high, plus = m.groups()
+        if int(low) <= int(high or low) <= 50:
+            values.add(low + ('–'+high if high else plus or ''))
+    return next(iter(values)) if len(values)==1 else ''
+
+
+def enrich_details(df):
+    if 'experience_years' not in df:
+        df['experience_years'] = ''
+    df['experience_years'] = df.experience_years.astype(object)
+    evidence = df.get('evidence', pd.Series('',index=df.index)).fillna('')
+    for i, url, company, title, kind in df[['source_url','company','title','category']].itertuples():
+        text = evidence.at[i]
+        chai = 'clinton health access initiative' in company.casefold()
+        if chai and url in _VERIFIED and title.casefold() == 'associate, data science':
+            if str(df.at[i,'scraped_at'])[:10] <= '2026-12-15':
+                text += ' 5–8 years of professional experience. The deadline for applications is October 12, 2026.'
+        if pd.isna(df.at[i,'deadline']) and text:
+            deadline = stated_deadline(text)
+            if pd.notna(deadline):
+                df.at[i,'deadline'] = deadline
+        if kind == 'Tender':
+            continue
+        if not df.at[i,'sector']:
+            if chai:
+                df.at[i,'sector'] = 'Healthcare'
+            elif re.search(r'\bdata (science|scientist|analyst|analytics|engineer)\b',title,re.I):
+                df.at[i,'sector'] = 'Data Science & Analytics'
+        if text and not clean(df.at[i,'experience_years']):
+            df.at[i,'experience_years'] = experience(text)

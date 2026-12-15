@@ -520,7 +520,11 @@ export default function Home() {
                     <footer>
                       <div className="detail">
                         {archive ? (
-                          <span>Archived · Listed {r.listed || r.added}</span>
+                          <span>
+                            {r.deadline
+                              ? "Archived · Deadline " + r.deadline.slice(0, 10)
+                              : "Archived · Listed " + (r.listed || r.added)}
+                          </span>
                         ) : (
                           <Deadline value={r.deadline} now={now} />
                         )}

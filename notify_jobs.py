@@ -29,7 +29,7 @@ def fingerprint(row):
 def candidates(cur):
     cur.execute("""SELECT title, company, source, sector, district, location_raw, employment_type,
         education_level, posted_date, deadline, is_active, source_url, scraped_at,
-        left(description,1200) AS evidence FROM jobs
+        left(description,1200) || ' ' || right(description,5000) AS evidence FROM jobs
         WHERE is_active AND scraped_at >= (SELECT min(since) FROM job_alerts.accounts WHERE (verified AND enabled) OR push_sub IS NOT NULL OR tg_chat IS NOT NULL)
         ORDER BY scraped_at DESC""")
     rows = cur.fetchall()

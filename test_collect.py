@@ -97,6 +97,15 @@ class PrivateEmployers(unittest.TestCase):
         self.assertEqual(parse(feeds['primeinsurance'],card)[0]['deadline'],'2099-05-09')
         self.assertEqual(parse(feeds['primeinsurance'],card.replace('</td></tr>',' Closed</td></tr>')),[])
 
+    def test_icims_requirements(self):
+        from collect import icims_details
+        url = 'https://careers-chai.icims.com/jobs/123/analyst/job'
+        html = '<div class="iCIMS_InfoMsg_Job">5–8 years of professional experience. The deadline for applications is <b>October 12, 2026</b>.</div>'
+        with patch('collect.read_page',return_value=(url,200,html,{})):
+            row = icims_details([dict(source_url=url)],{})[0]
+        self.assertEqual(row['experience_years'],'5–8')
+        self.assertEqual(row['deadline'],'2026-10-12')
+
     def test_chai(self):
         card = '<li class="iCIMS_JobCardItem"><div class="title"><a href="/jobs/1">Descriptive Job Title Analyst</a></div><dt>Primary Job Location : Country</dt><dd>Rwanda</dd></li>'
         self.assertEqual(parse(feeds['chaiglobal'],card)[0]['title'],'Analyst')
