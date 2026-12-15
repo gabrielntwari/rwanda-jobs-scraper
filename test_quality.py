@@ -13,6 +13,19 @@ class QualityTests(unittest.TestCase):
             self.assertEqual(category(title, "Internship"), "Tender")
         self.assertEqual(category("Procurement Officer", "Full time"), "Employment")
 
+    def test_missing_sectors(self):
+        from quality import enrich_details
+        titles = ['Manager, Data Systems & IT','Compliance and data security analyst',
+                  'Rwanda Data Audit Supervisor','Data and Reporting Analyst',
+                  'Database Admnistrator','WASH GIS & Data Officer',
+                  'Lead, Data Governance & AI Assurance','Project Lead','Data Engineer']
+        frame=pd.DataFrame(dict(title=titles,company='Example',category='Employment',
+                                source_url='',deadline=pd.NaT,sector=['']*8+['Agriculture']))
+        enrich_details(frame)
+        self.assertEqual(frame.sector.tolist(),['IT','Cybersecurity','Data Science & Analytics',
+            'Data Science & Analytics','IT','Data Science & Analytics','Data Science & Analytics','','Agriculture'])
+        self.assertEqual(frame.sector_basis.tolist(),['title']*7+['',''])
+
     def test_types(self):
         for title,expected in [
             ('Procurement Officer','Employment'), ('Invitation for bids','Tender'),

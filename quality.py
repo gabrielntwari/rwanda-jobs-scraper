@@ -257,7 +257,34 @@ def experience(text):
     return next(iter(values)) if len(values)==1 else ''
 
 
+# Match specific job functions before broader terms. Never replace source labels.
+_TITLE_SECTORS = [(label, re.compile(r'\b(?:' + pattern + r')\b', re.I))
+                  for label, pattern in [
+    ('Cybersecurity', r'(?:data|information|cyber|network|cloud|application) security|cybersecurity'),
+    ('Healthcare', r'biobank|radiologist|mhealth|public health|clinical|medical|physician|nurse|nursing|pharmacist|midwife|epidemiologist|hospital|health systems?|medicine'),
+    ('IT', r'database|data (?:cent(?:er|re)|systems?)|information (?:technology|systems)|ICT|IT (?:manager|support|specialist|officer|administrator)|systems? administrator|devops|(?:software|cloud|network|frontend|backend|full.stack|infrastructure) (?:developer|engineer(?:ing)?|architect)|web developer'),
+    ('Data Science & Analytics', r'(?:master |central )?data (?:science|scientists?|analysts?|analytics|engineer(?:ing|s)?|audit|governance|steward|management|quality|officer|integration|and (?:reporting|integration|analytics)|visuali[sz]ation)|gis|machine learning|business intelligence|statistician'),
+    ('Administration', r'data entry|administrative assistant|receptionist|office administrator'),
+    ('Monitoring, Evaluation and Learning', r'monitoring (?:and )?evaluation|MEL (?:officer|manager|specialist|advisor)|MEAL (?:officer|manager|specialist)|M&E'),
+    ('Finance', r'finance|financial|accountants?|accounting|internal audit|auditor|treasury|tax advisor'),
+    ('HR', r'human resources?|HR (?:officer|manager|specialist|business partner)|recruiter|talent acquisition|payroll'),
+    ('Education', r'teacher|lecturer|professor|education|school principal|teaching assistant'),
+    ('Agriculture', r'agricultur(?:e|al)|agronom(?:y|ist)|agribusiness|livestock|farming'),
+    ('Procurement & Logistics', r'procurement|supply chain|logistics|warehouse|fleet manager'),
+    ('Sales & Marketing', r'sales|marketing|business development|brand manager'),
+    ('Communications', r'communications|public relations|journalist|media relations'),
+    ('Engineering', r'(?:civil|electrical|mechanical|structural|construction) engineer(?:ing)?'),
+    ('Legal', r'legal (?:counsel|advisor|officer|manager)|lawyer|attorney'),
+]]
+
+
+def title_sector(title):
+    text = re.sub(r'[,\s]+', ' ', title)
+    return next((label for label, pattern in _TITLE_SECTORS if pattern.search(text)), '')
+
+
 def enrich_details(df):
+    df['sector_basis'] = ''
     if 'experience_years' not in df:
         df['experience_years'] = ''
     df['experience_years'] = df.experience_years.astype(object)
@@ -277,7 +304,11 @@ def enrich_details(df):
         if not df.at[i,'sector']:
             if chai:
                 df.at[i,'sector'] = 'Healthcare'
-            elif re.search(r'\bdata (science|scientist|analyst|analytics|engineer)\b',title,re.I):
-                df.at[i,'sector'] = 'Data Science & Analytics'
+                df.at[i,'sector_basis'] = 'employer'
+            else:
+                sector = title_sector(title)
+                if sector:
+                    df.at[i,'sector'] = sector
+                    df.at[i,'sector_basis'] = 'title'
         if text and not clean(df.at[i,'experience_years']):
             df.at[i,'experience_years'] = experience(text)

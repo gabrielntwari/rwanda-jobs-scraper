@@ -35,6 +35,8 @@ def register(server, jobs, visible, collapse, labels, sources):
                 df['listed'] = start.dt.strftime('%Y-%m-%d')
                 df['archive_at'] = cutoff.dt.strftime('%Y-%m-%dT00:00:00+02:00')
                 df['experience'] = df.experience_years.map(clean)
+                if 'sector_basis' in df:
+                    columns.append('sector_basis')
                 columns += ['listed','archive_at','experience']
                 df['deadline'] = df.deadline.dt.strftime('%Y-%m-%dT%H:%M:%S+02:00')
                 columns += ['title','deadline','source_url']

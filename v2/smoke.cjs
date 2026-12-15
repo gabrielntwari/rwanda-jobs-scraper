@@ -15,13 +15,24 @@ const { chromium } = require("playwright"),
         await page.route("**/api/jobs", async (route) => {
           const response = await route.fetch();
           const json = await response.json();
-          json.rows[0].deadline = "2026-12-14T23:07:59+02:00";
+          json.rows[1].deadline = "2026-12-14T23:07:59+02:00";
           await route.fulfill({ json });
         });
       }
       await page.goto(process.env.SITE || "http://127.0.0.1:8511/v2/");
       await page.locator("article h3").first().waitFor();
       if (!process.env.SITE) {
+        const sort = page.getByLabel("Sort");
+        assert.equal(await sort.inputValue(), "Closing soon");
+        assert.equal(
+          await page.locator(".job").first().locator("time").count(),
+          1,
+        );
+        await sort.selectOption("Newest first");
+        assert.equal(
+          await page.locator(".job").first().locator("time").count(),
+          0,
+        );
         await page.getByText("Closes in 13h 7m").waitFor();
         await page.clock.fastForward(60000);
         await page.getByText("Closes in 13h 6m").waitFor();
@@ -35,6 +46,7 @@ const { chromium } = require("playwright"),
         await page.getByLabel("All sources").selectOption("Zero");
         await page.getByText(/No matches/).waitFor();
         await page.getByText("Reset").click();
+        assert.equal(await sort.inputValue(), "Closing soon");
       }
       for (const name of [
         "Find jobs",

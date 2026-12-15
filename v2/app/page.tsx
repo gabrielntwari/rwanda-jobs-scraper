@@ -99,7 +99,7 @@ export default function Home() {
     [filters, set] = useState<Row>({}),
     [limit, show] = useState(24),
     [refresh, retry] = useState(0),
-    [sort, order] = useState("Newest first");
+    [sort, order] = useState("Closing soon");
   const [expanded, expand] = useState(false);
   const [saved, save] = useState<string[]>([]);
   const [onlySaved, only] = useState(false);
@@ -126,7 +126,7 @@ export default function Home() {
     search("");
     set({});
     show(24);
-    order("Newest first");
+    order("Closing soon");
   }
   useEffect(() => {
     if ("serviceWorker" in navigator)
@@ -134,7 +134,7 @@ export default function Home() {
   }, []);
   useEffect(() => {
     const ctrl = new AbortController(),
-      key = "rw2:feed2:" + page;
+      key = "rw2:feed3:" + page;
     setStatus("Loading…");
     try {
       const old = localStorage.getItem(key);
@@ -503,6 +503,7 @@ export default function Home() {
                       <span>
                         <Tags />
                         Sector · {r.sector || "Not specified"}
+                        {r.sector_basis ? " (inferred)" : ""}
                       </span>
                       {r.category !== "Tender" && (
                         <span>
