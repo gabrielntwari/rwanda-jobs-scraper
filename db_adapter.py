@@ -101,6 +101,19 @@ class SupabaseAdapter:
                 # uniqueness on BOTH columns, and ON CONFLICT (id) alone
                 # doesn't protect against a duplicate_hash collision)
                 if self._job_exists(row['id']):
+                    # Only exact RSS dates may correct rounded JobsKazi page labels.
+                    if source == 'jobskazi':
+                        value = df.attrs.get('jobskazi_rss_dates', {}).get(row['source_url'])
+                        posted = self._to_date(value)
+                        if posted:
+                            self.cursor.execute("""
+                                UPDATE jobs SET posted_date = %s
+                                WHERE id = %s AND source = 'jobskazi' AND source_url = %s
+                                  AND posted_date IS DISTINCT FROM %s::date
+                            """, (posted, row['id'], row['source_url'], posted))
+                            if self.cursor.rowcount:
+                                stats['updated'] += 1
+                                continue
                     stats['skipped'] += 1
                     continue
 

@@ -809,6 +809,7 @@ class JobScraper:
 
         # Step 1: collect stubs via 3-tier fallback
         stubs = self._get_stubs_via_rss()
+        rss_dates = {s["source_url"]: s["posted_date"] for s in stubs if s["posted_date"]}
         if stubs:
             logger.info(f"Tier 1 (RSS) -> {len(stubs)} stubs")
         else:
@@ -848,6 +849,7 @@ class JobScraper:
                     logger.warning(f"Detail fetch error: {e}")
 
         df = pd.DataFrame(records)
+        df.attrs["jobskazi_rss_dates"] = rss_dates
 
         elapsed = time.time() - t0
         logger.info(f"Scrape complete in {elapsed:.1f}s - {len(df)} jobs")

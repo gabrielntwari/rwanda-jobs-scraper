@@ -10,6 +10,23 @@ class ScraperTests(unittest.TestCase):
         self.assertIsNone(infer_field("international internet attachment", contracts))
         self.assertEqual(infer_field("Marketing internship", contracts), "Internship")
 
+    def test_jobskazi_feed(self):
+        scraper = runner.JobsKaziScraper(request_delay=0)
+        xml = b"""<rss xmlns:job_listing="urn:job"><channel><item>
+          <title>Protection Officer</title><link>https://rw.jobskazi.com/job/officer/</link>
+          <pubDate>Tue, 01 Dec 2026 09:41:23 +0000</pubDate>
+          <job_listing:company>UNHCR</job_listing:company>
+          <job_listing:location>Kigali (Rwanda)</job_listing:location>
+          <job_listing:job_type>Contract, Full Time</job_listing:job_type>
+        </item></channel></rss>"""
+        scraper.session.get = Mock(side_effect=[Mock(content=b"<html/>",headers={}), Mock(content=xml)])
+        stub, = scraper._get_stubs_via_rss()
+        record = scraper._build_record(stub, {"posted_date_raw":"posted 2 weeks ago"})
+        self.assertEqual(record["company"], "UNHCR")
+        self.assertEqual(record["posted_date"], "on 01-12-2026")
+        self.assertEqual(record["employment_type"], "Full-time")
+        self.assertFalse(record["deadline"])
+
     def test_jobnziza_homepage(self):
         scraper = runner.JobNzizaScraper()
         page = BeautifulSoup("""
