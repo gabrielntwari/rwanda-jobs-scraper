@@ -1,0 +1,62 @@
+name: Publish Cloudflare data
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["Rwanda Jobs Scraper", "Rwanda employer and portal feeds"]
+    branches: [main]
+    types: [completed]
+  schedule:
+    - cron: '12 * * * *'
+permissions:
+  contents: read
+concurrency: publish-public-feeds
+jobs:
+  export:
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: requirements_render.txt
+      - run: pip install -r requirements_render.txt
+      - run: python export_public.py public-output
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: feeds
+          path: public-output/*.json
+          retention-days: 1
+  publish:
+    needs: export
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/download-artifact@v4
+        with:
+          name: feeds
+          path: feeds
+      - name: Atomically update the public data branch
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          export GIT_INDEX_FILE="$RUNNER_TEMP/feed-index"
+          git add -f feeds/{jobs,insights,sources,archive}.json
+          parent=()
+          if git ls-remote --exit-code origin refs/heads/public-feeds >/dev/null; then
+            git fetch --depth=1 origin refs/heads/public-feeds
+            parent=(-p FETCH_HEAD)
+          fi
+          commit=$(git commit-tree "$(git write-tree)" "${parent[@]}" -m 'Refresh public listings')
+          git push origin "$commit:refs/heads/public-feeds"
