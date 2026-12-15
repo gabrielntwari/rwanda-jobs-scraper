@@ -513,6 +513,45 @@ def parse(feed, data):
     return list(rows.values())
 
 
+def bamboo_details(row, body):
+    """Use the public job description only when it matches the listed opening."""
+    payload = json.loads(body)
+    job = payload.get('result', {}).get('jobOpening') or {}
+    link = job.get('jobOpeningShareUrl') or ''
+    if link.rstrip('/') != row['source_url'].rstrip('/') or job.get('jobOpeningStatus') != 'Open':
+        return False
+    text = BeautifulSoup(job.get('description') or '', 'html.parser').get_text(' ', strip=True)
+    row['posted_date'] = day(job.get('datePosted'))
+    row['experience_years'] = experience(text)
+    row['description'] = text[-12000:]
+    deadline = stated_deadline(text)
+    if pd.notna(deadline):
+        row['deadline'] = deadline.date().isoformat()
+    return True
+
+
+def bamboo_rows(rows, cache):
+    for row in rows:
+        row.update(sector='', experience_years='')
+    for row in rows:
+        url = row['source_url']
+        if not re.fullmatch(r'/careers/\d+', urlsplit(url).path):
+            continue
+        try:
+            final, code, body, _ = read_page(url+'/detail', cache)
+            if code in (403,429):
+                break
+            if code == 200 and final == url+'/detail':
+                bamboo_details(row, body)
+        except (PermissionError,HTTPError) as exc:
+            print('BambooHR detail collection paused:',type(exc).__name__)
+            break
+        except (ValueError,AttributeError,TypeError):
+            continue
+    print('BambooHR details:',sum(bool(r['description']) for r in rows),'of',len(rows))
+    return rows
+
+
 def unjobnet_details(row, body):
     """Read only the requested post, excluding recommendations and portal expiry."""
     soup = BeautifulSoup(body, 'html.parser')
@@ -669,6 +708,8 @@ def collect(feed, saving=False, policy_cache=None):
             if code!=200:
                 raise PermissionError(f'HTTP {code}')
         raise ValueError('Pagination limit')
+    if feed['parser']=='bamboo':
+        return bamboo_rows(parse(feed,data),cache)
     if feed['parser']=='unjobnet':
         return unjobnet_rows(parse(feed,data),cache)
     if feed['parser'] not in ('ngo','untalent'):
@@ -711,9 +752,9 @@ def save(feed, rows, error, direct):
             run = db.start_run(key)
             db.complete_run(run,0,0,0,error)
             return 0
-        if key == 'unjobnet':
+        if key == 'unjobnet' or feed.get('parser') == 'bamboo':
             for row in rows:
-                if not row['posted_date']:
+                if not row['posted_date'] and not row['description']:
                     continue
                 db.cursor.execute("""
                     UPDATE jobs SET posted_date=COALESCE(posted_date,%s::date),
@@ -722,12 +763,12 @@ def save(feed, rows, error, direct):
                         experience_years=COALESCE(NULLIF(experience_years,''),%s),
                         description=COALESCE(NULLIF(description,''),%s)
                     WHERE source=%s AND source_url=%s AND
-                        (posted_date IS NULL OR (deadline IS NULL AND %s::date IS NOT NULL)
+                        ((posted_date IS NULL AND %s::date IS NOT NULL) OR (deadline IS NULL AND %s::date IS NOT NULL) OR (COALESCE(description,'')='' AND %s<>'')
                         OR (COALESCE(sector,'')='' AND %s<>'')
                         OR (COALESCE(experience_years,'')='' AND %s<>''))
-                    """,(row['posted_date'],row['deadline'] or None,row['sector'],
+                    """,(row['posted_date'] or None,row['deadline'] or None,row['sector'],
                          row['experience_years'],row['description'],key,row['source_url'],
-                         row['deadline'] or None,row['sector'],row['experience_years']))
+                         row['posted_date'] or None,row['deadline'] or None,row['description'],row['sector'],row['experience_years']))
         if key == 'rightseat' or feed.get('parser') == 'icims':
             # Later runs can fill in previously rate-limited details.
             for row in rows:

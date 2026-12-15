@@ -59,6 +59,22 @@ class TestCollection(unittest.TestCase):
         body = '<h3>IT Intern</h3><h4>Kigali, Rwanda</h4><h3>Designer</h3><h4>Kigali, Rwanda</h4>'
         self.assertEqual(len(parse(feeds['unitech'],body)),2)
 
+    def test_bamboo_public_detail(self):
+        from collect import bamboo_details
+        url='https://sparkmicrogrants.bamboohr.com/careers/180'
+        row=dict(source_url=url,deadline='')
+        job=dict(jobOpeningShareUrl=url,jobOpeningStatus='Open',datePosted='2026-10-05',
+                 description='<p>Minimum of 7 years’ experience in database management systems.</p><p>Closing date for applications: On a rolling basis.</p>')
+        def parse_detail():
+            return bamboo_details(row,json.dumps(dict(result=dict(jobOpening=job))))
+        self.assertTrue(parse_detail())
+        self.assertEqual((row['experience_years'],row['posted_date'],row['deadline']),('7+','2026-10-05',''))
+        job.update(description="At least 4 years of work experience. Closing date for applications: 31 January 2027")
+        self.assertTrue(parse_detail())
+        self.assertEqual((row['experience_years'],row['deadline']),('4+','2027-01-31'))
+        job.update(jobOpeningShareUrl=url+'1')
+        self.assertFalse(parse_detail())
+
     def test_bamboo(self):
         jobs = [{'id':1,'jobOpeningName':'Engineer','location':{'city':'Kigali'}},
                 {'id':2,'jobOpeningName':'Manager','location':{'city':'Accra'}}]

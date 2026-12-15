@@ -319,7 +319,7 @@ def named_employer(text):
 def stated_deadline(text):
     dates = set()
     for match in re.finditer(
-            r'\b(?:application deadline|deadline for applications|closing date|deadline)\s*(?:is\s+)?[:\-]?\s*'
+            r'\b(?:application deadline|deadline for applications|closing date(?: for applications)?|deadline)\s*(?:is\s+)?[:\-]?\s*'
             r'(\d{1,2} [A-Za-z]{3,9} \d{4}|[A-Za-z]{3,9} \d{1,2},? \d{4}|\d{4}-\d{2}-\d{2})\b',
             clean(text),re.I):
         value = pd.to_datetime(match[1],errors='coerce')
@@ -357,7 +357,8 @@ def experience(text):
     for m in _EXPERIENCE.finditer(text):
         low, high, plus = m.groups()
         if int(low) <= int(high or low) <= 50:
-            values.add(low + ('–'+high if high else plus or ''))
+            minimum = re.search(r'\b(?:minimum(?: of)?|at least|no less than)\s*$',text[max(0,m.start()-24):m.start()],re.I)
+            values.add(low + ('–'+high if high else '+' if plus or minimum else ''))
     return next(iter(values)) if len(values)==1 else ''
 
 
