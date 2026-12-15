@@ -35,7 +35,13 @@ export default function Chart({
           type: "bar",
           data: data.map((x) => x[1]),
           barMaxWidth: 16,
-          itemStyle: { color: "#008579", borderRadius: 4 },
+          itemStyle: {
+            color:
+              title.includes("locations") || title.includes("employers")
+                ? "#5276ba"
+                : "#008579",
+            borderRadius: 4,
+          },
           label: { show: true, position: "right" },
         },
       ],

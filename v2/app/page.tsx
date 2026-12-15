@@ -1,5 +1,26 @@
 "use client";
 import { useEffect, useState } from "react";
+import {
+  BriefcaseBusiness,
+  ChartNoAxesCombined,
+  Layers,
+  Bookmark,
+  Bell,
+  Search,
+  RotateCcw,
+  RefreshCw,
+  ArrowUpRight,
+  MapPin,
+  Building2,
+  CalendarDays,
+  ChevronDown,
+  Tags,
+  Globe2,
+  SlidersHorizontal,
+  ArrowDownWideNarrow,
+  GraduationCap,
+  FileText,
+} from "lucide-react";
 import dynamic from "next/dynamic";
 const Chart = dynamic(() => import("./chart"), { ssr: false });
 const origin = "https://rwanda-jobs-scraper.onrender.com";
@@ -29,6 +50,9 @@ const fmt = new Intl.DateTimeFormat("en-GB", {
   year: "numeric",
   timeZone: "Africa/Kigali",
 });
+function savedKey(r: Row) {
+  return JSON.stringify([r.source_url, r.title, r.company]);
+}
 export default function Home() {
   const [page, setPage] = useState<Page>("jobs"),
     [feed, setFeed] = useState<Feed>(),
@@ -38,7 +62,29 @@ export default function Home() {
     [limit, show] = useState(24),
     [refresh, retry] = useState(0),
     [sort, order] = useState("Newest first");
+  const [expanded, expand] = useState(false);
+  const [saved, save] = useState<string[]>([]);
+  const [onlySaved, only] = useState(false);
+  const [warning, warn] = useState("");
+  useEffect(() => {
+    try {
+      const a = JSON.parse(localStorage.getItem("rw2:saved") || "[]");
+      if (Array.isArray(a)) save(a);
+    } catch {}
+  }, []);
+  function toggle(url: string) {
+    const next = saved.includes(url)
+      ? saved.filter((x) => x !== url)
+      : [...saved, url];
+    save(next);
+    try {
+      localStorage.setItem("rw2:saved", JSON.stringify(next));
+    } catch {
+      warn("Saved for this session only.");
+    }
+  }
   function reset() {
+    only(false);
     search("");
     set({});
     show(24);
@@ -88,6 +134,7 @@ export default function Home() {
   );
   const results = rows.filter(
     (r) =>
+      (!onlySaved || saved.includes(savedKey(r))) &&
       Object.entries(filters).every(([k, v]) => !v || r[k] === v) &&
       [r.title, r.company, r.Source]
         .join(" ")
@@ -106,7 +153,10 @@ export default function Home() {
       <header>
         <div className="wrap">
           <strong>
-            Rwanda<span>Jobs</span> <small>V2</small>
+            <i>
+              <BriefcaseBusiness size={22} />
+            </i>
+            Rwanda<span>Jobs</span>
           </strong>
           <nav>
             {(Object.keys(pages) as Page[]).map((p) => (
@@ -121,97 +171,176 @@ export default function Home() {
                   }
                 }}
               >
+                {p === "jobs" ? (
+                  <BriefcaseBusiness />
+                ) : p === "sources" ? (
+                  <Layers />
+                ) : (
+                  <ChartNoAxesCombined />
+                )}
                 {pages[p]}
               </button>
             ))}
           </nav>
-          <a href={origin + "/alerts"}>My alerts ↗</a>
-          <a href={origin + "/"}>V1</a>
+          <button
+            className="saved"
+            title="Saved on this device"
+            aria-pressed={onlySaved}
+            onClick={() => {
+              if (!jobs) {
+                setFeed(undefined);
+                setPage("jobs");
+              }
+              reset();
+              only(!onlySaved);
+            }}
+          >
+            <Bookmark /> Saved {saved.length || ""}
+          </button>
+          <a className="alerts" href={origin + "/alerts"}>
+            <Bell /> My alerts
+          </a>
         </div>
       </header>
       <main className="wrap">
         <section>
-          <div>
-            <h1>{jobs ? "Find your next opportunity" : pages[page]}</h1>
-            {feed && (
-              <div>
-                {rows.length.toLocaleString()}{" "}
-                {jobs
-                  ? "open listings"
-                  : sources
-                    ? "tracked sources"
-                    : "historical listings including closed opportunities"}
-              </div>
+          <h1>
+            {jobs ? (
+              <>
+                Find your next <em>opportunity</em>
+              </>
+            ) : (
+              pages[page]
             )}
-          </div>
-          <input
-            type="search"
-            aria-label="Search"
-            placeholder={
-              sources
-                ? "Search sources…"
-                : jobs
-                  ? "Search job titles or employers…"
-                  : "Search employers…"
-            }
-            value={q}
-            onChange={(e) => {
-              search(e.target.value);
-              show(24);
-            }}
-          />
+          </h1>
+          {!jobs && (
+            <p>
+              {sources
+                ? "Collection status across job boards and employers"
+                : "All recorded listings, including closed opportunities"}
+            </p>
+          )}
+          <label className="search">
+            <Search />{" "}
+            <input
+              type="search"
+              aria-label="Search"
+              placeholder={
+                sources
+                  ? "Search sources…"
+                  : jobs
+                    ? "Search job titles or employers…"
+                    : "Search employers…"
+              }
+              value={q}
+              onChange={(e) => {
+                search(e.target.value);
+                show(24);
+              }}
+            />
+          </label>
         </section>
-        <div className="filters">
+        <div className="filters" data-expanded={expanded}>
+          <button
+            className="showfilters"
+            aria-expanded={expanded}
+            onClick={() => expand(!expanded)}
+          >
+            <SlidersHorizontal /> Filters{" "}
+            {Object.values(filters).filter(Boolean).length || ""}
+            <ChevronDown />
+          </button>
           {Object.entries(fields).map(([k, label]) => {
             const counts = new Map(tally(rows, k));
             return (
-              <select
-                key={k}
-                aria-label={label}
-                value={filters[k] || ""}
-                onChange={(e) => {
-                  set({ ...filters, [k]: e.target.value });
-                  show(24);
-                }}
-              >
-                <option value="">{label}</option>
-                {Array.from(
-                  new Set([
-                    ...counts.keys(),
-                    ...(k === "source" ? feed?.boards || [] : []),
-                  ]),
-                )
-                  .sort()
-                  .map((v) => (
-                    <option key={v} value={v}>
-                      {v} ({counts.get(v) || 0})
-                    </option>
-                  ))}
-              </select>
+              <label key={k}>
+                {k === "district" ? (
+                  <MapPin />
+                ) : k === "sector" ? (
+                  <Tags />
+                ) : k === "source" ? (
+                  <Globe2 />
+                ) : (
+                  <BriefcaseBusiness />
+                )}
+                <select
+                  aria-label={label}
+                  value={filters[k] || ""}
+                  onChange={(e) => {
+                    set({ ...filters, [k]: e.target.value });
+                    show(24);
+                  }}
+                >
+                  <option value="">{label}</option>
+                  {Array.from(
+                    new Set([
+                      ...counts.keys(),
+                      ...(k === "source" ? feed?.boards || [] : []),
+                    ]),
+                  )
+                    .sort()
+                    .map((v) => (
+                      <option key={v} value={v}>
+                        {v} ({counts.get(v) || 0})
+                      </option>
+                    ))}
+                </select>
+                <ChevronDown />
+              </label>
             );
           })}
+          <button onClick={reset}>
+            <RotateCcw />
+            Reset
+          </button>
+        </div>
+        <div className="bar" role="status">
+          <h2>
+            {onlySaved
+              ? "Saved listings"
+              : jobs
+                ? "Open positions"
+                : sources
+                  ? "Source directory"
+                  : "Market overview"}{" "}
+            {feed && <small>{results.length.toLocaleString()}</small>}
+          </h2>
+          {status}
           {jobs && (
-            <select
-              aria-label="Sort"
-              value={sort}
-              onChange={(e) => order(e.target.value)}
-            >
-              <option>Newest first</option>
-              <option>Closing soon</option>
-            </select>
+            <label>
+              <ArrowDownWideNarrow />
+              <select
+                aria-label="Sort"
+                value={sort}
+                onChange={(e) => order(e.target.value)}
+              >
+                <option>Newest first</option>
+                <option>Closing soon</option>
+              </select>
+              <ChevronDown />
+            </label>
           )}
-          <button onClick={reset}>Reset</button>
+          <button
+            className="refresh"
+            aria-label="Refresh"
+            title={
+              feed
+                ? "Refresh · Updated " +
+                  new Date(feed.updated * 1000).toLocaleString()
+                : "Refresh"
+            }
+            onClick={() => retry(refresh + 1)}
+          >
+            <RefreshCw />
+          </button>
         </div>
-        <div className="line" role="status">
-          <b>{feed && results.length.toLocaleString() + " results"}</b>
-          <span>
-            {feed &&
-              "Snapshot " +
-                new Date(feed.updated * 1000).toLocaleString() +
-                " · "}
-            {status} <button onClick={() => retry(refresh + 1)}>Refresh</button>
-          </span>
-        </div>
+        {warning}
+        {onlySaved && (
+          <p>
+            Open listings saved on this device. Select the bookmark on any
+            listing to add or remove it.
+          </p>
+        )}
         {feed && !results.length && (
           <article>
             No matches. Try clearing a filter or changing your search.
@@ -222,6 +351,16 @@ export default function Home() {
             <div className="stats">
               {["company", "district", "sector", "source"].map((k, i) => (
                 <article key={k}>
+                  <i>
+                    {
+                      [
+                        <Building2 key="b" />,
+                        <MapPin key="m" />,
+                        <Tags key="t" />,
+                        <Globe2 key="g" />,
+                      ][i]
+                    }
+                  </i>
                   <strong>{tally(results, k).length}</strong>
                   {["Employers", "Locations", "Sectors", "Sources"][i]}
                 </article>
@@ -259,33 +398,96 @@ export default function Home() {
             <div className="grid">
               {results.slice(0, limit).map((r, i) =>
                 sources ? (
-                  <article key={i}>
-                    <span>
-                      {r.Channel} · {r.Visible} open
-                    </span>
+                  <article key={i} className="board">
+                    <div className="line">
+                      <small>
+                        <Globe2 />
+                        {r.Channel}
+                      </small>
+                      <b>{r.Visible} open</b>
+                    </div>
                     <h3>{r.Source}</h3>
-                    {r["Latest record"]} · {r["Run (Kigali)"]}
+                    <footer>
+                      {r["Latest record"]}
+                      <span>{r["Run (Kigali)"]} CAT</span>
+                    </footer>
                   </article>
                 ) : (
-                  <article key={i}>
+                  <article key={i} className="job">
                     <div className="line">
-                      <small>{r.category}</small>
-                      {r.source}
+                      <small data-type={r.category}>
+                        {r.category === "Tender" ? (
+                          <FileText />
+                        ) : r.category === "Internship" ? (
+                          <GraduationCap />
+                        ) : (
+                          <BriefcaseBusiness />
+                        )}
+                        {r.category}
+                      </small>
+                      {r.source_url && (
+                        <button
+                          aria-label={
+                            saved.includes(savedKey(r))
+                              ? "Remove bookmark"
+                              : "Save listing"
+                          }
+                          aria-pressed={saved.includes(savedKey(r))}
+                          onClick={() => toggle(savedKey(r))}
+                        >
+                          <Bookmark />
+                        </button>
+                      )}
                     </div>
                     <h3>{r.title}</h3>
-                    <b>{r.company}</b>
-                    <p>{[r.district, r.sector].filter(Boolean).join(" · ")}</p>
+                    <div className="meta">
+                      {r.company && (
+                        <b>
+                          <Building2 />
+                          {r.company}
+                        </b>
+                      )}
+                      {r.district && (
+                        <span>
+                          <MapPin />
+                          {r.district}
+                        </span>
+                      )}
+                      {r.sector && (
+                        <span>
+                          <Tags />
+                          {r.sector}
+                        </span>
+                      )}
+                    </div>
                     <footer>
-                      {r.deadline
-                        ? "Closes " + fmt.format(new Date(r.deadline))
-                        : "Check deadline at source"}
+                      <div className="detail">
+                        <span>
+                          {r.source === r.company
+                            ? "Employer website"
+                            : r.source}
+                        </span>
+                        <span
+                          className={
+                            r.deadline &&
+                            Date.parse(r.deadline) - Date.now() < 172800000
+                              ? "urgent"
+                              : ""
+                          }
+                        >
+                          <CalendarDays />
+                          {r.deadline
+                            ? "Closes " + fmt.format(new Date(r.deadline))
+                            : "Deadline not listed"}
+                        </span>
+                      </div>
                       {/^https?:\/\//i.test(r.source_url) && (
                         <a
                           target="_blank"
                           rel="noopener noreferrer"
                           href={r.source_url}
                         >
-                          View listing ↗
+                          View listing <ArrowUpRight />
                         </a>
                       )}
                     </footer>
@@ -300,6 +502,12 @@ export default function Home() {
             )}
           </>
         )}
+        <div className="bottom">
+          RwandaJobs V2{" "}
+          <a href={origin + "/"}>
+            Classic dashboard <ArrowUpRight />
+          </a>
+        </div>
       </main>
     </>
   );

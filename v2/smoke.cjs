@@ -17,6 +17,8 @@ const { chromium } = require("playwright"),
           await page.locator("article small").first().innerText(),
           "Tender",
         );
+        if (width < 941)
+          await page.getByRole("button", { name: "Filters" }).click();
         await page.getByLabel("All sources").selectOption("Zero");
         await page.getByText(/No matches/).waitFor();
         await page.getByText("Reset").click();
