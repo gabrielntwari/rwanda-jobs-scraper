@@ -34,7 +34,7 @@ jobs:
           REF: ${{ steps.project.outputs.ref }}
         run: |
           test -n "$SUPABASE_ACCESS_TOKEN" || { echo "::error::Add SUPABASE_ACCESS_TOKEN in Actions secrets"; exit 1; }
-          supabase functions deploy rwanda-accounts --project-ref "$REF" --no-verify-jwt --use-api
+          supabase functions deploy rwanda-accounts --project-ref "$REF" --no-verify-jwt --use-api --yes
           url="https://$REF.supabase.co/functions/v1/rwanda-accounts"
           test "$(curl -fsS --retry 6 --retry-all-errors "$url?health")" = rwanda-accounts-v1
           curl -fsS -D headers "$url" | grep -q 'Create your account'
