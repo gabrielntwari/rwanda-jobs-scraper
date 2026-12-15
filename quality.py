@@ -266,7 +266,7 @@ def enrich_details(df):
         text = evidence.at[i]
         chai = 'clinton health access initiative' in company.casefold()
         if chai and url in _VERIFIED and title.casefold() == 'associate, data science':
-            if str(df.at[i,'scraped_at'])[:10] <= '2026-12-15':
+            if 'scraped_at' in df and str(df.at[i,'scraped_at'])[:10] <= '2026-12-15':
                 text += ' 5–8 years of professional experience. The deadline for applications is October 12, 2026.'
         if pd.isna(df.at[i,'deadline']) and text:
             deadline = stated_deadline(text)

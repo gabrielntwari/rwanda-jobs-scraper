@@ -53,7 +53,8 @@ def main():
     with SupabaseAdapter() as db:
         db.cursor.execute("""
             SELECT title, company, source, sector, district, employment_type,
-                   education_level, posted_date, deadline, is_active, source_url, left(description, 1200) AS evidence
+                   education_level, posted_date, deadline, scraped_at, is_active, source_url,
+                   left(description,1200) || ' ' || right(description,5000) AS evidence
             FROM jobs ORDER BY scraped_at DESC
         """)
         frame = pd.DataFrame(db.cursor.fetchall(), columns=[c[0] for c in db.cursor.description])
