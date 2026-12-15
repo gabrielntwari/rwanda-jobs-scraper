@@ -46,7 +46,8 @@ function tally(rows: Row[], field: string) {
 const criteria = {
   category: "All types",
   district: "All locations",
-  sector: "All sectors",
+  industry: "All industries",
+  job_function: "All job functions",
   source: "All sources",
 };
 const fmt = new Intl.DateTimeFormat("en-GB", {
@@ -134,7 +135,7 @@ export default function Home() {
   }, []);
   useEffect(() => {
     const ctrl = new AbortController(),
-      key = "rw2:feed3:" + page;
+      key = "rw2:feed4:" + page;
     setStatus("Loading…");
     try {
       const old = localStorage.getItem(key);
@@ -261,7 +262,7 @@ export default function Home() {
                   ? "Closed and inactive listings. Listings without deadlines move here after one month."
                   : sources
                     ? "Collection status across job boards and employers"
-                    : "All recorded listings, including closed opportunities"}
+                    : "Distinct listings, including closed opportunities. Industry describes the employer. Job function describes the work."}
               </p>
             )}
           </div>
@@ -301,7 +302,7 @@ export default function Home() {
               <label key={k}>
                 {k === "district" ? (
                   <MapPin />
-                ) : k === "sector" ? (
+                ) : k === "industry" ? (
                   <Tags />
                 ) : k === "source" ? (
                   <Globe2 />
@@ -396,22 +397,28 @@ export default function Home() {
         {page === "insights" && results.length > 0 ? (
           <>
             <div className="stats">
-              {["company", "district", "sector", "source"].map((k, i) => (
-                <article key={k}>
-                  <i>
+              {["company", "district", "industry", "job_function"].map(
+                (k, i) => (
+                  <article key={k}>
+                    <i>
+                      {
+                        [
+                          <Building2 key="b" />,
+                          <MapPin key="m" />,
+                          <Tags key="t" />,
+                          <BriefcaseBusiness key="g" />,
+                        ][i]
+                      }
+                    </i>
+                    <strong>{tally(results, k).length}</strong>
                     {
-                      [
-                        <Building2 key="b" />,
-                        <MapPin key="m" />,
-                        <Tags key="t" />,
-                        <Globe2 key="g" />,
-                      ][i]
+                      ["Employers", "Locations", "Industries", "Job functions"][
+                        i
+                      ]
                     }
-                  </i>
-                  <strong>{tally(results, k).length}</strong>
-                  {["Employers", "Locations", "Sectors", "Sources"][i]}
-                </article>
-              ))}
+                  </article>
+                ),
+              )}
             </div>
             <div className="charts">
               {Object.entries({ ...criteria, company: "", added: "" }).map(
@@ -422,7 +429,8 @@ export default function Home() {
                       [
                         "Listing types",
                         "Top locations",
-                        "Top sectors",
+                        "Top industries",
+                        "Top job functions",
                         "Top sources",
                         "Top employers",
                         "Latest collection dates",
@@ -501,10 +509,15 @@ export default function Home() {
                         </span>
                       )}
                       <span>
-                        <Tags />
-                        Sector · {r.sector || "Not specified"}
-                        {r.sector_basis ? " (inferred)" : ""}
+                        <Building2 />
+                        Industry · {r.industry || "Unclassified"}
                       </span>
+                      {r.category !== "Tender" && (
+                        <span>
+                          <Tags />
+                          Job function · {r.job_function || "Unclassified"}
+                        </span>
+                      )}
                       {r.category !== "Tender" && (
                         <span>
                           <Clock />
@@ -528,6 +541,11 @@ export default function Home() {
                           </span>
                         ) : (
                           <Deadline value={r.deadline} now={now} />
+                        )}
+                        {r.deadline_conflict && (
+                          <span className="urgent">
+                            Dates differ · verify at source
+                          </span>
                         )}
                         <span>
                           {r.source === r.company

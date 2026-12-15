@@ -90,7 +90,7 @@
 <label class="all-choice"><input type="checkbox" name="all_locations" data-field="locations" aria-label="All Location" {% if not prefs.locations %}checked{% endif %}>All</label></div>
 <input id="locations" name="locations" maxlength="960" value="{{prefs.locations|default([])|join(', ')}}" list="areas" placeholder="Kigali, Huye">
 <datalist id="areas">{% for area in districts %}<option value="{{area}}">{% endfor %}</datalist>
-<div class="line"><label for="sectors">Sector</label>
+<div class="line"><label for="sectors">Industry or job function</label>
 <label class="all-choice"><input type="checkbox" name="all_sectors" data-field="sectors" aria-label="All Sector" {% if not prefs.sectors %}checked{% endif %}>All</label></div>
 <input id="sectors" name="sectors" maxlength="960" value="{{prefs.sectors|default([])|join(', ')}}" placeholder="Finance, Education, IT">
 {% if account.verified %}<p>Saving starts alerts for jobs collected from now on. You’ll receive at most one digest per day when new jobs match. You can unsubscribe at any time.</p>

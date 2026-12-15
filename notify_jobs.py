@@ -7,16 +7,17 @@ from pathlib import Path
 
 import pandas as pd
 from alerts import BASE, configured, database, digest, install, send
-from quality import recent_undated, reviewed, identity, key
+from quality import consolidate, recent_undated, reviewed, identity, key
 
 
 def matches(row, prefs):
     def any_phrase(field, text):
         return not prefs[field] or any(term.casefold() in text.casefold() for term in prefs[field])
+    classification = ' '.join([getattr(row,'industry',''),getattr(row,'job_function','')]).strip()
     return (row.category in prefs['types']
             and any_phrase('keywords',row.title+' '+row.company)
             and any_phrase('locations',row.district+' '+(row.location_raw or ''))
-            and any_phrase('sectors',row.sector))
+            and any_phrase('sectors',classification or row.sector))
 
 
 def fingerprint(row):
@@ -37,7 +38,7 @@ def candidates(cur):
         return []
     with Path('registry/feeds.csv').open() as stream:
         employers = {r['key']:r['name'] for r in csv.DictReader(stream) if r['kind']=='Employer'}
-    frame = reviewed(pd.DataFrame(rows),employers)
+    frame = consolidate(reviewed(pd.DataFrame(rows),employers),employers)
     frame['scraped_at'] = pd.to_datetime(frame.scraped_at,utc=True)
     today = pd.Timestamp.now('Africa/Kigali').tz_localize(None).normalize()
     recent = recent_undated(frame, today)

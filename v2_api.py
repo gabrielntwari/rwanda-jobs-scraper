@@ -17,26 +17,34 @@ def register(server, jobs, visible, collapse, labels, sources):
     def site(file='index.html'):
         return send_from_directory(root, file)
 
-    @lru_cache(maxsize=6)
+    @lru_cache(maxsize=1)
+    def distinct(minute):
+        return collapse(jobs())
+
+    @lru_cache(maxsize=8)
     def snapshot(kind, minute):
         if kind == 'sources':
             data = sources()
         else:
-            df = jobs()
+            df = distinct(minute)
             if kind in ('jobs','archive'):
                 active = visible(df)
                 df = active if kind == 'jobs' else df.loc[~df.index.isin(active.index)]
-            df = collapse(df).copy()
+            df = df.copy()
+            if 'industry' not in df:
+                from quality import industry, job_function
+                df['industry'] = df.company.map(industry)
+                df['job_function'] = df.title.map(job_function)
             df['source'] = df.source.map(lambda k: labels.get(k,k))
             df['added'] = (df.scraped_at + pd.Timedelta(hours=2)).dt.strftime('%Y-%m-%d')
-            columns = ['company','district','sector','category','source','added']
+            columns = ['company','district','industry','job_function','category','source','added']
             if kind in ('jobs','archive'):
                 start, cutoff = listing_dates(df)
                 df['listed'] = start.dt.strftime('%Y-%m-%d')
                 df['archive_at'] = cutoff.dt.strftime('%Y-%m-%dT00:00:00+02:00')
                 df['experience'] = df.experience_years.map(clean)
-                if 'sector_basis' in df:
-                    columns.append('sector_basis')
+                if 'deadline_conflict' in df:
+                    columns.append('deadline_conflict')
                 columns += ['listed','archive_at','experience']
                 df['deadline'] = df.deadline.dt.strftime('%Y-%m-%dT%H:%M:%S+02:00')
                 columns += ['title','deadline','source_url']

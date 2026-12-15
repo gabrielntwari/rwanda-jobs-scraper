@@ -160,7 +160,7 @@ from alerts import register as register_alerts
 def account_inbox(prefs, since):
     from notify_jobs import matches, fingerprint
     from urllib.parse import urlsplit
-    jobs = visible_listings(get_jobs_data()).sort_values('scraped_at',ascending=False)
+    jobs = visible_listings(collapse(get_jobs_data())).sort_values('scraped_at',ascending=False)
     items = []
     seen = set()
     for job in jobs.itertuples():
@@ -890,7 +890,7 @@ def latest_runs():
 
 def source_rows():
     latest = latest_runs()
-    counts = visible_listings(get_jobs_data()).source.value_counts()
+    counts = visible_listings(collapse(get_jobs_data())).source.value_counts()
     rows = []
     for key, name in SOURCE_LABELS.items():
         entry = latest.get(key,{})

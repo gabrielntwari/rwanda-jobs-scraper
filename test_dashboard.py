@@ -76,7 +76,7 @@ class CoverageTests(unittest.TestCase):
         from unittest.mock import MagicMock
         with patch.object(app,'_get_engine',return_value=MagicMock()), \
              patch.object(app.pd,'read_sql',return_value=data), \
-             patch.object(app,'get_jobs_data',return_value=None), \
+             patch.object(app,'get_jobs_data',return_value=pd.DataFrame()), \
              patch.object(app,'visible_listings',return_value=pd.DataFrame({'source':['reg']})):
             rows = {r['Source']:r for r in app.source_rows()}
             self.assertEqual(rows['Bank of Kigali']['Latest record'],'Restricted')

@@ -26,6 +26,34 @@ class QualityTests(unittest.TestCase):
             'Data Science & Analytics','IT','Data Science & Analytics','Data Science & Analytics','','Agriculture'])
         self.assertEqual(frame.sector_basis.tolist(),['title']*7+['',''])
 
+    def test_classification_and_detail_ranking(self):
+        from quality import reviewed, industry, job_function
+        self.assertEqual(industry('One Acre Fund (Tubura)'), 'Agriculture')
+        self.assertEqual(industry('Bank of Kigali'), 'Banking')
+        self.assertEqual(job_function('Rwanda Master Data and Integration Specialist (Fixed-term)'), 'Data Engineering')
+        self.assertEqual(job_function('Staff Software Engineer, Infrastructure Data Engineering'), 'Data Engineering')
+        self.assertEqual(job_function('Software Engineer'), 'Software Engineering')
+        base=dict(company='One Acre Fund',title='Rwanda Data Audit Supervisor (Fixed-term)',
+                  district='',employment_type='',education_level='',source='ngo',sector='',
+                  posted_date=None,scraped_at='2026-12-14',deadline='2026-12-24',is_active=True,
+                  source_url='https://a.example/1')
+        richer=dict(base,source='jir',source_url='https://b.example/2',sector='Finance',
+                    title=base['title'].replace('term','Term'),district='Muhanga',
+                    deadline='2026-12-23',experience_years='2-5')
+        for rows in ([base,richer],[richer,base]):
+            normalized=reviewed(pd.DataFrame(rows),{})
+            self.assertEqual(set(normalized.industry),{'Agriculture'})
+            self.assertEqual(set(normalized.job_function),{'Data Science & Analytics'})
+            view=consolidate(normalized,set())
+            self.assertEqual(len(view),1)
+            self.assertEqual(view.iloc[0].source,'jir')
+            self.assertTrue(view.iloc[0].deadline_conflict)
+            self.assertEqual(view.iloc[0].deadline,pd.Timestamp('2026-12-23'))
+            self.assertEqual(consolidate(normalized,{'ngo'}).iloc[0].deadline,pd.Timestamp('2026-12-24'))
+        for changes in [dict(district='Huye'),dict(deadline='2027-01-23'),dict(company='Another')]:
+            frame=pd.DataFrame([richer,dict(base,**changes)])
+            self.assertEqual(len(consolidate(reviewed(frame,{}),set())),2)
+
     def test_types(self):
         for title,expected in [
             ('Procurement Officer','Employment'), ('Invitation for bids','Tender'),

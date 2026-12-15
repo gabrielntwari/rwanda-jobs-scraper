@@ -127,33 +127,132 @@ def standardize(frame):
     return df
 
 
+_INDUSTRIES = {
+    'Agriculture': ['One Acre Fund','Heifer International'],
+    'Healthcare': ['Clinton Health Access Initiative','Partners in Health','International Vaccine Institute','Rwanda Biomedical Centre'],
+    'Banking': ['Bank of Kigali','COPEDU','Equity Bank','I&M Bank','Bank of Africa','BPR Bank'],
+    'Technology': ['Canonical','Stellar Technologies','Databricks','Pinterest','Supabase','Lemon.io','Mercor','RAIA'],
+    'Telecommunications': ['MTN','Airtel'],
+    'Water & sanitation': ['WASAC','Water and Sanitation Corporation'],
+    'Transport & logistics': ['Africa Global Logistics','RwandAir','Zipline'],
+    'Energy': ['Rwanda Energy Group','ContourGlobal'],
+    'International development': ['World Vision International','Spark MicroGrants','GiveDirectly','UNICEF','UNHCR','Pact','CECI','Tony Blair Institute for Global Change'],
+    'Environment': ['World Resources Institute'],
+    'Research & consulting': ['Laterite'],
+    'Financial services': ['Coinbase','OKX','RSSB'],
+}
+_INDUSTRY = {key(name):label for label,names in _INDUSTRIES.items() for name in names}
+
+
+def employer_key(company):
+    text = re.sub(r'\s*\([A-Z ]{2,10}\)$','',clean(company))
+    text = re.sub(r'^(?:WVI|WRI|CHAI|UNICEF|UNHCR)\s*[-–]\s*','',text)
+    text = re.sub(r'\s+(?:ltd\.?|plc|limited)$','',text,flags=re.I)
+    return key(EMP.get(key(text),text))
+
+
+def industry(company):
+    name = employer_key(company)
+    for suffix in ('',' rwanda'):
+        candidate = name.removesuffix(suffix)
+        if candidate in _INDUSTRY:
+            return _INDUSTRY[candidate]
+    for label,pattern in [('Education','university|school|college|polytechnic'),
+                          ('Healthcare','hospital|clinic|medical center|medical centre'),
+                          ('Banking','bank'),('Insurance','insurance|assurance'),
+                          ('Hospitality','hotel|resort|lodge')]:
+        if re.search(r'\b(?:'+pattern+r')\b',name):
+            return label
+    return ''
+
+
+def job_function(title):
+    text = re.sub(r'[,\s]+',' ',title)
+    for label,pattern in [
+        ('Cybersecurity',r'(?:data|information|cyber|network|cloud|application) security|cybersecurity'),
+        ('Data Engineering',r'data (?:and )?integration|data engineer(?:s|ing)?|analytics engineering|data platform'),
+        ('Data Science & Analytics',r'data (?:audit|science|scientist|analyst|analytics|steward|governance|and reporting|quality|officer|management)|machine learning|statistician|business intelligence'),
+        ('Software Engineering',r'(?:software|frontend|backend|full.stack) (?:engineer(?:ing)?|developer)|web developer'),
+        ('IT',r'networks? technician|systems administrator|IT support'),
+        ('Risk & Compliance',r'compliance|investigations specialist|risk manager'),
+        ('Finance',r'accounts receivable[s]?|accountancy|bookkeeper'),
+        ('Administration',r'administration|administrative|office assistant'),
+        ('Transport & Logistics',r'driver|chauffeur'),
+        ('Research',r'research assistant|researcher|research associate'),
+        ('Human Resources',r'learning and development|people operations'),
+        ('Customer Service',r'customer (?:care|support|service|success)'),
+    ]:
+        if re.search(r'\b(?:'+pattern+r')\b',text,re.I):
+            return label
+    label = title_sector(text)
+    return {'HR':'Human Resources','Healthcare':'Health services','Agriculture':'Agricultural services'}.get(label,label)
+
+
 def consolidate(frame, direct):
-    """Collapse high-confidence duplicates in a view. Keep every original in storage."""
-    if frame.empty or 'title' not in frame:
+    """Group compatible postings without changing the stored source rows."""
+    if frame.empty or 'title' not in frame or 'source' not in frame:
         return frame
-    grouped={}
-    for i,row in enumerate(frame.itertuples()):
-        firm=key(row.company)
-        role_key=key(row.title)
-        deadline=str(row.deadline)[:10] if pd.notna(row.deadline) else ''
-        city=key(row.district)
-        sig=(firm,role_key,city,deadline,row.category)
-        if not (firm and role_key and city and deadline):
-            sig=('url',identity(row.source_url) or i,firm,role_key,deadline)
-        group=grouped.setdefault(sig,[])
-        group.append((row.source in direct, bool(row.is_active) if pd.notna(row.is_active) else False,
-                      row.source,i,row.source_url))
+    records = list(frame.itertuples(index=False))
+    groups = {}
+    for i,r in enumerate(records):
+        firm = employer_key(r.company)
+        title = ' '.join(re.findall(r'\w+',key(r.title)))
+        city = key(r.district)
+        if city == 'rwanda':
+            city = ''
+        deadline = pd.Timestamp(r.deadline).date() if clean(r.deadline) else None
+        stamp = clean(getattr(r,'posted_date',None)) or clean(getattr(r,'scraped_at',None))
+        listed = pd.Timestamp(stamp).date() if stamp else None
+        cat = 'Employment' if r.category=='Other / review' else r.category
+        bucket = groups.setdefault((firm,title,cat),[])
+        def compatible(other):
+            j,place,end,start = other
+            old = records[j]
+            if not firm or not title or (city and place and city!=place):
+                return False
+            same_link = identity(r.source_url) and identity(r.source_url)==identity(old.source_url)
+            if deadline and end:
+                if abs((deadline-end).days)>1:
+                    return False
+                return same_link or r.source!=old.source
+            if same_link and listed==start:
+                return True
+            if not (listed and start and len(title)>=16 and abs((listed-start).days)<=14):
+                return False
+            if (deadline or end) and max(listed,start) > (deadline or end):
+                return False
+            return r.source!=old.source or (listed==start and city==place and len(title)>24 and r.source=='jobrwanda')
+        matches = [g for g in bucket if all(compatible(other) for other in g)]
+        if len(matches)==1:
+            group=matches[0]
+        else:
+            group=[]
+            bucket.append(group)
+        group.append((i,city,deadline,listed))
+
     keep=[]
-    for rows in grouped.values():
-        # Ambiguous same-board requisitions remain separate.
-        if len(rows)>1 and len({r[2] for r in rows})!=len(rows):
-            keep.extend((r[3],[]) for r in rows)
-            continue
-        winner=max(rows,key=lambda r:(r[1],r[0],-r[3]))
-        keep.append((winner[3],[(r[2],r[4]) for r in rows if r!=winner]))
+    for bucket in groups.values():
+        for group in bucket:
+            ids=[x[0] for x in group]
+            def score(i):
+                r=records[i]
+                fields=('experience_years','education_level','posted_date','job_level','deadline')
+                detail=sum(bool(clean(getattr(r,f,None))) for f in fields)
+                detail+=int(key(r.district) not in ('','rwanda'))
+                return (bool(r.is_active) if pd.notna(r.is_active) else False, detail, getattr(r,'detail_size',0),r.source in direct,-i)
+            winner=max(ids,key=score) if len(ids)>1 else ids[0]
+            links=[(records[j].source,records[j].source_url) for j in ids if j!=winner]
+            dated=[j for j in ids if clean(records[j].deadline)]
+            official=[j for j in dated if records[j].source in direct]
+            chosen=min(official or dated,key=lambda j:pd.Timestamp(records[j].deadline)) if dated else winner
+            conflict=len({g[2] for g in group if g[2]})>1
+            keep.append((winner,links,records[chosen].deadline,conflict))
     keep.sort()
-    result=frame.iloc[[i for i,_ in keep]].copy()
-    result['also_listed']=[links for _,links in keep]
+    result=frame.iloc[[item[0] for item in keep]].copy()
+    result['also_listed']=[item[1] for item in keep]
+    if len(result)<len(frame):
+        result['deadline']=pd.Series([item[2] for item in keep],index=result.index,dtype=frame.deadline.dtype)
+    result['deadline_conflict']=[item[3] for item in keep]
     return result
 
 
@@ -179,7 +278,10 @@ def reviewed(frame, employers):
     df = standardize(df)
     for field in ('posted_date','deadline'):
         df[field] = pd.to_datetime(df[field],errors='coerce')
+    df['detail_size'] = df.evidence.fillna('').astype(str).str.len() if 'evidence' in df else 0
     enrich_details(df)
+    df['industry'] = df.company.map(industry)
+    df['job_function'] = df.title.map(job_function).where(df.category.ne('Tender'),'')
     conflict = df.deadline.dt.normalize() < df.posted_date.dt.normalize()
     if 'evidence' in df:
         for i in df.index[conflict]:
@@ -192,7 +294,9 @@ def reviewed(frame, employers):
     df.loc[conflict,'is_active'] = False
     # Preserve different jobs sharing a board URL and distinct recruitment rounds.
     signature = df[['source','title','company','district','deadline','posted_date']].assign(url=urls)
-    repeat = urls.astype(bool) & signature.duplicated()
+    richness = df[['district','experience_years','education_level']].replace('',pd.NA).count(axis=1)*10000 + df.detail_size
+    ordered = richness.sort_values(ascending=False, kind='stable').index
+    repeat = urls.astype(bool) & signature.loc[ordered].duplicated().reindex(df.index)
     return df.loc[~repeat & df.title.ne('')].copy()
 
 
