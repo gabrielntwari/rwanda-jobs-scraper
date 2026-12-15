@@ -27,7 +27,7 @@ import {
 } from "lucide-react";
 import dynamic from "next/dynamic";
 const Chart = dynamic(() => import("./chart"), { ssr: false });
-const origin = "https://rwanda-jobs-scraper.onrender.com";
+const origin = "";
 const pages = {
   jobs: "Find jobs",
   insights: "Market insights",
@@ -631,7 +631,7 @@ export default function Home() {
             <div>
               <h3>RwandaJobs V2</h3>
               <a href={origin + "/alerts"}>Manage alerts</a>
-              <a href={origin + "/"}>Classic dashboard</a>
+              <a href="/">Find jobs</a>
               <button onClick={() => window.scrollTo(0, 0)}>
                 Back to top <ArrowUp />
               </button>
