@@ -274,7 +274,7 @@ _VERIFIED_UN_DATES = {
 }
 
 
-def consolidate(frame, direct):
+def consolidate(frame, direct, *, reconcile=True):
     """Group compatible postings without changing the stored source rows."""
     if frame.empty or 'title' not in frame or 'source' not in frame:
         return frame
@@ -320,6 +320,11 @@ def consolidate(frame, direct):
                     and r.source!=old.source and listed and start
                     and abs((listed-start).days)<=14):
                 return True
+            if not reconcile:
+                # Only reconcile strong matches between surviving groups.
+                return bool(deadline and deadline==end and city==place and cat==old_cat
+                            and listed and start and abs((listed-start).days)<=3
+                            and r.source!=old.source and len(title)>=20)
             if cat != old_cat:
                 close_dates = (deadline and deadline == end and listed and start
                                and abs((listed-start).days)<=3 and r.source!=old.source)
@@ -382,10 +387,15 @@ def consolidate(frame, direct):
                         if len(values)==1:
                             supplements.append((winner,field,next(iter(values.values()))))
             links=[(records[j].source,records[j].source_url) for j in ids if j!=winner]
+            if 'also_listed' in frame:
+                for j in ids:
+                    links.extend(records[j].also_listed)
             dated=[j for j in ids if clean(records[j].deadline)]
             official=[j for j in dated if records[j].source in direct]
             chosen=min(official or dated,key=lambda j:pd.Timestamp(records[j].deadline)) if dated else winner
             conflict=len({g[2] for g in group if g[2]})>1
+            if 'deadline_conflict' in frame:
+                conflict = conflict or any(records[j].deadline_conflict for j in ids)
             keep.append((winner,links,records[chosen].deadline,conflict))
     keep.sort()
     result=frame.iloc[[item[0] for item in keep]].copy()
@@ -395,6 +405,10 @@ def consolidate(frame, direct):
     if len(result)<len(frame):
         result['deadline']=pd.Series([item[2] for item in keep],index=result.index,dtype=frame.deadline.dtype)
     result['deadline_conflict']=[item[3] for item in keep]
+    # Earlier copies may have incomplete dates or alternate application links.
+    # Recheck the chosen cards after their missing fields have been filled.
+    if reconcile and len(result)<len(frame):
+        return consolidate(result,direct,reconcile=False)
     return result
 
 
