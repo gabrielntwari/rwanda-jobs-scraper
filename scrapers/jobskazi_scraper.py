@@ -413,24 +413,25 @@ class JobScraper:
         Each stub has: title, source_url, source_job_id, company,
                        posted_date, location_raw.
         """
-        logger.info("  [Tier 1] Trying RSS feed (?feed=job_feed)...")
-        url = f"{self.BASE_URL}/?feed=job_feed"
-        try:
-            time.sleep(self.request_delay)
-            resp = self.session.get(url, timeout=self.timeout)
-            resp.raise_for_status()
-        except requests.RequestException as e:
-            logger.warning(f"  [Tier 1] RSS request failed: {e}")
-            return []
+        logger.info("  [Tier 1] Trying JobsKazi RSS feeds...")
+        for path in ("/feed/job_feed/", "/?feed=job_feed"):
+            try:
+                time.sleep(self.request_delay)
+                resp = self.session.get(self.BASE_URL + path, timeout=self.timeout)
+                resp.raise_for_status()
+                stubs = self._parse_rss(resp.content)
+                if stubs:
+                    return stubs
+                logger.warning("No RSS items at %s (%s, %d bytes)", path,
+                               resp.headers.get("Content-Type"), len(resp.content))
+            except requests.RequestException as exc:
+                logger.warning("JobsKazi feed request failed: %s", exc)
+        return []
 
-        ct = resp.headers.get("Content-Type", "")
-        if "xml" not in ct and not resp.text.strip().startswith("<?xml"):
-            logger.info("  [Tier 1] Response not XML - RSS unavailable.")
-            return []
-
+    def _parse_rss(self, content: bytes) -> List[Dict]:
         stubs = []
         try:
-            root    = ET.fromstring(resp.content)
+            root    = ET.fromstring(content)
             channel = root.find("channel")
             if channel is None:
                 return []
@@ -440,14 +441,14 @@ class JobScraper:
 
             for item in items:
                 def t(tag: str) -> str:
-                    el = item.find(tag)
+                    el = item.find("{*}" + tag)
                     return el.text.strip() if el is not None and el.text else ""
 
                 title   = t("title")
                 link    = t("link")
                 pub_raw = t("pubDate")
 
-                if not link:
+                if not title or urlparse(link).hostname != "rw.jobskazi.com" or not urlparse(link).path.startswith("/job/"):
                     continue
 
                 # pubDate -> "on DD-MM-YYYY"
@@ -462,11 +463,8 @@ class JobScraper:
 
                 # Derive company from URL slug:
                 # e.g. "world-bank-kigali-rwanda-contract-full-time-{title}-..."
-                company = ""
-                slug    = link.rstrip("/").split("/")[-1]
-                parts   = slug.split("-kigali-rwanda-")
-                if parts:
-                    company = parts[0].replace("-", " ").title()
+                slug = urlparse(link).path.rstrip("/").split("/")[-1]
+                company = clean(t("company")) or ""
 
                 stubs.append({
                     "title":          clean(title) or "",
@@ -474,8 +472,8 @@ class JobScraper:
                     "source_job_id":  slug,
                     "company":        company,
                     "posted_date":    posted_date,
-                    "location_raw":   "Kigali (Rwanda)",
-                    "employment_type_raw": "Contract",
+                    "location_raw":   clean(t("location")) or "Rwanda",
+                    "employment_type_raw": clean(t("job_type")) or "",
                     "deadline":       "",
                 })
 
@@ -708,7 +706,7 @@ class JobScraper:
 
     def _build_record(self, stub: Dict, detail: Dict) -> Dict:
         title        = stub.get("title") or ""
-        company      = detail.get("company_raw") or stub.get("company") or ""
+        company      = stub.get("company") or detail.get("company_raw") or ""
         description  = detail.get("description") or ""
         contract_raw = (
             detail.get("contract_type_raw")
@@ -724,12 +722,10 @@ class JobScraper:
         # Salary
         salary_info = extract_salary(detail.get("salary_snippet") or "")
 
-        # Posted date - prefer detail page parse (absolute), fall back to stub (relative)
-        posted_date = ""
-        if detail.get("posted_date_raw"):
+        # RSS pubDate is absolute. Relative labels can be rounded by weeks.
+        posted_date = stub.get("posted_date") or ""
+        if not posted_date and detail.get("posted_date_raw"):
             posted_date = self._relative_to_date_str(detail["posted_date_raw"])
-        if not posted_date:
-            posted_date = stub.get("posted_date") or ""
 
         # Deadline - detail page wins, stub fallback
         deadline = detail.get("deadline") or stub.get("deadline") or ""
@@ -824,8 +820,7 @@ class JobScraper:
                 logger.info(f"Tier 3 (Sidebar) -> {len(stubs)} stubs")
 
         if not stubs:
-            logger.error("No stubs found across all tiers - aborting.")
-            return pd.DataFrame()
+            raise RuntimeError("JobsKazi returned no readable listings from RSS, AJAX or homepage")
 
         # Step 2: deduplicate by URL
         seen: set = set()

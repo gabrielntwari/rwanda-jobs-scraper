@@ -8,6 +8,10 @@ on:
   # Allow manual runs
   workflow_dispatch:
     inputs:
+      jobskazi_only:
+        description: Run only JobsKazi
+        type: boolean
+        default: false
       jobnziza_only:
         description: Run only JobNziza
         type: boolean
@@ -43,6 +47,7 @@ jobs:
       id: collect
       env:
         COLLECTION_BATCH: ${{ github.event_name == 'workflow_dispatch' && 'all' || github.event.schedule == '17 5,17 * * *' && 'retry' || 'Portal' }}
+        JOBSKAZI_ONLY: ${{ inputs.jobskazi_only }}
         JOBNZIZA_ONLY: ${{ inputs.jobnziza_only }}
         RUN_PAIR: ${{ inputs.pair_only }}
         DATABASE_URL: ${{ secrets.DATABASE_URL }}
