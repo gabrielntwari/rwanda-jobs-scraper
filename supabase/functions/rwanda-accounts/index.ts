@@ -260,7 +260,25 @@ async function handle(req: Request) {
       ),
     )?.[1];
   const sid = hash(cookie("session") || "");
-  if (url.search === "?admin") {
+  if (url.search === "?planner") {
+    const json = (data:unknown,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"private, no-store"}});
+    if (!cookie("session")) return json({signedIn:false});
+    const [user]=await sql`SELECT email,verified,planner,prefs FROM job_alerts.accounts WHERE session_hash=${sid} AND expires>now()`;
+    if (!user) return json({signedIn:false});
+    const admin = user.verified && adminHashes.has(hash(user.email));
+    if(req.method==="GET")return json({signedIn:true,verified:user.verified,admin,items:user.planner,prefs:user.prefs});
+    if(req.method!=="POST"||!user.verified||req.headers.get("content-type")!=="application/json")return json({},403);
+    const raw=await req.text();
+    if(raw.length>8192)return json({},400);
+    const body=JSON.parse(raw);
+    const {key,state,field}=body;
+    if(typeof key!=="string"||key.length>3000||!key||!["saved","applied","search"].includes(field)||typeof state!=="boolean")return json({},400);
+    const id=field+":"+key;
+    const [result]=await sql`UPDATE job_alerts.accounts SET planner=CASE WHEN ${state} THEN planner || jsonb_build_object(${id}::text,true) ELSE planner - ${id}::text END WHERE session_hash=${sid} AND expires>now() AND verified AND (NOT ${state} OR length(planner::text)<200000) RETURNING id`;
+    return json({ok:!!result},result?200:409);
+  }
+  const report = /^\?report=(archive|sources|insights)$/.exec(url.search);
+  if (url.search === "?admin" || report) {
     if (req.method !== "GET") return respond("Read only", 405);
     const [owner] =
       await sql`SELECT email FROM job_alerts.accounts WHERE session_hash=${sid} AND expires>now() AND verified`;
@@ -269,6 +287,12 @@ async function handle(req: Request) {
         '<!doctype html><html lang="en"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Admin sign in</title><link rel="stylesheet" href="/assets/operations.css"><main><section><h1>Admin access required</h1><p>Sign in with the verified administrator account, then open Admin dashboard from your account page.</p><a href="/alerts?mode=login">Sign in to RwandaJobs</a></section></main></html>',
         403,
       );
+    }
+    if(report){
+      const [snapshot]=await sql`SELECT payload FROM job_alerts.reports WHERE kind=${report[1]}`;
+      if(!snapshot)return respond("Unavailable",503);
+      headers.set("content-type","application/json");
+      return respond(snapshot.payload);
     }
     return respond(await dashboard());
   }
