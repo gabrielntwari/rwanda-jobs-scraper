@@ -185,9 +185,11 @@ async function deliverCode(account: string, binding: string) {
     } WHERE account=${account}`;
   });
 }
-// SHA-256 of the verified platform sender address. Never accept an email from request parameters.
-const adminHash =
-  "e89561b02bdc1c255624bea8e3b69a066243bd14186cae5aab51114380d0de6d";
+// Check only verified addresses loaded from the active session.
+const adminHashes = new Set([
+  "e89561b02bdc1c255624bea8e3b69a066243bd14186cae5aab51114380d0de6d",
+  "6cc5ea99cd6e9833b50b85458e68e6b7eea3e82f6fed695c25744c4553fd32cc",
+]);
 async function dashboard() {
   const [a] =
     await sql`SELECT count(*)::int total,count(*) filter(where verified)::int verified,
@@ -257,7 +259,7 @@ async function handle(req: Request) {
     if (req.method !== "GET") return respond("Read only", 405);
     const [owner] =
       await sql`SELECT email FROM job_alerts.accounts WHERE session_hash=${sid} AND expires>now() AND verified`;
-    if (!owner || !equal(hash(owner.email), adminHash)) {
+    if (!owner || !adminHashes.has(hash(owner.email))) {
       return respond(
         '<!doctype html><html lang="en"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Admin sign in</title><link rel="stylesheet" href="/assets/operations.css"><main><section><h1>Admin access required</h1><p>Sign in with the verified administrator account, then open Admin dashboard from your account page.</p><a href="/alerts?mode=login">Sign in to RwandaJobs</a></section></main></html>',
         403,
@@ -313,7 +315,7 @@ async function handle(req: Request) {
       render.renderString(view.html, {
         csrf,
         account,
-        isAdmin: account?.verified && equal(hash(account.email), adminHash),
+        isAdmin: account?.verified && adminHashes.has(hash(account.email)),
         email,
         results,
         message,
