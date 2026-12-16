@@ -95,3 +95,9 @@ if (reveal) {
   field.focus();
  };
 })();
+if(new URLSearchParams(location.search).has('employers')&&!document.getElementById('employers')){
+ const note=document.createElement('p');
+ note.className='notice';
+ note.textContent='Employers can submit vacancies from a verified account. Sign in or create an account, verify your email, then open Employers · Submit a vacancy.';
+ document.querySelector('main section')?.prepend(note);
+}

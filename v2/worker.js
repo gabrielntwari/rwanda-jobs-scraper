@@ -574,6 +574,7 @@ async function directory(request) {
         "Listing type": r.category,
         Industry: r.industry,
         Education: r.education,
+        "Reported pay": r.pay && r.pay + " · confirm pay period at source",
         "Skills mentioned": r.skills_text,
         "Job function": r.job_function,
         Experience:

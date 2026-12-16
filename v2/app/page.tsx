@@ -1175,8 +1175,8 @@ export default function Home() {
               <button onClick={() => showHelp(true)}>
                 Help, privacy & terms
               </button>
-              <a href="mailto:rwandajobsalerts@gmail.com?subject=Employer%20listing%20for%20review&body=Organisation%3A%0AJob%20title%3A%0ALocation%3A%0ADeadline%3A%0AOfficial%20posting%20URL%3A%0A">
-                Submit a vacancy for review
+              <a href="/alerts?employers#employers">
+                Employers · Submit a vacancy
               </a>
               <a href="/jobs-in-rwanda/">Jobs by location and industry</a>
               <a href={origin + "/alerts"}>Manage alerts</a>
@@ -1226,7 +1226,7 @@ export default function Home() {
           </p>
           <h3>Employers</h3>
           <p>
-            Send your official posting link, employer, role, location and
+            Use a verified account to submit your official posting link, employer, role, location and
             deadline for review. Publication is subject to verification.
           </p>
           <a href="mailto:rwandajobsalerts@gmail.com">Contact RwandaJobs</a>

@@ -465,6 +465,24 @@ export default function Insights({
           {calendar[0][0]} – {calendar[55][0]}
         </p>
       </article>
+      <article>
+        <h3>Pay disclosure</h3>
+        <p>
+          {rows.filter((r) => r.pay).length} of {total} listings include a
+          reported salary range and currency. Pay periods vary, so amounts are
+          not averaged.
+        </p>
+        {tally(
+          rows.filter((r) => r.pay),
+          "industry",
+        )
+          .slice(0, 8)
+          .map(([label, n]) => (
+            <a key={label} href={"/?industry=" + encodeURIComponent(label)}>
+              {label} · {n} with pay data ↗
+            </a>
+          ))}
+      </article>
       {grouped.map(({ key, title, known, counts }) => (
         <article key={key}>
           <h3>Top {title.toLowerCase()}</h3>

@@ -40,7 +40,14 @@ def register(server, jobs, visible, collapse, labels, sources):
             columns = ['company','district','industry','job_function','category','source','added']
             df['experience'] = df.experience_years.map(clean)
             df['skills_text'] = df.get('skills',pd.Series('',index=df.index)).map(lambda a: ', '.join(sorted({str(t).lower() for t in a})) if isinstance(a,list) else '')
-            columns += ['experience','skills_text']
+            df['pay'] = ''
+            if {'salary_disclosed','salary_min','salary_max','currency'} <= set(df.columns):
+                for idx,row in df.loc[df.salary_disclosed.eq(True)].iterrows():
+                    code=clean(row.currency).upper()
+                    lo,hi=row.salary_min,row.salary_max
+                    if len(code)==3 and code.isalpha() and pd.notna(lo) and pd.notna(hi) and 0 < lo <= hi:
+                        df.at[idx,'pay']=f"{code} {lo:,.0f}"+(f"–{hi:,.0f}" if hi!=lo else "")
+            columns += ['experience','skills_text','pay']
             if kind in ('jobs','archive'):
                 df['education'] = df.education_level.map(clean)
                 df['posted'] = pd.to_datetime(df.get('posted_date',pd.Series(pd.NaT,index=df.index)),errors='coerce').dt.strftime('%Y-%m-%d')

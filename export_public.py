@@ -1,4 +1,4 @@
-"""Publish only the four anonymous dashboard responses. Never export database rows."""
+"""Validate the public and private dashboard projections. Never export database rows."""
 import json
 import sys
 from pathlib import Path
@@ -6,7 +6,7 @@ from multi_page_dashboard import server
 
 FIELDS = {
     'sources': {'Source','Latest record','Channel','Found','Added','Visible','Run (Kigali)'},
-    'insights': {'company','district','industry','job_function','category','source','added','experience','skills_text'},
+    'insights': {'company','district','industry','job_function','category','source','added','experience','skills_text','pay'},
 }
 FIELDS['jobs'] = FIELDS['archive'] = FIELDS['insights'] | {
     'listed','archive_at','posted','education','deadline_conflict','title','deadline','source_url'}
