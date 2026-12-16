@@ -1,7 +1,7 @@
 import "@fontsource-variable/manrope";
 import "./style.css";
 const site = "https://rwandajobs.pages.dev";
-const title = "Jobs in Rwanda | RwandaJobs";
+const title = "Rwanda Jobs – Latest Jobs in Rwanda, Internships & Tenders";
 const description =
   "Find jobs, internships, consultancies and tenders in Kigali and across Rwanda. Compare deadlines, explore hiring trends and get free job alerts.";
 export const metadata = {

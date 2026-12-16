@@ -231,3 +231,22 @@ test("Search Console verification is served directly on production", async () =>
   assert.equal(res.status, 200);
   assert.equal(await res.text(), "google-site-verification: " + file);
 });
+test("sitemap and vacancy pages follow active listings and verified descriptions", async t => {
+  const origin = "https://rwandajobs.pages.dev";
+  const job = {title:"Health officer",company:"Example",category:"Employment",district:"Kigali",industry:"Healthcare",deadline:"2099-01-01T23:59:59+02:00",source_url:"https://jobnziza.com/read_job_post/officer"};
+  const schema = {"@type":"JobPosting",title:job.title,url:job.source_url,hiringOrganization:{name:job.company},jobLocation:{address:{addressCountry:"RW",addressLocality:"Kigali"}},datePosted:"2026-01-01",validThrough:"2099-01-01"};
+  t.mock.method(globalThis,"fetch",async url=>url===job.source_url ?
+    new Response('<script type="application/ld+json">'+JSON.stringify(schema)+'</script><?xml encoding="utf-8" ?><html><body>'+ "Experience required. Apply online. ".repeat(20)+'</body></html>') :
+    Response.json({rows:[job]}));
+  const get = p=>worker.fetch(new Request(origin+p));
+  const map = await (await get("/sitemap.xml")).text();
+  assert.match(map,/location\/kigali/);
+  assert.match(map,/industry\/healthcare/);
+  const path=map.match(/\/opportunity\/health-officer-\w+\//)[0];
+  assert.match(await (await get(path)).text(),/JobPosting/);
+  schema.title="Different role";
+  assert.doesNotMatch(await (await get(path)).text(),/JobPosting/);
+  job.deadline="2000-01-01";
+  assert.equal((await get(path)).status,404);
+  assert.doesNotMatch(await (await get("/sitemap.xml")).text(),/health-officer/);
+});

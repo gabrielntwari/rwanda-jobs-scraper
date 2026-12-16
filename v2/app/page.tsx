@@ -438,7 +438,7 @@ export default function Home() {
                 ) : (
                   <article key={i} className="job">
                     <div className="line">
-                      <h3>{r.title}</h3>
+                      <h3>{jobs && /^https?:\/\//i.test(r.source_url) ? <a style={{color:"inherit"}} href={jobPath(r)}>{r.title}</a> : r.title}</h3>
                       {jobs && r.source_url && (
                         <button
                           aria-label={
@@ -598,7 +598,7 @@ export default function Home() {
               ))}
             </div>
             <div>
-              <h3>RwandaJobs</h3><Install/><a href="/jobs-in-rwanda/">Jobs by location</a>
+              <h3>RwandaJobs</h3><Install/><a href="/jobs-in-rwanda/">Jobs by location and industry</a>
               <a href={origin + "/alerts"}>Manage alerts</a>
               <a href="/">Find jobs</a>
               <button onClick={() => window.scrollTo(0, 0)}>
@@ -617,4 +617,11 @@ export default function Home() {
       </footer>
     </>
   );
+}
+
+const slug = (s:string) => s.toLowerCase().replace(/[^a-z0-9]+/g,"-").slice(0,80).replace(/^-|-$/g,"");
+function jobPath(r: Row){
+ let id=2166136261;
+ for(const c of r.source_url) id=Math.imul(id^c.charCodeAt(0),16777619);
+ return "/opportunity/"+slug(r.title)+"-"+(id>>>0).toString(36)+"/";
 }

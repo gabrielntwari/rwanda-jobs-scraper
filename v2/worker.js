@@ -337,85 +337,298 @@ async function rating(request, url, env = {}) {
     { headers: out },
   );
 }
+const site = "https://rwandajobs.pages.dev";
+const esc = (s) =>
+  String(s ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+const slug = (s) =>
+  s
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .slice(0, 80)
+    .replace(/^-|-$/g, "");
+function jobPath(r) {
+  let id = 2166136261;
+  for (const c of r.source_url) id = Math.imul(id ^ c.charCodeAt(0), 16777619);
+  return "/opportunity/" + slug(r.title) + "-" + (id >>> 0).toString(36) + "/";
+}
+
+// Use only matched source postings. Discovery dates are not publication dates.
+async function posting(r) {
+  if (
+    r.category !== "Employment" ||
+    !r.company ||
+    !r.deadline ||
+    r.deadline_conflict ||
+    !/^https:\/\/jobnziza\.com\/read_job_post\/[\w-]+$/.test(r.source_url)
+  )
+    return;
+  try {
+    const res = await fetch(r.source_url, {
+      redirect: "error",
+      signal: AbortSignal.timeout(3500),
+      cf: { cacheTtl: 3600 },
+    });
+    if (!res.ok) return;
+    const html = await res.text();
+    const raw = html.match(
+      /<script type="application\/ld\+json">([\s\S]*?)<\/script>/i,
+    )?.[1];
+    const data = JSON.parse(raw.replace(/[\r\n\t]/g, " "));
+    const address = data.jobLocation.address;
+    const eq = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+    if (
+      data["@type"] !== "JobPosting" ||
+      data.url !== r.source_url ||
+      !eq(data.title, r.title) ||
+      !eq(data.hiringOrganization.name, r.company) ||
+      address.addressCountry !== "RW" ||
+      !address.addressLocality ||
+      !/^\d{4}-\d\d-\d\d$/.test(data.datePosted) ||
+      !(Date.parse(data.datePosted) <= Date.now()) ||
+      data.validThrough !== r.deadline.slice(0, 10)
+    )
+      return;
+    const body = html.match(
+      /<\?xml encoding="utf-8" \?><html><body>([\s\S]*?)<\/body>/i,
+    )?.[1];
+    const description = body
+      .replace(/<\/(?:p|li|h[1-6]|div)>|<br\s*\/?>/gi, "\n")
+      .replace(/<[^>]*>/g, "")
+      .replaceAll("&amp;", "&")
+      .replaceAll("&nbsp;", " ")
+      .replaceAll("&#39;", "'")
+      .replaceAll("&quot;", '"')
+      .trim();
+    if (
+      description.length < 500 ||
+      !/qualifications?|experience|requirements?/i.test(description) ||
+      !/apply|application/i.test(description)
+    )
+      return;
+    return {
+      "@context": "https://schema.org",
+      "@type": "JobPosting",
+      title: r.title,
+      description: esc(description).replace(/\n/g, "<br>"),
+      datePosted: data.datePosted,
+      validThrough: r.deadline,
+      hiringOrganization: { "@type": "Organization", name: r.company },
+      jobLocation: {
+        "@type": "Place",
+        address: {
+          "@type": "PostalAddress",
+          addressCountry: "RW",
+          addressLocality: address.addressLocality,
+        },
+      },
+    };
+  } catch {
+    return;
+  }
+}
 async function directory(request) {
   if (!["GET", "HEAD"].includes(request.method))
     return new Response(null, { status: 405 });
-  const feed = await fetch(feeds + "jobs.json", { cf: { cacheTtl: 300 } });
-  if (!feed.ok)
-    return new Response("Listings temporarily unavailable", { status: 503 });
-  const { rows } = await feed.json();
-  const groups = new Map();
-  const escape = (s) =>
-    String(s || "")
-      .replaceAll("&", "&amp;")
-      .replaceAll("<", "&lt;")
-      .replaceAll(">", "&gt;")
-      .replaceAll('"', "&quot;");
-  for (const r of rows) {
-    if (
-      r.category !== "Employment" ||
-      !(Date.parse(r.deadline || r.archive_at) > Date.now()) ||
-      !/^https?:\/\//i.test(r.source_url)
-    )
-      continue;
-    const district = r.district || "Other locations";
-    if (!groups.has(district)) groups.set(district, []);
-    groups.get(district).push(r);
+  const path = new URL(request.url).pathname;
+  let rows;
+  try {
+    const feed = await fetch(feeds + "jobs.json", { cf: { cacheTtl: 300 } });
+    if (!feed.ok) throw Error();
+    rows = (await feed.json()).rows
+      .filter(
+        (r) =>
+          r.title &&
+          /^https?:\/\//i.test(r.source_url) &&
+          Date.parse(r.deadline || r.archive_at) > Date.now(),
+      )
+      .sort((a, b) => (a.deadline || "z").localeCompare(b.deadline || "z"));
+  } catch {
+    return new Response("Listings temporarily unavailable", {
+      status: 503,
+      headers: { "Retry-After": "300" },
+    });
   }
-  const places = [...groups.keys()].sort();
-  const links = places
-    .map(
-      (p, i) =>
-        '<a href="#place-' +
-        i +
-        '">' +
-        escape(p) +
-        " (" +
-        groups.get(p).length +
-        ")</a>",
-    )
-    .join("");
-  const sections = places
-    .map(
-      (p, i) =>
-        '<section id="place-' +
-        i +
-        '"><h2>' +
-        escape(p) +
-        "</h2>" +
-        groups
-          .get(p)
-          .sort((a, b) => (a.deadline || "z").localeCompare(b.deadline || "z"))
-          .map(
-            (r) =>
-              '<article><a rel="noopener" href="' +
-              escape(r.source_url) +
-              '">' +
-              escape(r.title) +
-              "</a><div>" +
-              escape(r.company) +
-              (r.deadline
-                ? " · Apply by " + escape(r.deadline.slice(0, 10))
-                : "") +
-              "</div></article>",
-          )
-          .join("") +
-        '<a href="#top">Back to locations ↑</a></section>',
-    )
-    .join("");
-  return new Response(
-    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Current jobs in Rwanda by location | RwandaJobs</title><meta name="description" content="Explore vacancies in Kigali and across Rwanda by location. Compare employers and deadlines and open the original application page.">
-<link rel="canonical" href="https://rwandajobs.pages.dev/jobs-in-rwanda/"><link rel="stylesheet" href="/assets/operations.css"></head>
-<body id="top"><main><header><a href="/">RwandaJobs</a><a href="/alerts">Job alerts</a></header>
-<div class="hero"><h1>Jobs in Rwanda by location</h1>Choose a location, then open a job title to check the employer’s application instructions.</div>
-<nav>${links || "No open positions right now."}</nav>${sections}</main></body></html>`,
-    {
+  const root = "/jobs-in-rwanda/";
+  const groups = new Map([[root, { name: "Jobs in Rwanda", items: [] }]]);
+  const jobs = new Map();
+  for (const r of rows) {
+    jobs.set(jobPath(r), r);
+    const add = (key, name) => {
+      if (!groups.has(key)) groups.set(key, { name, items: [] });
+      groups.get(key).items.push(r);
+    };
+    if (r.category === "Employment") {
+      add(root);
+      if (r.district)
+        add(
+          root + "location/" + slug(r.district) + "/",
+          "Jobs in " + r.district,
+        );
+      if (r.industry)
+        add(
+          root + "industry/" + slug(r.industry) + "/",
+          r.industry + " jobs in Rwanda",
+        );
+    } else if (r.category)
+      add(
+        root + "type/" + slug(r.category) + "/",
+        ({
+          Internship: "Internships",
+          Consultancy: "Consultancies",
+          Tender: "Tenders",
+          Scholarship: "Scholarships",
+        }[r.category] || r.category) + " in Rwanda",
+      );
+  }
+  const reply = (body, type = "text/html", status = 200) =>
+    new Response(request.method === "HEAD" ? null : body, {
+      status,
       headers: {
-        "content-type": "text/html; charset=utf-8",
-        "cache-control": "public, max-age=120",
+        "Content-Type": type + "; charset=utf-8",
+        "Cache-Control": "public, max-age=120",
       },
-    },
+    });
+  if (path === "/sitemap.xml")
+    return reply(
+      '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
+        ["/", ...groups.keys(), ...jobs.keys()]
+          .map((p) => "<url><loc>" + site + p + "</loc></url>")
+          .join("\n") +
+        "</urlset>",
+      "application/xml",
+    );
+  const group = groups.get(path),
+    r = jobs.get(path);
+  if (!group && !r)
+    return reply(
+      '<a href="/jobs-in-rwanda/">Browse current jobs in Rwanda</a>',
+      "text/html",
+      404,
+    );
+  const canonical = site + path;
+  const link = (p, name) => '<a href="' + esc(p) + '">' + esc(name) + "</a>";
+  const card = (j) =>
+    "<article>" +
+    link(jobPath(j), j.title) +
+    "<div>" +
+    esc(
+      [
+        j.company,
+        j.district,
+        j.deadline && "Apply by " + j.deadline.slice(0, 10),
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    ) +
+    "</div></article>";
+  let title, summary, content;
+  if (group) {
+    title = group.name;
+    summary =
+      group.items.length +
+      " open listings. Compare employers and application deadlines, starting with the earliest closing date.";
+    const menu = ["type", "location", "industry"]
+      .map((k) => {
+        const entries = [...groups]
+          .filter(([p]) => p.startsWith(root + k + "/"))
+          .sort((a, b) => b[1].items.length - a[1].items.length);
+        return entries.length
+          ? "<details><summary>Browse by " +
+              k +
+              "</summary><nav>" +
+              entries
+                .map(([p, g]) => link(p, g.name + " (" + g.items.length + ")"))
+                .join("") +
+              "</nav></details>"
+          : "";
+      })
+      .join("");
+    content =
+      "<section>" +
+      menu +
+      "</section><section>" +
+      group.items.map(card).join("") +
+      "</section>";
+  } else {
+    title = r.title;
+    summary = [r.company, r.district, r.category].filter(Boolean).join(" · ");
+    const post = await posting(r);
+    const share = encodeURIComponent(canonical);
+    const exp = r.experience;
+    content =
+      "<section><h2>Listing details</h2>" +
+      Object.entries({
+        Industry: r.industry,
+        "Job function": r.job_function,
+        Experience:
+          exp &&
+          (/^[0-9+–. -]+$/.test(exp)
+            ? exp + (exp === "1" ? " year" : " years")
+            : exp),
+        Posted: post?.datePosted,
+        Location: post?.jobLocation.address.addressLocality,
+        Deadline: r.deadline
+          ? new Date(r.deadline).toLocaleString("en-GB", {
+              timeZone: "Africa/Kigali",
+            }) + " CAT"
+          : "Check with the employer",
+        Source: r.source,
+      })
+        .filter(([, v]) => v)
+        .map(
+          ([k, v]) =>
+            "<article><strong>" + k + "</strong>" + esc(v) + "</article>",
+        )
+        .join("") +
+      "<nav>" +
+      link(r.source_url, "View original listing and apply ↗") +
+      link("/alerts", "Get job alerts") +
+      "</nav></section>" +
+      (post
+        ? "<section><h2>Job description</h2>" +
+          post.description +
+          '</section><script type="application/ld+json">' +
+          JSON.stringify(post).replaceAll("<", "\\u003c") +
+          "</script>"
+        : "") +
+      "<h2>Share this opportunity</h2><nav>" +
+      link(
+        "https://wa.me/?text=" + encodeURIComponent(title + " ") + share,
+        "WhatsApp",
+      ) +
+      link(
+        "https://www.linkedin.com/sharing/share-offsite/?url=" + share,
+        "LinkedIn",
+      ) +
+      link(
+        "https://www.facebook.com/sharer/sharer.php?u=" + share,
+        "Facebook",
+      ) +
+      "</nav>";
+    const related = rows
+      .filter(
+        (j) =>
+          j !== r &&
+          j.category === r.category &&
+          ((r.industry && j.industry === r.industry) ||
+            (r.district && j.district === r.district)),
+      )
+      .slice(0, 4);
+    if (related.length)
+      content +=
+        "<section><h2>Similar opportunities</h2>" +
+        related.map(card).join("") +
+        "</section>";
+  }
+  const label = esc(
+    title + (r?.company ? " at " + r.company : "") + " | RwandaJobs",
+  );
+  return reply(
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${label}</title><link rel="canonical" href="${canonical}"><meta name="description" content="${esc(title + " — " + summary)}"><meta property="og:title" content="${label}"><meta property="og:url" content="${canonical}"><meta property="og:description" content="${esc(summary)}"><meta property="og:image" content="${site}/icon-512.png"><link rel="stylesheet" href="/assets/operations.css"><style>main{max-width:940px;overflow-wrap:anywhere}summary{cursor:pointer;padding:8px;color:#006b60;font-weight:650}</style></head><body><main><header><a href="/">RwandaJobs</a><a href="${root}">Browse jobs</a><a href="/alerts">Job alerts</a></header><div class="hero"><h1>${esc(title)}</h1>${esc(summary)}</div>${content}</main></body></html>`,
   );
 }
 
@@ -424,14 +637,25 @@ export default {
     const url = new URL(request.url);
     const { pathname } = url;
     // Keep the exact Search Console URL despite Pages HTML redirects.
-    if (url.hostname === "rwandajobs.pages.dev" && pathname === "/googlef7c740cf8c73e24f.html") {
-      return new Response("google-site-verification: googlef7c740cf8c73e24f.html", {
-        headers: { "Content-Type": "text/html; charset=utf-8" },
-      });
+    if (
+      url.hostname === "rwandajobs.pages.dev" &&
+      pathname === "/googlef7c740cf8c73e24f.html"
+    ) {
+      return new Response(
+        "google-site-verification: googlef7c740cf8c73e24f.html",
+        {
+          headers: { "Content-Type": "text/html; charset=utf-8" },
+        },
+      );
     }
     if (pathname === "/api/account-mail") return accountMail(request, env);
     if (pathname === "/api/rating") return rating(request, url, env);
-    if (pathname === "/jobs-in-rwanda/") return directory(request);
+    if (
+      pathname === "/sitemap.xml" ||
+      pathname.startsWith("/jobs-in-rwanda/") ||
+      pathname.startsWith("/opportunity/")
+    )
+      return directory(request);
     if (pathname === "/jobs-in-rwanda")
       return Response.redirect(url.origin + "/jobs-in-rwanda/", 301);
     if (pathname === "/admin") {
