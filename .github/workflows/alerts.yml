@@ -29,12 +29,13 @@ jobs:
           export PATH="$(pg_config --bindir):$PATH"
           initdb -D "$RUNNER_TEMP/testdb" --auth=trust
           pg_ctl -D "$RUNNER_TEMP/testdb" -o "-k $RUNNER_TEMP -h ''" -w start
-          ALERT_TEST_DB="dbname=postgres host=$RUNNER_TEMP" python -m unittest test_alerts
+          ALERT_TEST_DB="dbname=postgres host=$RUNNER_TEMP" python -m unittest test_alerts test_gmail
           pg_ctl -D "$RUNNER_TEMP/testdb" -w stop
       - run: python notify_jobs.py
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           GMAIL_RELAY: ${{ secrets.GMAIL_RELAY }}
+          GMAIL_APP_PASSWORD: ${{ secrets.MAIL_APP_PASSWORD }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           ALERT_FROM: ${{ secrets.ALERT_FROM }}

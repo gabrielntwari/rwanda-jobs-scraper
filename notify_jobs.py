@@ -148,7 +148,7 @@ if __name__=='__main__':
     except Exception as exc:
         print('::warning::Telegram sync failed',type(exc).__name__)
     if not configured():
-        print('::warning::Email paused. Configure GMAIL_RELAY or both RESEND_API_KEY and ALERT_FROM in Actions secrets.')
+        print('::warning::Email paused. Configure MAIL_APP_PASSWORD, GMAIL_RELAY or both RESEND_API_KEY and ALERT_FROM in Actions secrets.')
     if not os.getenv('TELEGRAM_BOT_TOKEN'):
         print('Telegram awaiting bot token')
     print('Notifications accepted:',dispatch())

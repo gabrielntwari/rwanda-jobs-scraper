@@ -146,6 +146,9 @@ async function handle(req: Request) {
   const action = get("action");
   const email = get("email").toLowerCase().trim();
   const stop = url.searchParams.get("unsubscribe");
+  const [worker] =
+    await sql`SELECT gmail_ok>now()-interval '90 minutes' AS ready FROM job_alerts.worker WHERE singleton`;
+  const ready = !!worker?.ready;
   let account: any = null;
   function page(message = "", results: any = null, status = 200) {
     return respond(
@@ -158,8 +161,10 @@ async function handle(req: Request) {
         stop: !!stop,
         types: view.types,
         districts: view.districts,
-        ready: false,
-        check: false,
+        ready,
+        queued: true,
+        resetting: action === "reset" || get("purpose") === "reset",
+        check: ready && ["request", "reset", "verify"].includes(action),
         login: action === "login" || url.searchParams.get("mode") === "login",
         saved: url.searchParams.has("saved"),
       }),
@@ -178,6 +183,58 @@ async function handle(req: Request) {
       return respond("Alerts stopped. You can close this page.");
     }
     return page();
+  }
+  if (ready && ["request", "reset", "verify"].includes(action)) {
+    const reset = action === "reset" ||
+      (action === "verify" && get("purpose") === "reset");
+    const binding = reset ? "reset" : sid;
+    const invalid = () =>
+      page("Invalid or expired code. Request another code if needed.");
+    if (action !== "verify") {
+      await sql`INSERT INTO job_alerts.mail_codes(account,binding)
+        SELECT id,${binding} FROM job_alerts.accounts WHERE email=${email}
+        AND (${reset} OR (session_hash=${sid} AND expires>now()))
+        ON CONFLICT(account) DO UPDATE SET binding=excluded.binding,requested=now(),issued=NULL,digest=NULL,attempts=0
+        WHERE coalesce(job_alerts.mail_codes.issued,job_alerts.mail_codes.requested)<now()-interval '15 minutes'`;
+      return page();
+    }
+    const pass = get("password");
+    if (
+      reset &&
+      (pass.length < 12 || pass.length > 128 ||
+        pass !== get("confirm_password"))
+    ) {
+      return page("Enter matching passwords of 12 to 128 characters.");
+    }
+    const token = random();
+    const success = await sql.begin(async (tx) => {
+      const [row] =
+        await tx`UPDATE job_alerts.mail_codes c SET attempts=attempts+1
+        FROM job_alerts.accounts a WHERE a.id=c.account AND a.email=${email}
+        AND c.binding=${binding} AND c.issued>now()-interval '15 minutes' AND c.attempts<5
+        RETURNING c.account,c.digest`;
+      if (
+        !row ||
+        !equal(row.digest, hash(binding + get("code").trim().toUpperCase()))
+      ) return false;
+      const changes = reset
+        ? sql`password_hash=${await password(
+          pass,
+          random().slice(0, 16),
+        )},enabled=false,
+        push_sub=NULL,tg_chat=NULL,tg_code=NULL,stop_key=${random()},`
+        : sql``;
+      const updated =
+        await tx`UPDATE job_alerts.accounts SET ${changes} verified=true,session_hash=${
+          hash(token)
+        },
+        expires=now()+interval '30 days',failures=0,retry_after=NULL WHERE id=${row.account}
+        AND (${reset} OR (session_hash=${sid} AND expires>now())) RETURNING id`;
+      if (!updated.length) return false;
+      await tx`DELETE FROM job_alerts.mail_codes WHERE account=${row.account}`;
+      return true;
+    });
+    return success ? redirect(token) : invalid();
   }
   if (action === "login" || action === "signup") {
     const pass = get("password");

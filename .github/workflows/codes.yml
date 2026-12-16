@@ -1,0 +1,22 @@
+name: Deliver account codes
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '3-59/5 * * * *'
+permissions:
+  contents: read
+concurrency: account-mail
+jobs:
+  codes:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: pip install psycopg2-binary==2.9.11
+      - run: python gmail_sender.py
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          GMAIL_APP_PASSWORD: ${{ secrets.MAIL_APP_PASSWORD }}

@@ -1,5 +1,4 @@
 """Email-verified RwandaJobs accounts. Only hashed browser sessions and codes persist."""
-import hashlib
 import hmac
 import json
 import time
@@ -7,33 +6,21 @@ from urllib.parse import urlsplit
 import os
 import re
 import secrets
-from contextlib import closing, contextmanager
 from pathlib import Path
 
 import psycopg2
-from psycopg2.extras import Json, RealDictCursor
+from psycopg2.extras import Json
 import requests
 from werkzeug.security import check_password_hash, generate_password_hash
 from flask import Response, abort, make_response, redirect, render_template, request
 from quality import DISTRICTS, TYPES
+from mail_db import database, digest
 
 BASE = 'https://rwandajobs.pages.dev'
 SESSION = '__Host-rj-session'
 CSRF = '__Host-rj-form'
 FIELDS = ['keywords','locations','sectors']
 
-
-def digest(value):
-    return hashlib.sha256(value.encode()).hexdigest()
-
-
-@contextmanager
-def database():
-    with closing(psycopg2.connect(os.environ['DATABASE_URL'], connect_timeout=8)) as db:
-        with db, db.cursor(cursor_factory=RealDictCursor) as cur:
-            cur.execute("SET LOCAL TIME ZONE 'UTC'")
-            cur.execute("SET LOCAL lock_timeout='5s'")
-            yield cur
 
 
 def install():
@@ -50,6 +37,8 @@ def gmail_relay():
 
 
 def configured():
+    if os.getenv("GMAIL_APP_PASSWORD"):
+        return True
     if os.getenv('GMAIL_RELAY'):
         return bool(gmail_relay())
     return bool(os.getenv('RESEND_API_KEY') and os.getenv('ALERT_FROM'))
@@ -68,6 +57,10 @@ def available():
 
 
 def send(email, subject, body, key):
+    if os.getenv("GMAIL_APP_PASSWORD"):
+        from gmail_sender import connect, deliver
+        with connect() as smtp:
+            return deliver(smtp, email, subject, body)
     if os.getenv('GMAIL_RELAY'):
         relay = gmail_relay()
         if not relay:
