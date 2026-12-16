@@ -1088,3 +1088,228 @@ button.showfilters {
   font-weight: 700;
   color: #274861;
 }
+
+/* RwandaJobs dashboard palette */
+:root {
+  --navy: #101d38;
+  --gold: #faca05;
+  --ink: #102342;
+  --muted: #52647e;
+  --green: #26568c;
+  --line: #dae3ef;
+  --surface: white;
+}
+body {
+  background: #f3f6fa;
+}
+header,
+.site-footer {
+  background: var(--navy);
+  color: #dae6fa;
+  border-color: #273b5c;
+}
+header strong,
+.site-footer strong {
+  color: white;
+}
+header strong span,
+.site-footer strong span,
+h1 em,
+.site-footer p[lang] {
+  color: var(--gold);
+}
+header strong i,
+.site-footer i,
+header .alerts,
+.job footer a,
+.share-listing .copy-listing,
+.more {
+  background: var(--gold);
+  color: var(--navy);
+  font-weight: 850;
+}
+header .alerts:hover,
+.job footer a:hover,
+.share-listing .copy-listing:hover,
+.more:hover {
+  background: #ffdb48;
+  color: var(--navy);
+}
+header :is(button, .saved) {
+  color: #d9e5f9;
+}
+header button:is(:hover, [aria-pressed="true"]) {
+  background: #263b60;
+  color: #ffda41;
+}
+header .theme-switch {
+  padding: 8px;
+  border: 1px solid #455571;
+}
+header .theme-switch svg {
+  width: 17px;
+  height: 17px;
+}
+section {
+  background: linear-gradient(112deg, var(--navy), #223f70);
+}
+.search:focus-within {
+  outline: 3px solid var(--gold);
+}
+.search,
+.search input {
+  color: #102342;
+}
+.job {
+  box-shadow: 0 3px 12px #11244208;
+  padding-bottom: 15px;
+  container-type: inline-size;
+  transition:
+    box-shadow 0.18s,
+    border-color 0.18s;
+}
+.job:hover {
+  border-color: #92add4;
+  box-shadow: 0 6px 20px #101d3814;
+}
+.job .meta b {
+  color: #325486;
+}
+.job .meta em {
+  color: var(--ink);
+}
+.job .meta small[data-type="Employment"],
+h2 small {
+  background: #e8efff;
+  color: #234b86;
+}
+.job .detail time.urgent {
+  color: #c3263c;
+}
+.job .detail time {
+  color: #137247;
+}
+.listing-actions {
+  gap: 6px;
+  margin-top: 9px;
+}
+.listing-actions :is(a, button) {
+  background: #e8efff;
+  color: #173b70;
+  font-weight: 800;
+}
+.listing-actions .whatsapp {
+  flex: 1.46;
+  background: #147945;
+  color: white;
+}
+.listing-actions .share-action {
+  background: #fff3bf;
+  color: #342a06;
+}
+.listing-actions button[aria-pressed="true"] {
+  background: #c9dcff;
+  color: #112d59;
+}
+.listing-actions :is(a, button):hover {
+  filter: brightness(0.93);
+}
+@container (max-width:340px) {
+  .listing-actions :is(a, button) {
+    flex-direction: column;
+    font-size: 12px;
+    gap: 3px;
+  }
+}
+@container (max-width:255px) {
+  .listing-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 1030px) {
+  header .wrap {
+    gap: 5px;
+  }
+  header :is(button, .alerts) {
+    font-size: 12px;
+    padding: 8px 5px;
+  }
+}
+@media (max-width: 430px) {
+  header strong {
+    font-size: 18px;
+  }
+  header strong i {
+    display: none;
+  }
+  header .alerts svg {
+    display: none;
+  }
+  header .theme-switch {
+    padding: 6px;
+  }
+}
+.night {
+  --ink: #f2f6ff;
+  --muted: #bccbe3;
+  --line: #344867;
+  --surface: #132441;
+  --green: #a6caff;
+}
+.night body {
+  background: #0a152b;
+}
+.night
+  :is(
+    .job,
+    .board,
+    .rating,
+    .filters,
+    .filters label,
+    .bar label,
+    .picklist,
+    .review-form textarea,
+    .stats article
+  ) {
+  background: var(--surface);
+}
+.night .job .meta b,
+.night .job .detail span:last-child,
+.night .meta svg {
+  color: #b4cdf4;
+}
+.night .job footer {
+  border-color: var(--line);
+}
+.night .job .detail time {
+  color: #74e4af;
+}
+.night .job .detail time.soon {
+  color: #ffd179;
+}
+.night .job .detail time.urgent,
+.night .urgent {
+  color: #ff9999;
+}
+.night .picker::placeholder,
+.night .board footer {
+  color: var(--muted);
+}
+.night .charts {
+  --ink: #102342;
+  --muted: #52647e;
+  color: var(--ink);
+}
+.night .share-listing {
+  --ink: #102342;
+  --line: #dae3ef;
+  --green: #26568c;
+}
+.night .picklist span:is(:hover, [data-active="true"]) b {
+  color: #26568c;
+}
+.night :is(.refresh, .filters button, .review-form button):hover {
+  background: #243e68;
+  color: white;
+}

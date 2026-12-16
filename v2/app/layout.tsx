@@ -22,7 +22,7 @@ export const metadata = {
   },
   twitter: { card: "summary", title, description, images: ["/icon-512.png"] },
 };
-export const viewport = { themeColor: "#102f48" };
+export const viewport = { themeColor: "#101d38" };
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">

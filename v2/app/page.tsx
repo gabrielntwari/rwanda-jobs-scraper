@@ -8,6 +8,8 @@ import {
   Layers,
   Bookmark,
   Share2,
+  Moon,
+  Sun,
   Bell,
   Search,
   RotateCcw,
@@ -97,6 +99,17 @@ function Deadline({ value, now }: { value: string; now: number }) {
   );
 }
 export default function Home() {
+  const [dark, setDark] = useState(false);
+  useEffect(() => {
+    try {
+      setDark(localStorage.getItem("rj-theme") === "dark");
+    } catch {}
+  }, []);
+  useEffect(() => {
+    document.documentElement.classList.toggle("night", dark);
+  }, [dark]);
+  const listingUrl = (r: Row) =>
+    archive ? r.source_url : new URL(jobPath(r), window.location.origin).href;
   const [sharing, share] = useState<Row>();
   const [now, tick] = useState(Date.now);
   useEffect(() => {
@@ -253,6 +266,19 @@ export default function Home() {
             }}
           >
             <Bookmark /> Saved {saved.length || ""}
+          </button>
+          <button
+            className="theme-switch"
+            title={dark ? "Light mode" : "Dark mode"}
+            aria-label={dark ? "Light mode" : "Dark mode"}
+            onClick={() => {
+              setDark(!dark);
+              try {
+                localStorage.setItem("rj-theme", dark ? "light" : "dark");
+              } catch {}
+            }}
+          >
+            {dark ? <Sun /> : <Moon />}
           </button>
           <a className="alerts" href={origin + "/alerts"}>
             <Bell /> My alerts
@@ -557,7 +583,22 @@ export default function Home() {
                             {saved.includes(savedKey(r)) ? "Saved" : "Save"}
                           </button>
                         )}
-                        <button onClick={() => share(r)}>
+                        <a
+                          className="whatsapp"
+                          href={
+                            "https://wa.me/?text=" +
+                            encodeURIComponent(r.title + " " + listingUrl(r))
+                          }
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          <MessageCircle />
+                          WhatsApp
+                        </a>
+                        <button
+                          className="share-action"
+                          onClick={() => share(r)}
+                        >
                           <Share2 />
                           Share
                         </button>
@@ -584,11 +625,7 @@ export default function Home() {
       {sharing && (
         <ShareListing
           title={sharing.title}
-          url={
-            archive
-              ? sharing.source_url
-              : new URL(jobPath(sharing), window.location.origin).href
-          }
+          url={listingUrl(sharing)}
           close={() => share(undefined)}
         />
       )}
