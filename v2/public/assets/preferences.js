@@ -74,3 +74,24 @@ if (reveal) {
     }
   });
 }
+(() => {
+ let draft;
+ try{draft=JSON.parse(sessionStorage.getItem("rj:draft")||"null")}catch{}
+ if(!draft)return;
+ const field=document.getElementById('keywords');
+ if(!field)return;
+ const use=document.createElement('button');
+ use.type="button";use.className="draft";use.textContent="Use my search as alert preferences";
+ field.form.prepend(use);
+ use.onclick=()=>{
+  for(const name of ["keywords","locations","sectors"]){
+   const input=document.getElementById(name);input.value=draft[name]||"";
+   input.dispatchEvent(new Event('input'));
+  }
+  const boxes=Array.from(field.form.querySelectorAll('[name=types]'));
+  boxes.forEach(b=>b.checked=!draft.types||draft.types===b.value);
+  boxes[0]?.dispatchEvent(new Event('change'));
+  sessionStorage.removeItem('rj:draft');use.remove();
+  field.focus();
+ };
+})();

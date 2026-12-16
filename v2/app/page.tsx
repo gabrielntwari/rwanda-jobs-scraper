@@ -1,7 +1,9 @@
 "use client";
+import { Reminders } from "./Reminders";
 import ShareListing from "./ShareListing";
 import Install from "./Install";
-import { useEffect, useState } from "react";
+import { usePlanner, extra, matches, recommended } from "./planner";
+import { useEffect, useState, useRef } from "react";
 import {
   BriefcaseBusiness,
   ChartNoAxesCombined,
@@ -130,32 +132,130 @@ export default function Home() {
     [refresh, retry] = useState(0),
     [sort, order] = useState("Closing soon");
   const [expanded, expand] = useState(false);
-  const [saved, save] = useState<string[]>([]);
-  const [onlySaved, only] = useState(false);
-  const [warning, warn] = useState("");
-  useEffect(() => {
+  const { account, ready, warning, saved, applied, searches, toggle } =
+    usePlanner();
+  const [view, chooseView] = useState("all");
+  const onlySaved = view === "saved";
+  const [hydrated, hydrate] = useState(false);
+  const [compact, compactMode] = useState(false);
+  const [recent, setRecent] = useState<string[]>([]);
+  const [more, moreFilters] = useState(false);
+  const [brief, briefing] = useState("");
+  const [terms, setTerms] = useState<string[]>([]);
+  const [rw, language] = useState(false);
+  const [help, showHelp] = useState(false);
+  const restore = useRef<number | null>(null);
+  const remember = () => {
+    history.replaceState(
+      { ...history.state, rjY: window.scrollY, rjLimit: limit },
+      "",
+    );
     try {
-      const a = JSON.parse(localStorage.getItem("rw2:saved") || "[]");
-      if (Array.isArray(a)) save(a);
+      sessionStorage.setItem("rj:return", location.pathname + location.search);
     } catch {}
-  }, []);
-  function toggle(url: string) {
-    const next = saved.includes(url)
-      ? saved.filter((x) => x !== url)
-      : [...saved, url];
-    save(next);
-    try {
-      localStorage.setItem("rw2:saved", JSON.stringify(next));
-    } catch {
-      warn("Saved for this session only.");
+  };
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const values: Row = {};
+    for (const k of [...Object.keys(criteria), ...extra]) {
+      const v = params.get(k);
+      if (
+        v &&
+        (k !== "arrangement" || ["Remote", "Hybrid", "On-site"].includes(v))
+      )
+        values[k] = v;
     }
-  }
+    set(values);
+    search(params.get("q") || "");
+    if (params.get("sort") === "new") order("Newest first");
+    const mode = params.get("view") || "all";
+    if (
+      ["saved", "applied", "recent", "matches", "due", "planner"].includes(mode)
+    )
+      chooseView(mode);
+    restore.current = history.state?.rjY ?? null;
+    show(history.state?.rjLimit || 24);
+    try {
+      compactMode(localStorage.getItem("rj:compact") === "1");
+      language(localStorage.getItem("rj:rw") === "1");
+      setRecent(JSON.parse(localStorage.getItem("rj:recent") || "[]"));
+    } catch {}
+    hydrate(true);
+  }, []);
+  useEffect(() => {
+    if (!ready) return;
+    const key = new URLSearchParams(location.search).get("report");
+    if (
+      account.admin &&
+      key &&
+      ["insights", "archive", "sources"].includes(key)
+    ) {
+      setFeed(undefined);
+      setPage(key as Page);
+    }
+  }, [ready, account.admin]);
+  const params = new URLSearchParams();
+  if (q) params.set("q", q);
+  for (const [k, v] of Object.entries(filters).sort()) if (v) params.set(k, v);
+  if (sort === "Newest first") params.set("sort", "new");
+  const searchKey = params.toString();
+  useEffect(() => {
+    if (!hydrated || !ready) return;
+    if (
+      page === "jobs" &&
+      account.admin &&
+      new URLSearchParams(location.search).has("report")
+    )
+      return;
+    const p = new URLSearchParams(searchKey);
+    if (view !== "all") p.set("view", view);
+    if (page !== "jobs") p.set("report", page);
+    history.replaceState(
+      history.state,
+      "",
+      location.pathname + (p.size ? "?" + p : ""),
+    );
+  }, [view, searchKey, page, hydrated, ready]);
+  useEffect(() => {
+    if (!feed || !ready || restore.current === null) return;
+    if (view === "saved" && !saved.length) return;
+    const y = restore.current;
+    const id = requestAnimationFrame(() => {
+      window.scrollTo(0, y);
+      restore.current = null;
+    });
+    return () => cancelAnimationFrame(id);
+  }, [feed, ready]);
   function reset() {
-    only(false);
+    chooseView("all");
     search("");
     set({});
     show(24);
     order("Closing soon");
+    setTerms([]);
+  }
+  function openView(name: string) {
+    if (page !== "jobs") {
+      location.href = "/?view=" + name;
+      return;
+    }
+    reset();
+    chooseView(name);
+    expand(false);
+    window.scrollTo(0, 0);
+  }
+  function alertDraft() {
+    try {
+      sessionStorage.setItem(
+        "rj:draft",
+        JSON.stringify({
+          keywords: q || filters.company,
+          locations: filters.district,
+          sectors: filters.job_function || filters.industry,
+          types: filters.category,
+        }),
+      );
+    } catch {}
   }
   useEffect(() => {
     if ("serviceWorker" in navigator)
@@ -166,7 +266,9 @@ export default function Home() {
       key = "rw2:feed4:" + page;
     setStatus("Loading…");
     try {
-      const old = localStorage.getItem(key);
+      for (const k of ["insights", "sources", "archive"])
+        localStorage.removeItem("rw2:feed4:" + k);
+      const old = page === "jobs" && localStorage.getItem(key);
       if (old) {
         setFeed(JSON.parse(old));
         setStatus("Refreshing…");
@@ -182,7 +284,7 @@ export default function Home() {
         setFeed(data);
         setStatus("");
         try {
-          localStorage.setItem(key, JSON.stringify(data));
+          if (page === "jobs") localStorage.setItem(key, JSON.stringify(data));
         } catch {}
       })
       .catch(() => {
@@ -194,17 +296,40 @@ export default function Home() {
       clearInterval(timer);
     };
   }, [page, refresh]);
+  useEffect(() => {
+    if (ready && !account.admin && page !== "jobs") {
+      setFeed(undefined);
+      setPage("jobs");
+    }
+  }, [ready, account.admin, page]);
   const archive = page === "archive";
   const jobs = page === "jobs",
     sources = page === "sources";
   const rows = (feed?.rows || []).filter(
     (r) => !jobs || Date.parse(r.deadline || r.archive_at) > now,
   );
+  const today = new Date(now + 7200000).toISOString().slice(0, 10);
+  const due = rows.filter(
+    (r) =>
+      saved.includes(savedKey(r)) && Date.parse(r.deadline) - now <= 172800000,
+  );
+  const matchesCount = rows.filter((r) => recommended(r, account.prefs)).length;
+  const skills = Array.from(
+    new Set(
+      rows.flatMap((r) => (r.skills_text || "").split(", ")).filter(Boolean),
+    ),
+  );
   const results = rows.filter(
     (r) =>
       (!onlySaved || saved.includes(savedKey(r))) &&
-      Object.entries(filters).every(([k, v]) => !v || r[k] === v) &&
-      [r.title, r.company, r.Source]
+      (view !== "applied" || applied.includes(savedKey(r))) &&
+      (view !== "recent" || recent.includes(jobPath(r))) &&
+      (view !== "due" || due.includes(r)) &&
+      (view !== "matches" || recommended(r, account.prefs)) &&
+      (!terms.length ||
+        terms.some((t) => r.skills_text?.split(", ").includes(t))) &&
+      matches(r, filters, now) &&
+      [r.title, r.company, r.Source, r.skills_text]
         .join(" ")
         .toLowerCase()
         .includes(q.trim().toLowerCase()),
@@ -213,12 +338,34 @@ export default function Home() {
     results.sort((a, b) =>
       (a.deadline || "z").localeCompare(b.deadline || "z"),
     );
+  if (jobs && sort === "Newest first")
+    results.sort((a, b) =>
+      (b.posted || b.added || "").localeCompare(a.posted || a.added || ""),
+    );
+  if (view === "recent")
+    results.sort(
+      (a, b) => recent.indexOf(jobPath(a)) - recent.indexOf(jobPath(b)),
+    );
   const fields = sources
     ? { Channel: "All channels", "Latest record": "All statuses" }
-    : criteria;
+    : jobs
+      ? {
+          ...criteria,
+          ...(more
+            ? {
+                company: "All employers",
+                education: "Education",
+                experience: "Years of experience",
+                closing: "Closing within",
+                postedWithin: "Posted within",
+                arrangement: "Work mode in title",
+              }
+            : {}),
+        }
+      : criteria;
   return (
     <>
-      <header>
+      <header className={jobs ? "applicant" : ""}>
         <div className="wrap">
           <strong>
             <i>
@@ -227,45 +374,76 @@ export default function Home() {
             Rwanda<span>Jobs</span>
           </strong>
           <nav>
-            {(Object.keys(pages) as Page[]).map((p) => (
-              <button
-                key={p}
-                aria-pressed={page === p}
-                onClick={() => {
-                  if (p !== page) {
-                    setFeed(undefined);
-                    reset();
-                    setPage(p);
-                  }
-                }}
-              >
-                {p === "jobs" ? (
+            {(!account.admin || jobs) && (
+              <>
+                <button
+                  aria-pressed={view === "all"}
+                  onClick={() => openView("all")}
+                >
                   <BriefcaseBusiness />
-                ) : p === "archive" ? (
-                  <Archive />
-                ) : p === "sources" ? (
-                  <Layers />
-                ) : (
-                  <ChartNoAxesCombined />
-                )}
-                {pages[p]}
-              </button>
-            ))}
+                  {rw ? "Akazi" : "Find jobs"}
+                </button>
+                <button
+                  aria-pressed={view === "planner"}
+                  onClick={() => openView("planner")}
+                >
+                  {rw ? "Akazi kanjye" : "My jobs"}
+                  {due.length > 0 ? " · " + due.length : ""}
+                </button>
+                <a href={account.signedIn ? "/alerts" : "/alerts?mode=login"}>
+                  {account.signedIn ? "Account" : rw ? "Injira" : "Sign in"}
+                </a>
+                <button
+                  onClick={() => {
+                    language(!rw);
+                    try {
+                      localStorage.setItem("rj:rw", rw ? "0" : "1");
+                    } catch {}
+                  }}
+                >
+                  {rw ? "EN" : "RW"}
+                </button>
+              </>
+            )}
+            {account.admin && <a href="/admin">Admin</a>}
+            {account.admin &&
+              !jobs &&
+              (Object.keys(pages) as Page[]).map((p) => (
+                <button
+                  key={p}
+                  aria-pressed={page === p}
+                  onClick={() => {
+                    if (p === "jobs") {
+                      location.href = "/";
+                      return;
+                    }
+                    if (p !== page) {
+                      setFeed(undefined);
+                      reset();
+                      setPage(p);
+                    }
+                  }}
+                >
+                  {p === "jobs" ? (
+                    <BriefcaseBusiness />
+                  ) : p === "archive" ? (
+                    <Archive />
+                  ) : p === "sources" ? (
+                    <Layers />
+                  ) : (
+                    <ChartNoAxesCombined />
+                  )}
+                  {pages[p]}
+                </button>
+              ))}
           </nav>
           <button
             className="saved"
-            title="Saved on this device"
+            title="Saved jobs"
             aria-pressed={onlySaved}
-            onClick={() => {
-              if (!jobs) {
-                setFeed(undefined);
-                setPage("jobs");
-              }
-              reset();
-              only(!onlySaved);
-            }}
+            onClick={() => openView(onlySaved ? "all" : "saved")}
           >
-            <Bookmark /> Saved {saved.length || ""}
+            <Bookmark /> {rw ? "Bibitswe" : "Saved"} {saved.length || ""}
           </button>
           <button
             className="theme-switch"
@@ -281,22 +459,36 @@ export default function Home() {
             {dark ? <Sun /> : <Moon />}
           </button>
           <a className="alerts" href={origin + "/alerts"}>
-            <Bell /> My alerts
+            <Bell /> {rw ? "Imenyesha" : "Job alerts"}
           </a>
         </div>
       </header>
       <main className="wrap">
-        <section>
+        <section className="finder">
           <div>
             <h1>
               {jobs ? (
                 <>
-                  Find your next <em>opportunity</em>
+                  {rw ? (
+                    "Shaka akazi mu Rwanda"
+                  ) : (
+                    <>
+                      Find jobs in <em>Rwanda</em>
+                    </>
+                  )}
                 </>
               ) : (
                 pages[page]
               )}
             </h1>
+            {jobs && feed && (
+              <p className="numbers">
+                {rows.length} listings ·{" "}
+                {rows.filter((r) => r.added === today).length} added today ·{" "}
+                {rows.filter((r) => r.deadline?.startsWith(today)).length}{" "}
+                closing today<span> · {tally(rows, "company").length} employers</span>
+              </p>
+            )}
             {!jobs && (
               <p>
                 {archive
@@ -316,7 +508,9 @@ export default function Home() {
                 sources
                   ? "Search sources…"
                   : jobs || archive
-                    ? "Search job titles or employers…"
+                    ? rw
+                      ? "Shaka akazi cyangwa umukoresha…"
+                      : "Search titles, employers or skills…"
                     : "Search employers…"
               }
               value={q}
@@ -327,6 +521,52 @@ export default function Home() {
             />
           </label>
         </section>
+        {jobs && (
+          <>
+            <div className="quick">
+              {[
+                "",
+                "Employment",
+                "Internship",
+                "Tender",
+                "Consultancy",
+                "Scholarship",
+                "Training",
+              ].map((kind, i) => (
+                <button
+                  key={kind}
+                  aria-pressed={(filters.category || "") === kind}
+                  onClick={() => {
+                    set({ ...filters, category: kind });
+                    show(24);
+                  }}
+                >
+                  {
+                    (rw
+                      ? [
+                          "Byose",
+                          "Akazi",
+                          "Kwimenyereza",
+                          "Amasoko",
+                          "Ubujyanama",
+                          "Bourse",
+                          "Amahugurwa",
+                        ]
+                      : [
+                          "All",
+                          "Jobs",
+                          "Internships",
+                          "Tenders",
+                          "Consultancies",
+                          "Scholarships",
+                          "Training",
+                        ])[i]
+                  }
+                </button>
+              ))}
+            </div>
+          </>
+        )}
         <div className="filters" data-expanded={expanded}>
           <button
             className="showfilters"
@@ -339,6 +579,14 @@ export default function Home() {
           </button>
           {Object.entries(fields).map(([k, label]) => {
             const counts = new Map(tally(rows, k));
+            if (k === "closing" || k === "postedWithin" || k === "arrangement")
+              for (const val of k === "arrangement"
+                ? ["Remote", "Hybrid", "On-site"]
+                : ["Today", "3 days", "7 days", "30 days"])
+                counts.set(
+                  val,
+                  rows.filter((r) => matches(r, { [k]: val }, now)).length,
+                );
             return (
               <label key={k}>
                 {k === "district" ? (
@@ -369,17 +617,170 @@ export default function Home() {
               </label>
             );
           })}
+          {jobs && (
+            <button onClick={() => moreFilters(!more)}>
+              {more ? "Less" : "More filters"}
+            </button>
+          )}
+          {expanded && (
+            <button className="showfilters" onClick={() => expand(false)}>
+              Show {results.length} results
+            </button>
+          )}
           <button onClick={reset}>
             <RotateCcw />
             Reset
           </button>
         </div>
+        {jobs && (
+          <>
+            <div className="tools">
+              {Object.entries(filters)
+                .filter(([, v]) => v)
+                .map(([k, v]) => (
+                  <button key={k} onClick={() => set({ ...filters, [k]: "" })}>
+                    {k === "closing"
+                      ? "Closing "
+                      : k === "postedWithin"
+                        ? "Posted "
+                        : ""}
+                    {v} ×
+                  </button>
+                ))}
+              {searchKey && (
+                <>
+                  <button
+                    disabled={!ready}
+                    onClick={() => toggle(searchKey, "search")}
+                  >
+                    {searches.includes(searchKey)
+                      ? "Remove saved search"
+                      : "Save search"}
+                  </button>
+                  <button
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(location.href);
+                        briefing("Search link copied");
+                      } catch {
+                        briefing("Copy the address from your browser");
+                      }
+                    }}
+                  >
+                    Copy search link
+                  </button>
+                  <a href="/alerts" onClick={alertDraft}>
+                    Create alert
+                  </a>
+                </>
+              )}
+              {brief && <span role="status">{brief}</span>}
+            </div>
+            {view === "planner" && (
+              <article className="planner">
+                <h2>{rw ? "Akazi kanjye" : "My job search"}</h2>
+                <p>
+                  {account.verified
+                    ? "Your saved jobs, applications and searches sync across devices."
+                    : "Guest saves stay on this device. Sign in with a verified account for cross-device saves."}
+                </p>
+                <div className="tools">
+                  {[
+                    ["saved", "Saved", saved.length],
+                    ["applied", "Applied", applied.length],
+                    ["recent", "Recently viewed", recent.length],
+                    ["due", "Saved · due within 48h", due.length],
+                    ["matches", "My matches", matchesCount],
+                  ].map(([k, t, n]) => (
+                    <button key={k} onClick={() => openView(String(k))}>
+                      {t} · {n}
+                    </button>
+                  ))}
+                  <a href="/alerts">Manage matches and email alerts</a>
+                </div>
+                <h3>Saved searches</h3>
+                {!searches.length && (
+                  <p>Search or filter jobs, then choose Save search.</p>
+                )}
+                {searches.map((s) => (
+                  <div key={s} className="tools">
+                    <a href={"/?" + s}>
+                      {Array.from(new URLSearchParams(s).values()).join(" · ")}
+                    </a>
+                    <button onClick={() => toggle(s, "search")}>Remove</button>
+                  </div>
+                ))}
+                <h3>Match skills from your CV</h3>
+                <p>
+                  Paste relevant skills only. Text stays in this tab. Matches
+                  use keywords mentioned in listings.
+                </p>
+                <textarea
+                  aria-label="CV skills"
+                  placeholder="Excel, Python, project management…"
+                  onChange={(e) => {
+                    const text = e.target.value.toLowerCase();
+                    setTerms(skills.filter((w) => text.includes(w)));
+                  }}
+                />
+                {terms.length > 0 && <p>{terms.join(" · ")}</p>}
+                <button onClick={() => showHelp(true)}>
+                  Help, privacy and employer submissions
+                </button>
+              </article>
+            )}
+            {view === "applied" && (
+              <article>
+                <h3>Application history</h3>
+                {applied.map((key) => {
+                  try {
+                    const [, title, company] = JSON.parse(key);
+                    return (
+                      <div key={key} className="tools">
+                        {String(title)} · {String(company || "")}
+                        <button onClick={() => toggle(key, "applied")}>
+                          Remove
+                        </button>
+                      </div>
+                    );
+                  } catch {
+                    return null;
+                  }
+                })}
+                <p>
+                  Use Mark applied in Details after you submit your application.
+                  Open listings appear below.
+                </p>
+              </article>
+            )}
+            {view === "matches" && !account.prefs?.types && (
+              <p>
+                <a href="/alerts">
+                  Set your preferences to see recommended jobs
+                </a>
+              </p>
+            )}
+          </>
+        )}
+        {jobs && (
+          <Reminders due={due} visible={view === "planner" || onlySaved} />
+        )}
         <div className="bar" role="status">
           <h2>
             {onlySaved
               ? "Saved listings"
               : jobs
-                ? "Open positions"
+                ? (
+                    {
+                      applied: "Open applications",
+                      recent: "Recently viewed",
+                      matches: "My matches",
+                      due: "Closing within 48 hours",
+                      planner: terms.length
+                        ? "Skills matches"
+                        : "Open opportunities",
+                    } as Row
+                  )[view] || (rw ? "Amahirwe ahari" : "Open opportunities")
                 : sources
                   ? "Source directory"
                   : archive
@@ -400,6 +801,19 @@ export default function Home() {
               <ChevronDown />
             </label>
           )}
+          {jobs && (
+            <button
+              className="density"
+              onClick={() => {
+                compactMode(!compact);
+                try {
+                  localStorage.setItem("rj:compact", compact ? "0" : "1");
+                } catch {}
+              }}
+            >
+              {compact ? "Cards" : "List"}
+            </button>
+          )}
           <button
             className="refresh"
             aria-label="Refresh"
@@ -417,8 +831,8 @@ export default function Home() {
         {warning}
         {onlySaved && (
           <p>
-            Open listings saved on this device. Select the bookmark on any
-            listing to add or remove it.
+            Open listings you have saved. Select the bookmark on any listing to
+            add or remove it.
           </p>
         )}
         {feed && !results.length && (
@@ -456,7 +870,10 @@ export default function Home() {
           </>
         ) : (
           <>
-            <div className="grid">
+            <div
+              className={compact && jobs ? "grid compact" : "grid"}
+              onClickCapture={remember}
+            >
               {results.slice(0, limit).map((r, i) =>
                 sources ? (
                   <article key={i} className="board">
@@ -474,7 +891,7 @@ export default function Home() {
                     </footer>
                   </article>
                 ) : (
-                  <article key={i} className="job">
+                  <article key={savedKey(r)} className="job">
                     <div className="line">
                       <h3 title={r.title}>
                         {jobs && /^https?:\/\//i.test(r.source_url) ? (
@@ -503,6 +920,16 @@ export default function Home() {
                         )}
                         {r.category}
                       </small>
+                      {jobs && r.posted === today && (
+                        <small>Posted today</small>
+                      )}
+                      {jobs && r.deadline?.startsWith(today) && (
+                        <small className="urgent">Closing today</small>
+                      )}
+                      {jobs &&
+                        r.deadline?.startsWith(
+                          new Date(now + 93600000).toISOString().slice(0, 10),
+                        ) && <small>Closing tomorrow</small>}
                       {r.district && (
                         <span>
                           <MapPin />
@@ -562,7 +989,11 @@ export default function Home() {
                           rel="noopener noreferrer"
                           href={r.source_url}
                         >
-                          {archive ? "Original source" : "View & apply"}{" "}
+                          {archive
+                            ? "Original source"
+                            : rw
+                              ? "Reba amakuru usabe"
+                              : "View & apply"}{" "}
                           <ArrowUpRight />
                         </a>
                       )}
@@ -577,10 +1008,17 @@ export default function Home() {
                                 : "Save listing"
                             }
                             aria-pressed={saved.includes(savedKey(r))}
+                            disabled={!ready}
                             onClick={() => toggle(savedKey(r))}
                           >
                             <Bookmark />
-                            {saved.includes(savedKey(r)) ? "Saved" : "Save"}
+                            {saved.includes(savedKey(r))
+                              ? rw
+                                ? "Bibitswe"
+                                : "Saved"
+                              : rw
+                                ? "Bika"
+                                : "Save"}
                           </button>
                         )}
                         <button
@@ -588,12 +1026,12 @@ export default function Home() {
                           onClick={() => share(r)}
                         >
                           <Share2 />
-                          Share
+                          {rw ? "Sangiza" : "Share"}
                         </button>
                         {jobs && (
                           <a href={jobPath(r)}>
                             <FileText />
-                            Details
+                            {rw ? "Ibisobanuro" : "Details"}
                           </a>
                         )}
                       </div>
@@ -616,6 +1054,39 @@ export default function Home() {
           url={listingUrl(sharing)}
           close={() => share(undefined)}
         />
+      )}
+      {jobs && (
+        <div className="dock">
+          <button onClick={() => openView("all")}>
+            {rw ? "Akazi" : "Jobs"}
+          </button>
+          <button
+            onClick={() => {
+              window.scrollTo(0, 0);
+              document
+                .querySelector<HTMLInputElement>(".search input")
+                ?.focus();
+            }}
+          >
+            {rw ? "Shaka" : "Search"}
+          </button>
+          <button onClick={() => openView("saved")}>
+            {rw ? "Bibitswe" : "Saved"}
+          </button>
+          <a href="/alerts">{rw ? "Ubutumwa" : "Alerts"}</a>
+          <button onClick={() => openView("planner")}>
+            {rw ? "Akazi kanjye" : "My jobs"}
+          </button>
+        </div>
+      )}
+      {jobs && feed && (
+        <p className="updated">
+          Listings updated{" "}
+          {new Date(feed.updated * 1000).toLocaleString("en-GB", {
+            timeZone: "Africa/Kigali",
+          })}{" "}
+          CAT
+        </p>
       )}
       <Rating />
       <footer className="site-footer">
@@ -673,6 +1144,12 @@ export default function Home() {
             <div>
               <h3>RwandaJobs</h3>
               <Install />
+              <button onClick={() => showHelp(true)}>
+                Help, privacy & terms
+              </button>
+              <a href="mailto:rwandajobsalerts@gmail.com?subject=Employer%20listing%20for%20review&body=Organisation%3A%0AJob%20title%3A%0ALocation%3A%0ADeadline%3A%0AOfficial%20posting%20URL%3A%0A">
+                Submit a vacancy for review
+              </a>
               <a href="/jobs-in-rwanda/">Jobs by location and industry</a>
               <a href={origin + "/alerts"}>Manage alerts</a>
               <a href="/">Find jobs</a>
@@ -690,6 +1167,46 @@ export default function Home() {
           </div>
         </div>
       </footer>
+      {help && (
+        <dialog
+          className="share-listing"
+          aria-label="RwandaJobs help"
+          ref={(el) => {
+            if (el && !el.open) el.showModal();
+          }}
+          onClose={() => showHelp(false)}
+        >
+          <h2>About RwandaJobs</h2>
+          <p>
+            We collect public vacancies and tenders from employers and job
+            boards, group matching listings and link to the original source.
+            Categories and deadlines can be incomplete.
+          </p>
+          <h3>How do I apply?</h3>
+          <p>
+            Check the official listing and follow its instructions. Saving or
+            marking a role applied never submits an application. Never pay for
+            recruitment.
+          </p>
+          <h3>Privacy and terms</h3>
+          <p>
+            Guest saves and recent views stay on this device. Verified accounts
+            sync saved searches, applications and bookmarks. Your email and
+            preferences support account access and optional alerts. Manage or
+            delete your account in Job alerts. External sites have their own
+            terms. Check dates before applying.
+          </p>
+          <h3>Employers</h3>
+          <p>
+            Send your official posting link, employer, role, location and
+            deadline for review. Publication is subject to verification.
+          </p>
+          <a href="mailto:rwandajobsalerts@gmail.com">Contact RwandaJobs</a>
+          <button className="copy-listing" onClick={() => showHelp(false)}>
+            Close
+          </button>
+        </dialog>
+      )}
     </>
   );
 }

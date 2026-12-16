@@ -334,6 +334,41 @@ export default function Insights({
           <p>No classified functions recorded in the last 14 complete days.</p>
         )}
       </article>
+      {["experience", "skills_text"].map((field) => {
+        const present = rows.filter((r) => r[field]);
+        const counts = tally(
+          present.flatMap((r) =>
+            r[field].split(", ").map((term) => ({ term })),
+          ),
+          "term",
+        ).slice(0, 10);
+        return (
+          <article key={field}>
+            <h3>
+              {field === "experience"
+                ? "Experience requirements"
+                : "Skills mentioned"}
+            </h3>
+            <p>
+              {present.length} of {rows.length} listings have data.{" "}
+              {field === "skills_text" ? "Mentions can overlap." : ""}
+            </p>
+            {counts.map(([label, n]) => (
+              <a
+                key={label}
+                href={
+                  "/?" +
+                  new URLSearchParams({
+                    [field === "experience" ? field : "q"]: label,
+                  })
+                }
+              >
+                {label} · {n} ↗
+              </a>
+            ))}
+          </article>
+        );
+      })}
       {grouped.map(({ key, title, known, counts }) => (
         <article key={key}>
           <h3>Top {title.toLowerCase()}</h3>
@@ -348,6 +383,17 @@ export default function Insights({
               : ""}
           </p>
           <Plot data={counts.slice(0, 7)} kind={key} label={title} />
+          <small>
+            {total - known} missing of {total}
+          </small>
+          <details>
+            <summary>Explore open listings</summary>
+            {counts.slice(0, 7).map(([name]) => (
+              <a key={name} href={"/?" + new URLSearchParams({ [key]: name })}>
+                {name} ↗
+              </a>
+            ))}
+          </details>
         </article>
       ))}
     </div>

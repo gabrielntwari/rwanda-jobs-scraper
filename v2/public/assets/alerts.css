@@ -41,3 +41,4 @@
 .alerts .inbox details{margin:0}
 .alerts .inbox summary{font-weight:650;color:#00695f}
 .alerts .show-password{margin-bottom:16px}.alerts .show-password[hidden]{display:none}
+.alerts header{background:#101d38}.alerts header a,.alerts header .logo{color:white}.alerts header span,.alerts .banner small{color:#faca05}.alerts .banner{background:linear-gradient(110deg,#101d38,#264777)}.alerts button.primary{background:#ffe69a;color:#101d38}.alerts .draft{background:#e8efff;padding:12px;border-radius:12px}

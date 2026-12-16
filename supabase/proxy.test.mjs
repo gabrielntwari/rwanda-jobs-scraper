@@ -250,3 +250,17 @@ test("sitemap and vacancy pages follow active listings and verified descriptions
   assert.equal((await get(path)).status,404);
   assert.doesNotMatch(await (await get("/sitemap.xml")).text(),/health-officer/);
 });
+test("reports require a private account response and never use the shared cache",async t=>{
+ let allowed=false;
+ t.mock.method(globalThis,"fetch",async url=>{
+  assert.match(url,/\?report=(sources|archive|insights)$/);
+  return allowed?Response.json({rows:[]}):new Response("Denied",{status:403});
+ });
+ for(const kind of ['sources','archive','insights']){
+  for(allowed of [false,true]){
+   const res=await worker.fetch(new Request('https://rwandajobs.pages.dev/api/'+kind+'?override=jobs'));
+   assert.equal(res.status,allowed?200:403);
+   assert.match(res.headers.get('cache-control'),/private, no-store/);
+  }
+ }
+});

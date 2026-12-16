@@ -3,7 +3,7 @@ import "./style.css";
 const site = "https://rwandajobs.pages.dev";
 const title = "Rwanda Jobs – Latest Jobs in Rwanda, Internships & Tenders";
 const description =
-  "Find jobs, internships, consultancies and tenders in Kigali and across Rwanda. Compare deadlines, explore hiring trends and get free job alerts.";
+  "Find jobs, internships, consultancies and tenders in Kigali and across Rwanda. Compare deadlines, track applications and get free job alerts.";
 export const metadata = {
   metadataBase: new URL(site),
   manifest: "./manifest.webmanifest",

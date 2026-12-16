@@ -172,6 +172,21 @@ async function account(request, url) {
       headers: noStore,
     });
   }
+  if (url.search === "?planner" || url.search.startsWith("?report=")) {
+    if (!res.headers.get("content-type")?.includes("application/json"))
+      return new Response(null, {
+        status: res.ok ? 503 : res.status,
+        headers: noStore,
+      });
+    return new Response(res.body, {
+      status: res.status,
+      headers: {
+        ...noStore,
+        "Content-Type": "application/json",
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
+  }
   const out = new Headers({
     ...noStore,
     "Content-Type": "text/html; charset=utf-8",
@@ -449,6 +464,11 @@ async function directory(request) {
       if (!groups.has(key)) groups.set(key, { name, items: [] });
       groups.get(key).items.push(r);
     };
+    if (r.company && slug(r.company))
+      add(
+        root + "employer/" + slug(r.company) + "/",
+        "Opportunities at " + r.company,
+      );
     if (r.category === "Employment") {
       add(root);
       if (r.district)
@@ -519,7 +539,7 @@ async function directory(request) {
     summary =
       group.items.length +
       " open listings. Compare employers and application deadlines, starting with the earliest closing date.";
-    const menu = ["type", "location", "industry"]
+    const menu = ["type", "location", "industry", "employer"]
       .map((k) => {
         const entries = [...groups]
           .filter(([p]) => p.startsWith(root + k + "/"))
@@ -548,17 +568,21 @@ async function directory(request) {
     const share = encodeURIComponent(canonical);
     const exp = r.experience;
     content =
+      `<nav class="apply" data-job="${esc(JSON.stringify([r.source_url, r.title, r.company]))}">${link(r.source_url, "View & apply ↗")}<button disabled data-field="saved">Save</button><button disabled data-field="applied">Mark applied</button></nav><div role="status" id="planner-status"></div>` +
       "<section><h2>Listing details</h2>" +
       Object.entries({
+        "Listing type": r.category,
         Industry: r.industry,
+        Education: r.education,
+        "Skills mentioned": r.skills_text,
         "Job function": r.job_function,
         Experience:
           exp &&
           (/^[0-9+–. -]+$/.test(exp)
             ? exp + (exp === "1" ? " year" : " years")
             : exp),
-        Posted: post?.datePosted,
-        Location: post?.jobLocation.address.addressLocality,
+        Posted: post?.datePosted || r.posted,
+        Location: post?.jobLocation.address.addressLocality || r.district,
         Deadline: r.deadline
           ? new Date(r.deadline).toLocaleString("en-GB", {
               timeZone: "Africa/Kigali",
@@ -573,7 +597,12 @@ async function directory(request) {
         )
         .join("") +
       "<nav>" +
-      link(r.source_url, "View original listing and apply ↗") +
+      (r.company && slug(r.company)
+        ? link(
+            root + "employer/" + slug(r.company) + "/",
+            "More from " + r.company,
+          )
+        : "") +
       link("/alerts", "Get job alerts") +
       "</nav></section>" +
       (post
@@ -582,7 +611,16 @@ async function directory(request) {
           '</section><script type="application/ld+json">' +
           JSON.stringify(post).replaceAll("<", "\\u003c") +
           "</script>"
-        : "") +
+        : "<section><h2>Application instructions</h2>Open the original listing for full requirements and submission instructions. " +
+          link(r.source_url, "Read the original listing ↗") +
+          "</section>") +
+      "<section>Never pay for recruitment. Confirm dates with the original source. " +
+      link(
+        "mailto:rwandajobsalerts@gmail.com?subject=Report%20a%20listing&body=" +
+          share,
+        "Report this listing",
+      ) +
+      "</section>" +
       "<h2>Share this opportunity</h2><nav>" +
       link(
         "https://wa.me/?text=" + encodeURIComponent(title + " ") + share,
@@ -602,8 +640,14 @@ async function directory(request) {
         (j) =>
           j !== r &&
           j.category === r.category &&
-          ((r.industry && j.industry === r.industry) ||
+          ((r.job_function && j.job_function === r.job_function) ||
+            (r.industry && j.industry === r.industry) ||
             (r.district && j.district === r.district)),
+      )
+      .sort(
+        (a, b) =>
+          Number(!!r.job_function && b.job_function === r.job_function) -
+          Number(!!r.job_function && a.job_function === r.job_function),
       )
       .slice(0, 4);
     if (related.length)
@@ -616,7 +660,7 @@ async function directory(request) {
     title + (r?.company ? " at " + r.company : "") + " | RwandaJobs",
   );
   return reply(
-    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${label}</title><link rel="canonical" href="${canonical}"><meta name="description" content="${esc(title + " — " + summary)}"><meta property="og:title" content="${label}"><meta property="og:url" content="${canonical}"><meta property="og:description" content="${esc(summary)}"><meta property="og:image" content="${site}/icon-512.png"><link rel="stylesheet" href="/assets/operations.css"><style>main{max-width:940px;overflow-wrap:anywhere}summary{cursor:pointer;padding:8px;color:#006b60;font-weight:650}</style></head><body><main><header><a href="/">RwandaJobs</a><a href="${root}">Browse jobs</a><a href="/alerts">Job alerts</a></header><div class="hero"><h1>${esc(title)}</h1>${esc(summary)}</div>${content}</main></body></html>`,
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${label}</title><link rel="canonical" href="${canonical}"><meta name="description" content="${esc(title + " — " + summary)}"><meta property="og:title" content="${label}"><meta property="og:url" content="${canonical}"><meta property="og:description" content="${esc(summary)}"><meta property="og:image" content="${site}/icon-512.png"><link rel="stylesheet" href="/assets/operations.css"><style>main{max-width:940px;overflow-wrap:anywhere}summary{cursor:pointer;padding:8px;color:#006b60;font-weight:650}</style></head><body><script defer src="/assets/listing.js"></script><main><header><a href="/">Rwanda<span>Jobs</span></a><a id="return" href="/">← Back to results</a><a href="/alerts">Job alerts</a></header><div class="hero"><h1>${esc(title)}</h1>${esc(summary)}</div>${content}</main></body></html>`,
   );
 }
 
@@ -651,13 +695,21 @@ export default {
       url.search = "?admin";
       return account(request, url);
     }
+    if (pathname === "/api/planner") {
+      url.search = "?planner";
+      return account(request, url);
+    }
     if (pathname === "/alerts") return account(request, url);
     if (!pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
     const route = /^\/api\/(jobs|insights|sources|archive)$/.exec(pathname);
     if (request.method !== "GET" || !route) {
       return new Response("Not found", { status: 404 });
     }
-    const key = new URL(pathname + "?version=2", url).href;
+    if (route[1] !== "jobs") {
+      url.search = "?report=" + route[1];
+      return account(request, url);
+    }
+    const key = new URL(pathname + "?version=3", url).href;
     const cache = caches.default;
     const hit = await cache.match(key);
     if (hit) return hit;
