@@ -215,23 +215,92 @@ async function account(request, url) {
   });
 }
 
-async function rating(request, url) {
+async function rating(request, url, env = {}) {
+  const reject = (status) => new Response(null, { status, headers: noStore });
+  const post = request.method === "POST";
+  if (!post && request.method !== "GET") return reject(405);
   const headers = new Headers();
-  if (request.method === "POST") {
-    if (request.headers.get("Origin") !== url.origin)
-      return new Response(null, { status: 403, headers: noStore });
+  const cookies = (request.headers.get("cookie") || "").split(/; */);
+  const session = cookies.find((c) =>
+    /^__Host-rj-session=[A-Za-z0-9_-]{43}$/.test(c),
+  );
+  const guest = cookies.find((c) =>
+    /^__Host-rj-guest=[A-Za-z0-9_-]{43}$/.test(c),
+  );
+  let device = guest;
+  if (post && !device)
+    device =
+      "__Host-rj-guest=" +
+      btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))))
+        .replaceAll("+", "-")
+        .replaceAll("/", "_")
+        .slice(0, 43);
+  const identity = [session, device].filter(Boolean).join("; ");
+  headers.set("x-rj-cookies", identity);
+  if (post) {
+    if (request.headers.get("Origin") !== url.origin) return reject(403);
     const stars = request.headers.get("x-rj-stars") || "";
-    if (!/^[1-5]$/.test(stars))
-      return new Response(null, { status: 400, headers: noStore });
+    const note = request.headers.get("x-rj-note") || "";
+    if (!/^[1-5]$/.test(stars) || note.length > 6500) return reject(400);
+    if (env.TURNSTILE_SECRET_KEY || env.TURNSTILE_SITE_KEY) {
+      if (!env.TURNSTILE_SECRET_KEY || !env.TURNSTILE_SITE_KEY)
+        return reject(503);
+      const token = request.headers.get("x-rj-challenge");
+      if (!token || token.length > 2048) return reject(403);
+      const check = await fetch(
+        "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+        {
+          method: "POST",
+          body: new URLSearchParams({
+            secret: env.TURNSTILE_SECRET_KEY,
+            response: token,
+          }),
+        },
+      );
+      const result = await check.json();
+      if (
+        !result.success ||
+        result.hostname !== url.hostname ||
+        result.action !== "rating"
+      )
+        return reject(403);
+    }
+    if (!env.MAIL_APP_PASSWORD) return reject(503);
+    const time = String(Date.now()),
+      enc = new TextEncoder();
+    const derived = await crypto.subtle.digest(
+      "SHA-256",
+      enc.encode("rj-mail-v1:" + env.MAIL_APP_PASSWORD.replace(/\s/g, "")),
+    );
+    const key = await crypto.subtle.importKey(
+      "raw",
+      derived,
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["sign"],
+    );
+    const sign = async (text) =>
+      Array.from(
+        new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(text))),
+        (b) => b.toString(16).padStart(2, "0"),
+      ).join("");
+    const bucket = await sign(
+      "rating-limit:" +
+        Math.floor(Date.now() / 3600000) +
+        ":" +
+        request.headers.get("CF-Connecting-IP"),
+    );
+    headers.set("x-rj-time", time);
+    headers.set("x-rj-bucket", bucket);
     headers.set("x-rj-stars", stars);
-  } else if (request.method !== "GET")
-    return new Response(null, { status: 405, headers: noStore });
-  const session = (request.headers.get("cookie") || "")
-    .split(/; */)
-    .find((c) => /^__Host-rj-session=[A-Za-z0-9_-]{43}$/.test(c));
-  if (session) headers.set("x-rj-cookies", session);
-  else if (request.method === "POST")
-    return new Response(null, { status: 401, headers: noStore });
+    headers.set("x-rj-note", note);
+    headers.set(
+      "x-rj-proof",
+      await sign(
+        JSON.stringify(["rating", time, bucket, identity, stars, note]),
+      ),
+    );
+  }
   const result = await fetch(accounts + "?rating", {
     method: request.method,
     headers,
@@ -241,16 +310,33 @@ async function rating(request, url) {
     !result.ok ||
     !result.headers.get("content-type")?.includes("application/json")
   )
-    return new Response(null, {
-      status: result.status === 401 ? 401 : 503,
-      headers: noStore,
-    });
-  const { votes, average, mine } = await result.json();
-  return new Response(JSON.stringify({ votes, average, mine }), {
-    headers: { ...noStore, "Content-Type": "application/json" },
-  });
+    return reject(
+      [400, 403, 429].includes(result.status) ? result.status : 503,
+    );
+  const { votes, average, mine, note, signedIn } = await result.json();
+  const out = new Headers({ ...noStore, "Content-Type": "application/json" });
+  if (post && !signedIn && !guest)
+    out.set(
+      "Set-Cookie",
+      device + "; Max-Age=31536000; Path=/; Secure; HttpOnly; SameSite=Lax",
+    );
+  if (post && signedIn && guest)
+    out.set(
+      "Set-Cookie",
+      "__Host-rj-guest=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Lax",
+    );
+  return new Response(
+    JSON.stringify({
+      votes,
+      average,
+      mine,
+      note,
+      signedIn,
+      siteKey: env.TURNSTILE_SITE_KEY || "",
+    }),
+    { headers: out },
+  );
 }
-
 async function directory(request) {
   if (!["GET", "HEAD"].includes(request.method))
     return new Response(null, { status: 405 });
@@ -338,7 +424,7 @@ export default {
     const url = new URL(request.url);
     const { pathname } = url;
     if (pathname === "/api/account-mail") return accountMail(request, env);
-    if (pathname === "/api/rating") return rating(request, url);
+    if (pathname === "/api/rating") return rating(request, url, env);
     if (pathname === "/jobs-in-rwanda/") return directory(request);
     if (pathname === "/jobs-in-rwanda")
       return Response.redirect(url.origin + "/jobs-in-rwanda/", 301);

@@ -48,30 +48,75 @@ test("private cookies stay scoped and cross-origin writes are blocked", async (t
     assert.match(cookie, /Secure; HttpOnly; SameSite=Lax/);
   }
 });
-test("star ratings require same-origin, valid score and session", async (t) => {
+test("guest and account votes are signed and restricted to same-origin requests", async (t) => {
   const origin = "https://rwandajobs.pages.dev";
-  const token = "a".repeat(43);
-  const send = (score, from = origin, cookie = "") =>
+  const env = { MAIL_APP_PASSWORD: "example-key" };
+  const send = (score, from = origin, cookie = "", config = env) =>
     worker.fetch(
       new Request(origin + "/api/rating", {
         method: "POST",
-        headers: { origin: from, cookie, "x-rj-stars": score },
+        headers: {
+          origin: from,
+          cookie,
+          "x-rj-stars": score,
+          "x-rj-note": "Hello",
+          "x-rj-bucket": "fake",
+        },
       }),
+      config,
     );
   const mock = t.mock.method(globalThis, "fetch", async (_, opts) => {
+    const h = opts.headers;
+    const payload = [
+      "rating",
+      h.get("x-rj-time"),
+      h.get("x-rj-bucket"),
+      h.get("x-rj-cookies"),
+      "4",
+      "Hello",
+    ];
+    const key = createHash("sha256").update("rj-mail-v1:example-key").digest();
     assert.equal(
-      opts.headers.get("x-rj-cookies"),
-      "__Host-rj-session=" + token,
+      h.get("x-rj-proof"),
+      createHmac("sha256", key).update(JSON.stringify(payload)).digest("hex"),
     );
-    assert.equal(opts.headers.get("x-rj-stars"), "4");
-    assert.equal(opts.redirect, "manual");
-    return Response.json({ votes: 1, average: 4, mine: 4 });
+    assert.notEqual(h.get("x-rj-bucket"), "fake");
+    assert.ok(!payload[3].includes("other"));
+    return Response.json({
+      votes: 1,
+      average: 4,
+      mine: 4,
+      signedIn: payload[3].includes("session="),
+    });
   });
   assert.equal((await send("6")).status, 400);
   assert.equal((await send("4", "https://example.org")).status, 403);
-  assert.equal((await send("4")).status, 401);
+  assert.equal(
+    (
+      await send("4", origin, "", {
+        ...env,
+        TURNSTILE_SITE_KEY: "x",
+        TURNSTILE_SECRET_KEY: "y",
+      })
+    ).status,
+    403,
+  );
   assert.equal(mock.mock.callCount(), 0);
-  const res = await send("4", origin, "test=other; __Host-rj-session=" + token);
+  const guest = await send("4");
+  const cookie = guest.headers.get("set-cookie");
+  assert.match(
+    cookie,
+    /^__Host-rj-guest=[\w-]{43};.*Secure; HttpOnly; SameSite=Lax/,
+  );
+  assert.equal(
+    (await send("4", origin, cookie.split(";")[0])).headers.has("set-cookie"),
+    false,
+  );
+  const res = await send(
+    "4",
+    origin,
+    "test=other; __Host-rj-session=" + "a".repeat(43),
+  );
   assert.equal((await res.json()).mine, 4);
   assert.match(res.headers.get("cache-control"), /no-store/);
 });

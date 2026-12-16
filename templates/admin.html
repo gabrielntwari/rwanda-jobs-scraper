@@ -21,7 +21,8 @@
 <small>{{a.undated}} older accounts have no registration date. They count toward the total only.</small></section>
 <section><h2>Rating distribution</h2>
 {% for r in ratings %}<div class="bar"><span>{{r.stars}} ★</span><meter min="0" max="{{maximum}}" value="{{r.votes}}">{{r.votes}}</meter><b>{{r.votes}}</b></div>{% endfor %}
-<small>One current rating per account.</small></section>
+{% for g in groups %}<div class="row"><span>{{g.kind}}</span><b>{{g.votes}} · {{g.score or '—'}} / 5</b></div>{% endfor %}
+<small>One current vote per account or guest browser.</small></section>
 <section><h2>Job notifications · 24 hours</h2>
 <div class="row">Email alerts enabled now <b>{{a.enabled}}</b></div>
 <div class="row">Accounts emailed <b>{{d.recipients}}</b></div>
@@ -35,6 +36,9 @@
 <div class="row">Most recent run <b>{{runs.latest or '—'}}</b></div>
 <a href="https://github.com/gabrielntwari/rwanda-jobs-scraper/actions">View workflow logs ↗</a>
 </section></div>
+<section><h2>Recent feedback</h2><small>Latest 30 written comments · Admins only</small>
+{% for r in notes %}<article><div>{{r.kind}} · {{r.stars}} ★ · {{r.stamp}} CAT</div><p>{{r.note}}</p></article>
+{% else %}<p>No written feedback yet.</p>{% endfor %}</section>
 <section><h2>Sources with a failed latest run</h2>
 {% for r in failures %}<div class="row"><span>{{r.source}}</span><b class="bad">{{r.reason}}</b><time>{{r.started}} CAT</time></div>
 {% else %}<p>No sources currently show a failed latest run.</p>{% endfor %}

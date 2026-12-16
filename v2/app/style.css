@@ -919,3 +919,9 @@ button.showfilters {
 .install::backdrop{background:#102f4888}
 .site-footer .install p{color:#355269;margin:16px 0;line-height:1.6}
 .site-footer .install button{background:#00786c;color:white;padding:10px 20px;border-radius:8px}
+.review-form{width:100%;display:grid;gap:8px;border-top:1px solid var(--line);padding-top:16px}
+.review-form label{font-weight:700;color:var(--ink)}
+.review-form textarea{display:block;resize:vertical;width:100%;line-height:1.5;font-family:inherit;padding:12px;margin-top:6px;border-radius:10px;border:1px solid var(--line);color:var(--ink);font-size:16px}
+.review-form button{display:inline-flex;padding:10px 16px;border-radius:8px;margin-right:8px}
+.review-form button[type=submit]{background:#00786c;color:white}
+.review-form button:disabled{opacity:.6}

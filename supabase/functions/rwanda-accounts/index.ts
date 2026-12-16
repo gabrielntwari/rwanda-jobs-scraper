@@ -198,10 +198,13 @@ async function dashboard() {
  count(*) filter(where registered_at>=now()-interval '24 hours')::int as day,
  count(*) filter(where registered_at>=now()-interval '7 days')::int as week,
  count(*) filter(where registered_at>=now()-interval '30 days')::int as month,
- round(avg(platform_rating),2) score,count(platform_rating)::int votes FROM job_alerts.accounts`;
+ (select round(avg(stars),2) from job_alerts.ratings) score,(select count(*)::int from job_alerts.ratings) votes FROM job_alerts.accounts`;
   const ratings =
-    await sql`select stars,count(platform_rating)::int votes from generate_series(1,5) stars
- left join job_alerts.accounts on platform_rating=stars group by stars order by stars desc`;
+    await sql`SELECT n stars,count(r.stars)::int votes FROM generate_series(1,5) n LEFT JOIN job_alerts.ratings r ON r.stars=n GROUP BY n ORDER BY n DESC`;
+  const groups =
+    await sql`SELECT g.kind,count(stars)::int votes,round(avg(stars),2) score FROM (VALUES ('Verified account'),('Unverified account'),('Guest')) g(kind) LEFT JOIN job_alerts.ratings USING(kind) GROUP BY g.kind ORDER BY g.kind`;
+  const notes =
+    await sql`SELECT kind,stars,note,to_char(rated_at at time zone 'Africa/Kigali','DD Mon YYYY HH24:MI') stamp FROM job_alerts.ratings WHERE note IS NOT NULL ORDER BY rated_at DESC LIMIT 30`;
   const [d] =
     await sql`select count(distinct (account,sent_at)) filter(where fingerprint like 'email:%') emails,
  count(distinct account) filter(where fingerprint like 'email:%') recipients,
@@ -228,6 +231,8 @@ async function dashboard() {
     a,
     d,
     ratings,
+    groups,
+    notes,
     maximum: Math.max(1, a.votes),
     runs: { ...runs, failed: failures[0]?.total || 0 },
     failures,
@@ -273,21 +278,71 @@ async function handle(req: Request) {
         status,
         headers: { "cache-control": "private, no-store" },
       });
+    const guest = cookie("guest");
+    const browser = guest ? hash(guest) : "";
     if (req.method === "POST") {
       const stars = req.headers.get("x-rj-stars") || "";
-      if (!/^[1-5]$/.test(stars)) return response({}, 400);
-      const changed =
-        await sql`UPDATE job_alerts.accounts SET platform_rating=${
-          Number(stars)
+      const time = req.headers.get("x-rj-time") || "";
+      const bucket = req.headers.get("x-rj-bucket") || "";
+      const note = req.headers.get("x-rj-note") || "";
+      const signature = req.headers.get("x-rj-proof") || "";
+      if (!/^[1-5]$/.test(stars) || note.length > 6500) {
+        return response({}, 400);
+      }
+      if (
+        !mailKey || !guest || !/^\d{13}$/.test(time) ||
+        Math.abs(Date.now() - Number(time)) > 60000 || !/^\w{64}$/.test(bucket)
+      ) return response({}, 403);
+      const expected = createHmac("sha256", Buffer.from(mailKey, "hex")).update(
+        JSON.stringify(["rating", time, bucket, cookies, stars, note]),
+      ).digest("hex");
+      if (!equal(signature, expected)) return response({}, 403);
+      let feedback;
+      try {
+        feedback = decodeURIComponent(note).trim();
+      } catch {
+        return response({}, 400);
+      }
+      if (feedback.length > 500 || feedback.includes("\0")) {
+        return response({}, 400);
+      }
+      const saved = await sql.begin(async (tx) => {
+        await tx`DELETE FROM job_alerts.rating_limits WHERE started<now()-interval '1 hour'`;
+        const [allowed] =
+          await tx`INSERT INTO job_alerts.rating_limits AS l(bucket,hits) VALUES(${bucket},1)
+          ON CONFLICT(bucket) DO UPDATE SET hits=l.hits+1 WHERE l.hits<20 RETURNING hits`;
+        if (!allowed) return false;
+        const changed =
+          await tx`UPDATE job_alerts.accounts SET platform_rating=${
+            Number(stars)
+          },rating_note=${feedback || null},rated_at=now()
+            WHERE session_hash=${sid} AND expires>now() RETURNING id`;
+        if (changed.length) {
+          await tx`DELETE FROM job_alerts.guest_ratings WHERE browser_hash=${browser}`;
+        } else {
+          await tx`INSERT INTO job_alerts.guest_ratings(browser_hash,stars,note) VALUES(${browser},${
+            Number(stars)
+          },${feedback || null})
+            ON CONFLICT(browser_hash) DO UPDATE SET stars=excluded.stars,note=excluded.note,rated_at=now()`;
         }
-       WHERE session_hash=${sid} AND expires>now() RETURNING id`;
-      if (!changed.length) return response({}, 401);
+        return true;
+      });
+      if (!saved) return response({}, 429);
     } else if (req.method !== "GET") return response({}, 405);
-    const [summary] = await sql`SELECT count(platform_rating)::int AS votes,
-      round(avg(platform_rating),1)::float AS average,
-      max(platform_rating) FILTER(WHERE session_hash=${sid} AND expires>now()) AS mine
-      FROM job_alerts.accounts`;
-    return response(summary);
+    const [summary] =
+      await sql`SELECT count(*)::int votes,round(avg(stars),1)::float average FROM job_alerts.ratings`;
+    const [account] =
+      await sql`SELECT platform_rating AS mine,rating_note AS note FROM job_alerts.accounts WHERE session_hash=${sid} AND expires>now()`;
+    const current = account ||
+      (await sql`SELECT stars AS mine,note FROM job_alerts.guest_ratings WHERE browser_hash=${browser}`)[
+        0
+      ];
+    return response({
+      ...summary,
+      mine: current?.mine ?? null,
+      note: current?.note || "",
+      signedIn: !!account,
+    });
   }
   const csrf = cookie("form") || random();
   headers.set("x-rj-form", csrf);

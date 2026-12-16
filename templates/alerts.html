@@ -123,7 +123,7 @@
 <label class="show-password" hidden><input type="checkbox" id="show-password">Show password</label>
 <button class="primary" name="action" value="{{'login' if login else 'signup'}}">{{'Sign in' if login else 'Create account'}}</button>
 </form>
-{% if login %}<p>New to RwandaJobs? <a href="/alerts">Create an account</a> to save preferences and rate the site.</p>{% endif %}
+{% if login %}<p>New to RwandaJobs? <a href="/alerts">Create an account</a> to save preferences.</p>{% endif %}
 {% if login and ready %}
 {% if queued %}
 <details><summary>Forgot password?</summary>
