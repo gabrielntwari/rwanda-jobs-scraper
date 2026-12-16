@@ -1,5 +1,6 @@
 // Filled by the private backend deployment after its readiness check.
-const accounts = "https://ecotfgnfglxnyoerwobm.supabase.co/functions/v1/rwanda-accounts";
+const accounts =
+  "https://ecotfgnfglxnyoerwobm.supabase.co/functions/v1/rwanda-accounts";
 const feeds =
   "https://raw.githubusercontent.com/gabrielntwari/rwanda-jobs-scraper/public-feeds/feeds/";
 const noStore = {
@@ -12,7 +13,8 @@ async function account(request, url) {
     return new Response(null, { status: 405 });
   }
   if (
-    request.method === "POST" && request.headers.get("Origin") !== url.origin
+    request.method === "POST" &&
+    request.headers.get("Origin") !== url.origin
   ) {
     return new Response("Invalid origin", { status: 403, headers: noStore });
   }
@@ -20,7 +22,8 @@ async function account(request, url) {
   for (const name of ["content-type"]) {
     if (request.headers.has(name)) headers.set(name, request.headers.get(name));
   }
-  const cookies = (request.headers.get("cookie") || "").split(/; */)
+  const cookies = (request.headers.get("cookie") || "")
+    .split(/; */)
     .filter((c) => /^__Host-rj-(form|session)=[A-Za-z0-9_-]{43}$/.test(c));
   headers.set("x-rj-cookies", cookies.join("; "));
   const res = await fetch(accounts + url.search, {
@@ -47,22 +50,28 @@ async function account(request, url) {
   if (redirect) {
     out.set(
       "Location",
-      res.headers.get("x-saved") === "1" ? "/alerts?saved=1" : "/alerts",
+      url.searchParams.get("next") === "rating" &&
+        /^[A-Za-z0-9_-]{43}$/.test(res.headers.get("x-rj-session") || "")
+        ? "/#rating"
+        : res.headers.get("x-saved") === "1"
+          ? "/alerts?saved=1"
+          : "/alerts",
     );
   }
   for (const key of ["form", "session"]) {
     const value = res.headers.get("x-rj-" + key);
     const clear = value === "clear" && key === "session";
     if (!clear && !/^[A-Za-z0-9_-]{43}$/.test(value || "")) continue;
-    const age = key === "form"
-      ? ""
-      : clear
-      ? "; Max-Age=0"
-      : "; Max-Age=2592000";
+    const age =
+      key === "form" ? "" : clear ? "; Max-Age=0" : "; Max-Age=2592000";
     out.append(
       "Set-Cookie",
-      "__Host-rj-" + key + "=" + (clear ? "" : value) +
-        "; Path=/; Secure; HttpOnly; SameSite=Lax" + age,
+      "__Host-rj-" +
+        key +
+        "=" +
+        (clear ? "" : value) +
+        "; Path=/; Secure; HttpOnly; SameSite=Lax" +
+        age,
     );
   }
   return new Response(redirect ? null : res.body, {
@@ -71,10 +80,45 @@ async function account(request, url) {
   });
 }
 
+async function rating(request, url) {
+  const headers = new Headers();
+  if (request.method === "POST") {
+    if (request.headers.get("Origin") !== url.origin)
+      return new Response(null, { status: 403, headers: noStore });
+    const stars = request.headers.get("x-rj-stars") || "";
+    if (!/^[1-5]$/.test(stars))
+      return new Response(null, { status: 400, headers: noStore });
+    headers.set("x-rj-stars", stars);
+  } else if (request.method !== "GET")
+    return new Response(null, { status: 405, headers: noStore });
+  const session = (request.headers.get("cookie") || "")
+    .split(/; */)
+    .find((c) => /^__Host-rj-session=[A-Za-z0-9_-]{43}$/.test(c));
+  if (session) headers.set("x-rj-cookies", session);
+  else if (request.method === "POST")
+    return new Response(null, { status: 401, headers: noStore });
+  const result = await fetch(accounts + "?rating", {
+    method: request.method,
+    headers,
+    redirect: "error",
+  });
+  if (
+    !result.ok ||
+    !result.headers.get("content-type")?.includes("application/json")
+  )
+    return new Response(null, {
+      status: result.status === 401 ? 401 : 503,
+      headers: noStore,
+    });
+  const { votes, average, mine } = await result.json();
+  return Response.json({ votes, average, mine }, { headers: noStore });
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const { pathname } = url;
+    if (pathname === "/api/rating") return rating(request, url);
     if (pathname === "/alerts") return account(request, url);
     if (!pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
     const route = /^\/api\/(jobs|insights|sources|archive)$/.exec(pathname);

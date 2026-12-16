@@ -28,7 +28,7 @@ svg:where(.lucide) {
 button,
 a,
 input,
-select {
+.picker {
   font: inherit;
   color: inherit;
   border: none;
@@ -36,7 +36,7 @@ select {
 }
 button,
 a,
-select {
+.picker {
   cursor: pointer;
   text-decoration: none;
   font-weight: 700;
@@ -201,7 +201,7 @@ label:not(.search) svg:last-child {
   color: var(--muted);
   width: 15px;
 }
-select {
+.picker {
   appearance: none;
   outline: none;
   width: 100%;
@@ -458,7 +458,7 @@ article footer a:hover {
   .filters label {
     height: 37px;
   }
-  select {
+  .picker {
     font-size: 13px;
     padding-left: 29px;
     padding-right: 22px;
@@ -497,7 +497,7 @@ article footer a:hover {
   .bar label {
     width: 132px;
   }
-  .bar label select {
+  .bar label .picker {
     font-size: 12px;
   }
   h2 {
@@ -540,7 +540,7 @@ article footer a:hover {
   .bar label svg:first-child {
     display: none;
   }
-  .bar select {
+  .bar .picker {
     padding-left: 9px;
   }
   header .wrap {
@@ -819,4 +819,99 @@ button.showfilters {
   .trendTitle button {
     padding: 7px 8px;
   }
+}
+.picker::placeholder {
+  color: var(--ink);
+}
+.filters label:focus-within,
+.bar label:focus-within {
+  z-index: 8;
+}
+.picklist {
+  position: absolute;
+  z-index: 9;
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: 100%;
+  width: max-content;
+  max-width: min(340px, 87vw);
+  max-height: min(290px, 40vh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 5px;
+  border-radius: 12px;
+  background: #fff;
+  border: 1px solid var(--line);
+  box-shadow: 0 10px 28px #14374a25;
+}
+.picklist > span {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 12px;
+  font-size: 14px;
+  cursor: pointer;
+  border-radius: 7px;
+  overflow-wrap: anywhere;
+}
+.picklist > span:is(:hover, [data-active="true"]) {
+  background: #e2f5ef;
+  color: #006b61;
+}
+.picklist b {
+  font-size: 12px;
+  color: var(--muted);
+}
+.bar .picklist,
+.filters label:nth-last-of-type(-n + 2) .picklist {
+  left: auto;
+  right: 0;
+}
+@media (max-width: 940px) {
+  .filters label .picklist {
+    max-width: 100%;
+    width: 100%;
+  }
+}
+.rating {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 28px auto;
+  padding: 18px 24px;
+  border-radius: 15px;
+  border: 1px solid var(--line);
+  background: white;
+  color: var(--muted);
+  font-size: 14px;
+}
+.rating h3 {
+  margin: 0 0 4px;
+  font-size: 19px;
+  color: var(--ink);
+}
+.rating a {
+  display: inline;
+  color: var(--green);
+  text-decoration: underline;
+}
+.stars {
+  display: flex;
+}
+.stars button {
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  color: #658099;
+}
+.stars svg {
+  width: 27px;
+  height: 27px;
+}
+.stars .lit {
+  fill: #ffca55;
+  color: #a25c00;
 }

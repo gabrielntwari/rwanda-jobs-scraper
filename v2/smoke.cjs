@@ -28,7 +28,8 @@ const { chromium } = require("playwright"),
           await page.locator(".job").first().locator("time").count(),
           1,
         );
-        await sort.selectOption("Newest first");
+        await sort.fill("new");
+        await sort.press("Enter");
         assert.equal(
           await page.locator(".job").first().locator("time").count(),
           0,
@@ -43,7 +44,8 @@ const { chromium } = require("playwright"),
         );
         if (width < 941)
           await page.getByRole("button", { name: "Filters" }).click();
-        await page.getByLabel("All sources").selectOption("Zero");
+        await page.getByLabel("All sources").fill("Zero");
+        await page.getByLabel("All sources").press("Enter");
         await page.getByText(/No matches/).waitFor();
         await page.getByText("Reset").click();
         assert.equal(await sort.inputValue(), "Closing soon");
@@ -65,18 +67,30 @@ const { chromium } = require("playwright"),
         if (name === "Market insights") {
           await page.waitForFunction(() => {
             const plots = document.querySelectorAll('.charts [role="img"]');
-            return plots.length === 7 && [...plots].every(plot => {
-              const svg = plot.querySelector("svg");
-              return svg && svg.clientWidth >= plot.clientWidth - 1 &&
-                svg.clientHeight >= 230 && svg.querySelector("path");
-            });
+            return (
+              plots.length === 7 &&
+              [...plots].every((plot) => {
+                const svg = plot.querySelector("svg");
+                return (
+                  svg &&
+                  svg.clientWidth >= plot.clientWidth - 1 &&
+                  svg.clientHeight >= 230 &&
+                  svg.querySelector("path")
+                );
+              })
+            );
           });
-          for (const [name,points] of [["30 days",30],["12 weeks",12]]) {
-            await page.getByRole("button",{name,exact:true}).click();
-            const label = await page.locator(".trendPanel [role=img]").getAttribute("aria-label");
-            assert.equal(label.split(", ").length,points);
+          for (const [name, points] of [
+            ["30 days", 30],
+            ["12 weeks", 12],
+          ]) {
+            await page.getByRole("button", { name, exact: true }).click();
+            const label = await page
+              .locator(".trendPanel [role=img]")
+              .getAttribute("aria-label");
+            assert.equal(label.split(", ").length, points);
           }
-          assert.equal(await page.locator(".coverage progress").count(),5);
+          assert.equal(await page.locator(".coverage progress").count(), 5);
         }
         const footer = page.getByRole("contentinfo");
         assert.match(await footer.innerText(), /© [0-9]{4} Rwanda Jobs Portal/);

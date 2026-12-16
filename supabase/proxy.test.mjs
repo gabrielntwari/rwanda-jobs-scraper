@@ -1,11 +1,15 @@
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import test from "node:test";
-const src = readFileSync(new URL("../v2/worker.js", import.meta.url), "utf8")
-  .replace('const accounts = "";', 'const accounts = "https://example.org";');
-const worker = (await import(
-  "data:text/javascript;base64," + Buffer.from(src).toString("base64")
-)).default;
+const src = readFileSync(
+  new URL("../v2/worker.js", import.meta.url),
+  "utf8",
+).replace('const accounts = "";', 'const accounts = "https://example.org";');
+const worker = (
+  await import(
+    "data:text/javascript;base64," + Buffer.from(src).toString("base64")
+  )
+).default;
 test("private cookies stay scoped and cross-origin writes are blocked", async (t) => {
   const token = "x".repeat(43);
   const origin = "https://rwandajobs.pages.dev";
@@ -40,4 +44,30 @@ test("private cookies stay scoped and cross-origin writes are blocked", async (t
   for (const cookie of res.headers.getSetCookie()) {
     assert.match(cookie, /Secure; HttpOnly; SameSite=Lax/);
   }
+});
+test("star ratings require same-origin, valid score and session", async (t) => {
+  const origin = "https://rwandajobs.pages.dev";
+  const token = "a".repeat(43);
+  const send = (score, from = origin, cookie = "") =>
+    worker.fetch(
+      new Request(origin + "/api/rating", {
+        method: "POST",
+        headers: { origin: from, cookie, "x-rj-stars": score },
+      }),
+    );
+  const mock = t.mock.method(globalThis, "fetch", async (_, opts) => {
+    assert.equal(
+      opts.headers.get("x-rj-cookies"),
+      "__Host-rj-session=" + token,
+    );
+    assert.equal(opts.headers.get("x-rj-stars"), "4");
+    return Response.json({ votes: 1, average: 4, mine: 4 });
+  });
+  assert.equal((await send("6")).status, 400);
+  assert.equal((await send("4", "https://example.org")).status, 403);
+  assert.equal((await send("4")).status, 401);
+  assert.equal(mock.mock.callCount(), 0);
+  const res = await send("4", origin, "test=other; __Host-rj-session=" + token);
+  assert.equal((await res.json()).mine, 4);
+  assert.match(res.headers.get("cache-control"), /no-store/);
 });

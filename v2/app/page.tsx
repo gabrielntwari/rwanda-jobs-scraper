@@ -25,6 +25,8 @@ import {
   GraduationCap,
   FileText,
 } from "lucide-react";
+import Rating from "./Rating";
+import Filter from "./Filter";
 import dynamic from "next/dynamic";
 const Insights = dynamic(() => import("./chart"), { ssr: false });
 const origin = "";
@@ -309,28 +311,21 @@ export default function Home() {
                 ) : (
                   <BriefcaseBusiness />
                 )}
-                <select
-                  aria-label={label}
+                <Filter
+                  label={label}
                   value={filters[k] || ""}
-                  onChange={(e) => {
-                    set({ ...filters, [k]: e.target.value });
-                    show(24);
-                  }}
-                >
-                  <option value="">{label}</option>
-                  {Array.from(
+                  counts={counts}
+                  choices={Array.from(
                     new Set([
                       ...counts.keys(),
                       ...(k === "source" ? feed?.boards || [] : []),
                     ]),
-                  )
-                    .sort()
-                    .map((v) => (
-                      <option key={v} value={v}>
-                        {v} ({counts.get(v) || 0})
-                      </option>
-                    ))}
-                </select>
+                  ).sort()}
+                  choose={(value) => {
+                    set({ ...filters, [k]: value });
+                    show(24);
+                  }}
+                />
                 <ChevronDown />
               </label>
             );
@@ -357,14 +352,12 @@ export default function Home() {
           {jobs && (
             <label>
               <ArrowDownWideNarrow />
-              <select
-                aria-label="Sort"
+              <Filter
+                label="Sort"
                 value={sort}
-                onChange={(e) => order(e.target.value)}
-              >
-                <option>Newest first</option>
-                <option>Closing soon</option>
-              </select>
+                choices={["Closing soon", "Newest first"]}
+                choose={order}
+              />
               <ChevronDown />
             </label>
           )}
@@ -550,6 +543,7 @@ export default function Home() {
           </>
         )}
       </main>
+      <Rating />
       <footer className="site-footer">
         <div className="wrap">
           <div className="foot-grid">
