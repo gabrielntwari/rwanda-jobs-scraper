@@ -185,9 +185,9 @@ async function deliverCode(account: string, binding: string) {
     } WHERE account=${account}`;
   });
 }
-// SHA-256 of the verified site contact address. Never accept an email from request parameters.
+// SHA-256 of the verified platform sender address. Never accept an email from request parameters.
 const adminHash =
-  "6cc5ea99cd6e9833b50b85458e68e6b7eea3e82f6fed695c25744c4553fd32cc";
+  "e89561b02bdc1c255624bea8e3b69a066243bd14186cae5aab51114380d0de6d";
 async function dashboard() {
   const [a] =
     await sql`SELECT count(*)::int total,count(*) filter(where verified)::int verified,
