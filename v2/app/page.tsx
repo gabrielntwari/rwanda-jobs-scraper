@@ -476,7 +476,7 @@ export default function Home() {
                 ) : (
                   <article key={i} className="job">
                     <div className="line">
-                      <h3>
+                      <h3 title={r.title}>
                         {jobs && /^https?:\/\//i.test(r.source_url) ? (
                           <a style={{ color: "inherit" }} href={jobPath(r)}>
                             {r.title}
@@ -583,18 +583,6 @@ export default function Home() {
                             {saved.includes(savedKey(r)) ? "Saved" : "Save"}
                           </button>
                         )}
-                        <a
-                          className="whatsapp"
-                          href={
-                            "https://wa.me/?text=" +
-                            encodeURIComponent(r.title + " " + listingUrl(r))
-                          }
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          <MessageCircle />
-                          WhatsApp
-                        </a>
                         <button
                           className="share-action"
                           onClick={() => share(r)}

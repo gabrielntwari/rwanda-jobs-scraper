@@ -1121,7 +1121,6 @@ h1 em,
 header strong i,
 .site-footer i,
 header .alerts,
-.job footer a,
 .share-listing .copy-listing,
 .more {
   background: var(--gold);
@@ -1129,7 +1128,6 @@ header .alerts,
   font-weight: 850;
 }
 header .alerts:hover,
-.job footer a:hover,
 .share-listing .copy-listing:hover,
 .more:hover {
   background: #ffdb48;
@@ -1198,11 +1196,6 @@ h2 small {
   color: #173b70;
   font-weight: 800;
 }
-.listing-actions .whatsapp {
-  flex: 1.46;
-  background: #147945;
-  color: white;
-}
 .listing-actions .share-action {
   background: #fff3bf;
   color: #342a06;
@@ -1214,17 +1207,11 @@ h2 small {
 .listing-actions :is(a, button):hover {
   filter: brightness(0.93);
 }
-@container (max-width:340px) {
+@container (max-width:280px) {
   .listing-actions :is(a, button) {
     flex-direction: column;
     font-size: 12px;
     gap: 3px;
-  }
-}
-@container (max-width:255px) {
-  .listing-actions {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
   }
 }
 @media (max-width: 1030px) {
@@ -1312,4 +1299,32 @@ h2 small {
 .night :is(.refresh, .filters button, .review-form button):hover {
   background: #243e68;
   color: white;
+}
+
+.job footer a {
+  background: #ffe69a;
+  color: var(--navy);
+  font-weight: 800;
+}
+.job footer a:hover {
+  background: #ffdb72;
+  color: var(--navy);
+}
+.job .line h3:has(a) {
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  max-height: 2.58em;
+}
+@media (min-width: 721px) {
+  .job .line h3:has(a) {
+    height: 2.58em;
+  }
+}
+@media (max-width: 720px) {
+  .job .line h3 {
+    font-size: 18px;
+  }
 }
