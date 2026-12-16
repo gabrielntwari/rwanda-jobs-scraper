@@ -477,9 +477,14 @@ export default function Home() {
           >
             {dark ? <Sun /> : <Moon />}
           </button>
-          <a className="alerts" href={origin + "/alerts"}>
-            <Bell /> {"Job alerts"}
-          </a>
+          <div className="header-actions">
+            <a className="alerts" href={origin + "/alerts"}>
+              <Bell /> Job alerts
+            </a>
+            <a className="post-vacancy" href="/alerts?employers#employers">
+              <span>Employers · </span>Submit a vacancy
+            </a>
+          </div>
         </div>
       </header>
       <main className="wrap">
@@ -1324,10 +1329,6 @@ export default function Home() {
               <button onClick={() => showHelp(true)}>
                 Help, privacy & terms
               </button>
-              <a href="/alerts?employers#employers">
-                Employers · Submit a vacancy
-              </a>
-              <a href="/jobs-in-rwanda/">Jobs by location and industry</a>
               <a href={origin + "/alerts"}>Manage alerts</a>
               <a href="/">Find jobs</a>
               <button onClick={() => window.scrollTo(0, 0)}>

@@ -1803,3 +1803,49 @@ header nav {
     gap: 12px;
   }
 }
+
+.header-actions {
+  display: flex;
+  gap: 8px;
+  white-space: nowrap;
+}
+header .post-vacancy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid #8298ba;
+  border-radius: 10px;
+  color: white;
+  font-weight: 600;
+  font-size: 14px;
+}
+header .post-vacancy:hover {
+  background: #284269;
+}
+@media (max-width: 1300px) {
+  header .post-vacancy span {
+    display: none;
+  }
+  header .wrap {
+    height: auto;
+    flex-wrap: wrap;
+    padding-block: 8px;
+  }
+}
+@media (max-width: 680px) {
+  .header-actions {
+    width: 100%;
+    margin-top: 4px;
+  }
+  .header-actions a {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+  header .post-vacancy {
+    font-size: 12px;
+    padding: 0 6px;
+  }
+}
