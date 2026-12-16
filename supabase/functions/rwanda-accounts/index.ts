@@ -185,6 +185,54 @@ async function deliverCode(account: string, binding: string) {
     } WHERE account=${account}`;
   });
 }
+// SHA-256 of the verified site contact address. Never accept an email from request parameters.
+const adminHash =
+  "6cc5ea99cd6e9833b50b85458e68e6b7eea3e82f6fed695c25744c4553fd32cc";
+async function dashboard() {
+  const [a] =
+    await sql`SELECT count(*)::int total,count(*) filter(where verified)::int verified,
+ count(*) filter(where not verified)::int pending,count(*) filter(where verified and enabled)::int enabled,
+ count(*) filter(where registered_at is null)::int undated,
+ count(*) filter(where registered_at>=now()-interval '24 hours')::int as day,
+ count(*) filter(where registered_at>=now()-interval '7 days')::int as week,
+ count(*) filter(where registered_at>=now()-interval '30 days')::int as month,
+ round(avg(platform_rating),2) score,count(platform_rating)::int votes FROM job_alerts.accounts`;
+  const ratings =
+    await sql`select stars,count(platform_rating)::int votes from generate_series(1,5) stars
+ left join job_alerts.accounts on platform_rating=stars group by stars order by stars desc`;
+  const [d] =
+    await sql`select count(distinct (account,sent_at)) filter(where fingerprint like 'email:%') emails,
+ count(distinct account) filter(where fingerprint like 'email:%') recipients,
+ count(*) filter(where fingerprint like 'email:%') matches,
+ count(distinct (account,sent_at)) filter(where fingerprint like 'push:%') push,
+ count(distinct (account,sent_at)) filter(where fingerprint like 'tg:%') telegram
+ from job_alerts.deliveries where sent_at>=now()-interval '24 hours'`;
+  const [runs] =
+    await sql`select count(*) filter(where status='completed') ok,count(*) filter(where status='failed') errors,
+ to_char(max(started_at) at time zone 'Africa/Kigali','DD Mon HH24:MI') latest
+ from public.scraper_runs where started_at>=now()-interval '24 hours'`;
+  const failures = await sql`select source,count(*) over()::int total,
+ to_char(started_at at time zone 'Africa/Kigali','DD Mon YYYY HH24:MI') started,
+ case when error_message ~ '^HTTP [0-9]{3}' then left(error_message,8)
+ when error_message ilike '%timeout%' then 'Timeout'
+ when error_message ilike '%robots%' then 'Access policy'
+ when error_message ilike '%layout%' then 'Check layout'
+ when error_message='gaierror' then 'DNS error'
+ when error_message='SSLError' then 'TLS error'
+ else 'Check logs' end reason
+ from (select distinct on (lower(source)) source,status,started_at,error_message from public.scraper_runs
+ order by lower(source),started_at desc) latest where status='failed' order by started_at desc limit 50`;
+  return render.renderString(view.admin, {
+    a,
+    d,
+    ratings,
+    maximum: Math.max(1, a.votes),
+    runs: { ...runs, failed: failures[0]?.total || 0 },
+    failures,
+    now: new Date().toLocaleString("en-GB", { timeZone: "Africa/Kigali" }),
+  });
+}
+
 async function handle(req: Request) {
   const url = new URL(req.url);
   const headers = new Headers({
@@ -205,6 +253,18 @@ async function handle(req: Request) {
       ),
     )?.[1];
   const sid = hash(cookie("session") || "");
+  if (url.search === "?admin") {
+    if (req.method !== "GET") return respond("Read only", 405);
+    const [owner] =
+      await sql`SELECT email FROM job_alerts.accounts WHERE session_hash=${sid} AND expires>now() AND verified`;
+    if (!owner || !equal(hash(owner.email), adminHash)) {
+      return respond(
+        '<!doctype html><html lang="en"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Admin sign in</title><link rel="stylesheet" href="/assets/operations.css"><main><section><h1>Admin access required</h1><p>Sign in with the verified administrator account, then open Admin dashboard from your account page.</p><a href="/alerts?mode=login">Sign in to RwandaJobs</a></section></main></html>',
+        403,
+      );
+    }
+    return respond(await dashboard());
+  }
   if (url.search === "?rating") {
     const response = (body: unknown, status = 200) =>
       Response.json(body, {
@@ -253,6 +313,7 @@ async function handle(req: Request) {
       render.renderString(view.html, {
         csrf,
         account,
+        isAdmin: account?.verified && equal(hash(account.email), adminHash),
         email,
         results,
         message,

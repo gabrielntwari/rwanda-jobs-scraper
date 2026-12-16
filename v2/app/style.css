@@ -915,3 +915,7 @@ button.showfilters {
   fill: #ffca55;
   color: #a25c00;
 }
+.site-footer .install{margin:auto;padding:24px;max-width:min(92vw,440px);border:0;border-radius:18px;color:#102f48}
+.install::backdrop{background:#102f4888}
+.site-footer .install p{color:#355269;margin:16px 0;line-height:1.6}
+.site-footer .install button{background:#00786c;color:white;padding:10px 20px;border-radius:8px}

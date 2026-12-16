@@ -143,3 +143,40 @@ test("only signed current requests can deliver a code over TLS", async () => {
   assert.match(body, /Unsubscribe/);
   delete globalThis.testConnect;
 });
+test("admin requests cannot override the route or cache private content", async (t) => {
+  const mock = t.mock.method(globalThis, "fetch", async (url) => {
+    assert.equal(new URL(url).search, "?admin");
+    return new Response("Restricted", { status: 403 });
+  });
+  const res = await worker.fetch(
+    new Request("https://rwandajobs.pages.dev/admin?rating"),
+  );
+  assert.equal(res.status, 403);
+  assert.match(res.headers.get("cache-control"), /no-store/);
+  assert.match(res.headers.get("x-robots-tag"), /noindex/);
+  assert.equal(mock.mock.callCount(), 1);
+});
+test("directory renders safe current employment links", async (t) => {
+  const job = {
+    title: "Test <role>",
+    district: "Kigali",
+    category: "Employment",
+    deadline: "2099-01-01",
+    source_url: "https://example.org",
+  };
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json({
+      rows: [
+        job,
+        { ...job, title: "Expired", deadline: "2000-01-01" },
+        { ...job, title: "Unsafe", source_url: "javascript:void(0)" },
+      ],
+    }),
+  );
+  const res = await worker.fetch(
+    new Request("https://rwandajobs.pages.dev/jobs-in-rwanda/"),
+  );
+  const html = await res.text();
+  assert.match(html, /Test &lt;role&gt;/);
+  assert.doesNotMatch(html, /Expired|Unsafe/);
+});

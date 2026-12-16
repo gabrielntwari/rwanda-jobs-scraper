@@ -31,6 +31,7 @@
 {% endif %}
 <button name="action" value="verify">Verify and continue</button> <a href="/alerts">Start over</a></form>
 {% elif account %}
+{% if isAdmin %}<p><a href="/admin">Admin dashboard ↗</a></p>{% endif %}
 <div class="line"><div><strong>{{account.email}}</strong><p>{{'Email verification pending' if not account.verified else ('Email alerts enabled' if account.enabled and ready else ('Alerts paused' if account.prefs else 'Email verified'))}}</p></div>
 <form method="post">{{token()}}<button class="link" name="action" value="logout">Sign out</button></form></div>
 {% if saved %}<p class="notice" role="status">Preferences saved. {{ 'Email alerts are enabled.' if account.enabled and ready else '' }}</p>{% endif %}

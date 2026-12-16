@@ -1,4 +1,5 @@
 "use client";
+import Install from "./Install";
 import { useEffect, useState } from "react";
 import {
   BriefcaseBusiness,
@@ -597,7 +598,7 @@ export default function Home() {
               ))}
             </div>
             <div>
-              <h3>RwandaJobs V2</h3>
+              <h3>RwandaJobs</h3><Install/><a href="/jobs-in-rwanda/">Jobs by location</a>
               <a href={origin + "/alerts"}>Manage alerts</a>
               <a href="/">Find jobs</a>
               <button onClick={() => window.scrollTo(0, 0)}>

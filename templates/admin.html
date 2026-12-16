@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>Operations · RwandaJobs</title>
+<link rel="stylesheet" href="/assets/operations.css"></head>
+<body><main>
+<header><a href="/">RwandaJobs</a><a href="/alerts">My account</a><a href="/admin">Refresh ↻</a></header>
+<div class="hero"><h1>Platform overview</h1>Private dashboard · Updated {{now}} CAT</div>
+<div class="stats">
+<section>Accounts<strong>{{a.total}}</strong><small>{{a.verified}} verified</small></section>
+<section>Job emails<strong>{{d.emails}}</strong><small>Last 24 hours</small></section>
+<section>Average rating<strong>{{a.score or '—'}}</strong><small>Out of 5 · {{a.votes}} votes</small></section>
+<section>Failed sources<strong class="bad">{{runs.failed}}</strong><small>Latest run per source</small></section>
+</div>
+<div class="grid">
+<section><h2>Registrations</h2>
+<div class="row">New in 24 hours <b>{{a.day}}</b></div>
+<div class="row">New in 7 days <b>{{a.week}}</b></div>
+<div class="row">New in 30 days <b>{{a.month}}</b></div>
+<div class="row">Awaiting verification <b>{{a.pending}}</b></div>
+<small>{{a.undated}} older accounts have no registration date. They count toward the total only.</small></section>
+<section><h2>Rating distribution</h2>
+{% for r in ratings %}<div class="bar"><span>{{r.stars}} ★</span><meter min="0" max="{{maximum}}" value="{{r.votes}}">{{r.votes}}</meter><b>{{r.votes}}</b></div>{% endfor %}
+<small>One current rating per account.</small></section>
+<section><h2>Job notifications · 24 hours</h2>
+<div class="row">Email alerts enabled now <b>{{a.enabled}}</b></div>
+<div class="row">Accounts emailed <b>{{d.recipients}}</b></div>
+<div class="row">Job matches emailed <b>{{d.matches}}</b></div>
+<div class="row">Browser notifications <b>{{d.push}}</b></div>
+<div class="row">Telegram notifications <b>{{d.telegram}}</b></div>
+<small>Counts reflect recorded sends. They cannot confirm inbox receipt or opens. Email counts use the current tracking format.</small></section>
+<section><h2>Scraper runs · 24 hours</h2>
+<div class="row">Completed <b>{{runs.ok}}</b></div>
+<div class="row">Failed attempts <b>{{runs.errors}}</b></div>
+<div class="row">Most recent run <b>{{runs.latest or '—'}}</b></div>
+<a href="https://github.com/gabrielntwari/rwanda-jobs-scraper/actions">View workflow logs ↗</a>
+</section></div>
+<section><h2>Sources with a failed latest run</h2>
+{% for r in failures %}<div class="row"><span>{{r.source}}</span><b class="bad">{{r.reason}}</b><time>{{r.started}} CAT</time></div>
+{% else %}<p>No sources currently show a failed latest run.</p>{% endfor %}
+{% if runs.failed > 50 %}<small>Showing the 50 most recent failures.</small>{% endif %}
+</section></main></body></html>

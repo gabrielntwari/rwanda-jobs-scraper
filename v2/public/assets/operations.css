@@ -1,0 +1,152 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  background: #f3f7fa;
+  color: #102f48;
+  margin: 0;
+  font:
+    16px/1.5 system-ui,
+    sans-serif;
+}
+main {
+  max-width: 1150px;
+  margin: auto;
+  padding: 0 4% 48px;
+}
+header,
+article,
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+header {
+  padding: 22px 0;
+}
+header a:first-child {
+  font-weight: 900;
+  font-size: 23px;
+}
+a {
+  color: #00756b;
+  font-weight: 650;
+  text-decoration: none;
+}
+a:hover {
+  text-decoration: underline;
+}
+.hero {
+  background: linear-gradient(115deg, #102f48, #146a76);
+  color: #fff;
+  padding: 28px;
+  border-radius: 18px;
+}
+h1 {
+  margin: 0 0 6px;
+  font-size: clamp(26px, 4vw, 38px);
+}
+h2 {
+  font-size: 19px;
+  margin: 0 0 12px;
+}
+section,
+nav {
+  background: white;
+  border: 1px solid #dae5ed;
+  padding: 20px;
+  border-radius: 16px;
+  margin: 16px 0;
+  min-width: 0;
+}
+nav {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+nav a {
+  background: #def5ef;
+  border-radius: 8px;
+  padding: 5px 10px;
+  font-size: 14px;
+}
+article,
+.row {
+  border-top: 1px solid #e6edf2;
+  padding: 12px 0;
+  overflow-wrap: anywhere;
+}
+article div,
+small,
+time {
+  color: #536c80;
+  font-size: 14px;
+}
+.grid,
+.stats {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: 1fr 1fr;
+  margin-top: 16px;
+}
+.stats {
+  grid-template-columns: repeat(4, 1fr);
+}
+.grid section,
+.stats section {
+  margin: 0;
+}
+.stats strong {
+  font-size: 30px;
+  display: block;
+  color: #00756b;
+}
+.bar {
+  display: grid;
+  grid-template-columns: 70px 1fr 40px;
+  align-items: center;
+  gap: 12px;
+  margin: 12px 0;
+}
+.bar b {
+  text-align: right;
+}
+meter {
+  width: 100%;
+  height: 20px;
+}
+meter::-webkit-meter-optimum-value {
+  background: #008777;
+}
+.bad {
+  color: #a63a21;
+}
+.row span {
+  font-weight: 600;
+}
+summary {
+  cursor: pointer;
+}
+small {
+  display: block;
+}
+@media (max-width: 720px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+  .stats {
+    grid-template-columns: 1fr 1fr;
+  }
+  section,
+  .hero {
+    padding: 15px;
+  }
+  .stats strong {
+    font-size: 24px;
+  }
+  article {
+    gap: 4px;
+  }
+}

@@ -175,6 +175,7 @@ async function account(request, url) {
   const out = new Headers({
     ...noStore,
     "Content-Type": "text/html; charset=utf-8",
+    "X-Robots-Tag": "noindex, nofollow",
     "X-Frame-Options": "DENY",
     "Content-Security-Policy":
       "default-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
@@ -250,12 +251,102 @@ async function rating(request, url) {
   });
 }
 
+async function directory(request) {
+  if (!["GET", "HEAD"].includes(request.method))
+    return new Response(null, { status: 405 });
+  const feed = await fetch(feeds + "jobs.json", { cf: { cacheTtl: 300 } });
+  if (!feed.ok)
+    return new Response("Listings temporarily unavailable", { status: 503 });
+  const { rows } = await feed.json();
+  const groups = new Map();
+  const escape = (s) =>
+    String(s || "")
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;");
+  for (const r of rows) {
+    if (
+      r.category !== "Employment" ||
+      !(Date.parse(r.deadline || r.archive_at) > Date.now()) ||
+      !/^https?:\/\//i.test(r.source_url)
+    )
+      continue;
+    const district = r.district || "Other locations";
+    if (!groups.has(district)) groups.set(district, []);
+    groups.get(district).push(r);
+  }
+  const places = [...groups.keys()].sort();
+  const links = places
+    .map(
+      (p, i) =>
+        '<a href="#place-' +
+        i +
+        '">' +
+        escape(p) +
+        " (" +
+        groups.get(p).length +
+        ")</a>",
+    )
+    .join("");
+  const sections = places
+    .map(
+      (p, i) =>
+        '<section id="place-' +
+        i +
+        '"><h2>' +
+        escape(p) +
+        "</h2>" +
+        groups
+          .get(p)
+          .sort((a, b) => (a.deadline || "z").localeCompare(b.deadline || "z"))
+          .map(
+            (r) =>
+              '<article><a rel="noopener" href="' +
+              escape(r.source_url) +
+              '">' +
+              escape(r.title) +
+              "</a><div>" +
+              escape(r.company) +
+              (r.deadline
+                ? " · Apply by " + escape(r.deadline.slice(0, 10))
+                : "") +
+              "</div></article>",
+          )
+          .join("") +
+        '<a href="#top">Back to locations ↑</a></section>',
+    )
+    .join("");
+  return new Response(
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Current jobs in Rwanda by location | RwandaJobs</title><meta name="description" content="Explore vacancies in Kigali and across Rwanda by location. Compare employers and deadlines and open the original application page.">
+<link rel="canonical" href="https://rwandajobs.pages.dev/jobs-in-rwanda/"><link rel="stylesheet" href="/assets/operations.css"></head>
+<body id="top"><main><header><a href="/">RwandaJobs</a><a href="/alerts">Job alerts</a></header>
+<div class="hero"><h1>Jobs in Rwanda by location</h1>Choose a location, then open a job title to check the employer’s application instructions.</div>
+<nav>${links || "No open positions right now."}</nav>${sections}</main></body></html>`,
+    {
+      headers: {
+        "content-type": "text/html; charset=utf-8",
+        "cache-control": "public, max-age=120",
+      },
+    },
+  );
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const { pathname } = url;
     if (pathname === "/api/account-mail") return accountMail(request, env);
     if (pathname === "/api/rating") return rating(request, url);
+    if (pathname === "/jobs-in-rwanda/") return directory(request);
+    if (pathname === "/jobs-in-rwanda")
+      return Response.redirect(url.origin + "/jobs-in-rwanda/", 301);
+    if (pathname === "/admin") {
+      if (request.method !== "GET") return new Response(null, { status: 405 });
+      url.search = "?admin";
+      return account(request, url);
+    }
     if (pathname === "/alerts") return account(request, url);
     if (!pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
     const route = /^\/api\/(jobs|insights|sources|archive)$/.exec(pathname);
