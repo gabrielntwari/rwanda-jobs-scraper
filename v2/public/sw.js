@@ -1,16 +1,16 @@
 // Only cache the V2 shell and immutable assets. Never intercept account traffic.
-const name = "rw2-shell-2";
+const name = "rw2-shell-3";
 self.addEventListener("install", (e) =>
   e.waitUntil(
     caches
       .open(name)
       .then((c) =>
-        c.addAll(["./offline.html", "./icon-192.png", "./icon-512.png"]),
+        c.addAll(["./offline/", "./icon-192.png", "./icon-512.png"]),
       ),
   ),
 );
 self.addEventListener("activate", (e) =>
-  e.waitUntil(caches.delete("rw2-shell-1")),
+  e.waitUntil(Promise.all(["rw2-shell-1","rw2-shell-2"].map(k=>caches.delete(k)))),
 );
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener("fetch", (e) => {
@@ -28,10 +28,10 @@ self.addEventListener("fetch", (e) => {
       if (old && url !== base) return old;
       try {
         const res = await fetch(e.request);
-        if (res.ok) await store.put(url, res.clone());
+        if (res.ok && url !== base) await store.put(url, res.clone());
         return res;
       } catch (error) {
-        if (url === base) return store.match(new URL("offline.html", base));
+        if (url === base) return store.match(new URL("offline/", base));
         if (old) return old;
         throw error;
       }
