@@ -16,7 +16,7 @@ def matches(row, prefs):
     classification = ' '.join([getattr(row,'industry',''),getattr(row,'job_function','')]).strip()
     return (row.category in prefs['types']
             and any_phrase('keywords',row.title+' '+row.company)
-            and any_phrase('locations',row.district+' '+(row.location_raw or ''))
+            and any_phrase('locations',row.district or 'Rwanda')
             and any_phrase('sectors',classification or row.sector))
 
 
@@ -31,7 +31,7 @@ def candidates(cur):
     cur.execute("""SELECT title, company, source, sector, district, location_raw, employment_type,
         education_level, posted_date, deadline, is_active, source_url, scraped_at,
         left(description,1200) || ' ' || right(description,5000) AS evidence FROM jobs
-        WHERE is_active AND scraped_at >= (SELECT min(since) FROM job_alerts.accounts WHERE (verified AND enabled) OR push_sub IS NOT NULL OR tg_chat IS NOT NULL)
+        WHERE is_active
         ORDER BY scraped_at DESC""")
     rows = cur.fetchall()
     if not rows:
@@ -40,9 +40,10 @@ def candidates(cur):
         employers = {r['key']:r['name'] for r in csv.DictReader(stream) if r['kind']=='Employer'}
     frame = consolidate(reviewed(pd.DataFrame(rows),employers),employers)
     frame['scraped_at'] = pd.to_datetime(frame.scraped_at,utc=True)
-    today = pd.Timestamp.now('Africa/Kigali').tz_localize(None).normalize()
+    now = pd.Timestamp.now('Africa/Kigali').tz_localize(None)
+    today = now.normalize()
     recent = recent_undated(frame, today)
-    valid = frame.deadline.ge(today) | (frame.deadline.isna() & recent)
+    valid = (frame.deadline.gt(now) | frame.deadline.eq(today)) | (frame.deadline.isna() & recent)
     frame = frame.loc[valid & frame.is_active].copy()
     frame['direct'] = frame.source.isin(employers)
     return list(frame.sort_values('direct',ascending=False,kind='stable').itertuples())
@@ -53,26 +54,42 @@ def deliver(cur, account, rows, channel='email'):
     uid = account['id']
     since = account['since']
     if channel=='email':
-        cur.execute("""SELECT count(*) AS n FROM job_alerts.accounts
-            WHERE last_digest>now()-interval '24 hours'""")
+        cur.execute("SELECT fingerprint FROM job_alerts.deliveries WHERE account=%s",(uid,))
+        sent = {r['fingerprint'] for r in cur.fetchall()}
+        receipts = []
+        cur.execute("""SELECT count(DISTINCT (account,sent_at)) AS n FROM job_alerts.deliveries
+            WHERE fingerprint LIKE 'email:%%' AND sent_at>now()-interval '24 hours'""")
         if cur.fetchone()['n']>=80:
             return 0
     else:
         since = max(since,account[channel+'_since'])
     items = []
     for row in rows:
-        if row.scraped_at < since or not matches(row,account['prefs']):
+        if (channel!="email" and row.scraped_at < since) or not matches(row,account['prefs']):
             continue
         link = row.source_url or ''
         if not re.fullmatch(r'https?://[^\s]+',link) or not urlsplit(link).hostname:
             continue
         signature = fingerprint(row)
-        if channel!='email':
-            signature = channel+':'+signature
-        cur.execute("""INSERT INTO job_alerts.deliveries(account,fingerprint) VALUES (%s,%s)
-                       ON CONFLICT DO NOTHING RETURNING account""",(uid,signature))
-        if cur.fetchone():
+        if channel=='email':
+            # Same identifiers as the V2 save handler. Retain historical receipts.
+            keys = [signature, 'email:'+digest(link.strip())]
+            if row.company and pd.notna(row.deadline):
+                role = '|'.join(str(x or '').strip().lower() for x in
+                                (row.company,row.title,row.district,str(row.deadline)[:10]))
+                keys.append('role:'+digest(role))
+            if sent.intersection(keys):
+                continue
+            sent.update(keys)
+            receipts.extend(keys)
             items.append(row)
+            if len(items)>=50:
+                break
+        else:
+            cur.execute("""INSERT INTO job_alerts.deliveries(account,fingerprint) VALUES (%s,%s)
+                           ON CONFLICT DO NOTHING RETURNING account""",(uid,channel+':'+signature))
+            if cur.fetchone():
+                items.append(row)
     if not items:
         return 0
     count = len(items)
@@ -87,8 +104,10 @@ def deliver(cur, account, rows, channel='email'):
         telegram('sendMessage',chat_id=account['tg_chat'],text=text+f'\n{BASE}/alerts#matches\n/stop',
                  disable_web_page_preview=True)
     else:
+        cur.execute('''INSERT INTO job_alerts.deliveries(account,fingerprint)
+                       SELECT %s,unnest(%s::text[])''',(uid,receipts))
         lines = [heading]
-        for row in items[:10]:
+        for row in items:
             lines.extend(['',row.title,row.company or 'Employer unspecified',
                           row.district or row.location_raw or 'Rwanda'])
             if pd.notna(row.deadline):
@@ -117,12 +136,12 @@ def dispatch():
                 continue
             try:
                 with database() as cur:
-                    cur.execute("""SELECT *, last_digest IS NULL OR last_digest<=now()-interval '24 hours' AS due
+                    cur.execute("""SELECT *
                         FROM job_alerts.accounts WHERE id=%s FOR UPDATE SKIP LOCKED""",(uid,))
                     a = cur.fetchone()
                     if not a or not a['prefs']:
                         continue
-                    if channel=='email' and not (a['verified'] and a['enabled'] and a['due']):
+                    if channel=='email' and not (a['verified'] and a['enabled']):
                         continue
                     if channel=='push' and not a['push_sub'] or channel=='tg' and not a['tg_chat']:
                         continue

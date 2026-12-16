@@ -56,6 +56,11 @@ async function inbox(account: any) {
       company: r.company || "Employer unspecified",
       location: r.district || "Rwanda",
       url: r.source_url,
+      role: r.company && r.deadline
+        ? [r.company, r.title, r.district || "", r.deadline.slice(0, 10)].map(
+          (x) => x.trim().toLowerCase(),
+        ).join("|")
+        : null,
       deadline: r.deadline?.slice(0, 10),
       new: Date.parse(r.added + "T00:00:00+02:00") >= Date.parse(since),
     }));
@@ -90,6 +95,75 @@ function validPush(sub: any) {
     /^[a-zA-Z0-9_-]{22}$/.test(sub.keys?.auth);
 }
 const mailKey = Deno.env.get("RJ_MAIL_KEY");
+async function sendSigned(body: string) {
+  if (!mailKey) throw Error("Missing signing key");
+  const signature = createHmac("sha256", Buffer.from(mailKey, "hex")).update(
+    body,
+  ).digest("hex");
+  const result = await fetch(
+    "https://rwandajobs.pages.dev/api/account-mail",
+    {
+      method: "POST",
+      redirect: "error",
+      headers: {
+        "x-rj-signature": signature,
+        "content-type": "application/json",
+      },
+      body,
+      signal: AbortSignal.timeout(12000),
+    },
+  );
+  if (result.status !== 204) throw Error("Deferred");
+}
+async function deliverMatches(id: string, version: string) {
+  if (!mailKey) return;
+  const [saved] =
+    await sql`SELECT prefs,since FROM job_alerts.accounts WHERE id=${id} AND verified AND enabled AND stop_key=${version}`;
+  if (!saved) return;
+  const matches = await inbox(saved);
+  if (!matches?.total) return;
+  await sql.begin(async (tx) => {
+    const [account] =
+      await tx`SELECT email FROM job_alerts.accounts WHERE id=${id} AND verified AND enabled AND stop_key=${version} FOR UPDATE`;
+    if (!account) return;
+    const [budget] =
+      await tx`SELECT count(DISTINCT (account,sent_at)) AS n FROM job_alerts.deliveries WHERE fingerprint LIKE 'email:%' AND sent_at>now()-interval '24 hours'`;
+    if (Number(budget.n) >= 80) return;
+    const sent = new Set(
+      (await tx`SELECT fingerprint FROM job_alerts.deliveries WHERE account=${id}`)
+        .map((r) => r.fingerprint),
+    );
+    const receipts: string[] = [];
+    const jobs: string[] = [];
+    for (const item of matches.items) {
+      const keys = ["email:" + hash(item.url.trim())];
+      if (item.role) keys.push("role:" + hash(item.role));
+      if (keys.some((k) => sent.has(k))) continue;
+      keys.forEach((k) => sent.add(k));
+      receipts.push(...keys);
+      jobs.push(
+        [
+          item.title,
+          item.company,
+          item.location,
+          item.deadline ? "Deadline " + item.deadline : "",
+          item.url,
+        ].filter(Boolean).join("\n"),
+      );
+      if (jobs.length === 50) break;
+    }
+    if (!jobs.length) return;
+    await tx`INSERT INTO job_alerts.deliveries(account,fingerprint) SELECT ${id}::bigint,unnest(${receipts}::text[])`;
+    const body = JSON.stringify({
+      time: Date.now(),
+      address: account.email,
+      jobs,
+      stop: version,
+    });
+    await sendSigned(body);
+    await tx`UPDATE job_alerts.accounts SET last_digest=now() WHERE id=${id}`;
+  });
+}
 async function deliverCode(account: string, binding: string) {
   if (!mailKey) return;
   await sql.begin(async (tx) => {
@@ -105,23 +179,7 @@ async function deliverCode(account: string, binding: string) {
       code,
       reset: binding === "reset",
     });
-    const signature = createHmac("sha256", Buffer.from(mailKey, "hex")).update(
-      body,
-    ).digest("hex");
-    const result = await fetch(
-      "https://rwandajobs.pages.dev/api/account-mail",
-      {
-        method: "POST",
-        redirect: "error",
-        headers: {
-          "x-rj-signature": signature,
-          "content-type": "application/json",
-        },
-        body,
-        signal: AbortSignal.timeout(12000),
-      },
-    );
-    if (result.status !== 204) throw Error("Deferred");
+    await sendSigned(body);
     await tx`UPDATE job_alerts.mail_codes SET issued=clock_timestamp(),digest=${
       hash(binding + code)
     } WHERE account=${account}`;
@@ -331,7 +389,7 @@ async function handle(req: Request) {
   }
   if (!cookie("session")) return post ? respond("Sign in again.", 403) : page();
   const [a] =
-    await sql`SELECT id,email,prefs,enabled,verified,since,push_sub IS NOT NULL AS push_on,tg_chat IS NOT NULL AS tg_on,
+    await sql`SELECT id,email,prefs,enabled,verified,since,stop_key,push_sub IS NOT NULL AS push_on,tg_chat IS NOT NULL AS tg_on,
  CASE WHEN tg_until>now() THEN tg_code END AS pairing,
  (SELECT push_public FROM job_alerts.worker WHERE singleton) AS push_public,
  (SELECT bot_name FROM job_alerts.worker WHERE singleton) AS bot
@@ -347,9 +405,18 @@ async function handle(req: Request) {
         "Choose at least one listing type and up to 12 short phrases per field.",
       );
     }
+    const version = a.enabled ? a.stop_key : random();
     await sql`UPDATE job_alerts.accounts SET prefs=${
       sql.json(prefs)
-    },since=now(),enabled=verified,stop_key=${random()} ${valid}`;
+    },since=now(),enabled=verified,stop_key=${version} ${valid}`;
+    if (a.verified && mailKey) {
+      const task = deliverMatches(a.id, version).catch(() =>
+        console.warn("Job matches deferred")
+      );
+      const runtime = (globalThis as any).EdgeRuntime;
+      if (runtime) runtime.waitUntil(task);
+      else await task;
+    }
   } else if (action === "logout") {
     await sql`UPDATE job_alerts.accounts SET session_hash=NULL ${valid}`;
     return redirect("clear");

@@ -82,7 +82,17 @@ class AlertTests(unittest.TestCase):
             self.assertEqual(mail.call_count,2)
             payload = mail.call_args.kwargs['json']
             self.assertEqual(payload['to'],[email])
-            self.assertIn('2 new matches',payload['text'])
+            self.assertIn('3 new matches',payload['text'])
+            self.assertIn('Old analyst',payload['text'])
+            post('save',types='Employment',locations='Kigali')
+            self.assertEqual(notify_jobs.dispatch(),1)
+            self.assertIn('Manager',mail.call_args.kwargs['json']['text'])
+            self.assertNotIn('Analyst',mail.call_args.kwargs['json']['text'])
+            self.assertEqual(notify_jobs.dispatch(),0)
+            with alerts.database() as db:
+                db.execute("UPDATE jobs SET source_url='https://example.org/repost' WHERE source='c'")
+            self.assertEqual(notify_jobs.dispatch(),0)
+            payload=mail.call_args.kwargs['json']
             path = payload['text'].splitlines()[-1].removeprefix(alerts.BASE)
             self.assertIn('Unsubscribe',c.get(path,base_url=base).text)
             self.assertIn('Alerts stopped',post('stop',path).text)

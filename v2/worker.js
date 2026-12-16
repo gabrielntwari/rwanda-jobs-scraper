@@ -1,6 +1,6 @@
 import { connect } from "cloudflare:sockets";
 
-async function smtp(key, address, code, reset, probe) {
+async function smtp(key, address, code, reset, probe, jobs, stop) {
   const socket = connect(
     { hostname: "smtp.gmail.com", port: 465 },
     { secureTransport: "on" },
@@ -35,6 +35,35 @@ async function smtp(key, address, code, reset, probe) {
     await command("MAIL FROM:<" + sender + ">", 250);
     await command("RCPT TO:<" + address + ">", 250);
     await command("DATA", 354);
+    if (jobs) {
+      const body =
+        jobs.join("\n\n") +
+        "\n\nAll matches and preferences\nhttps://rwandajobs.pages.dev/alerts#matches\n\nUnsubscribe\nhttps://rwandajobs.pages.dev/alerts?unsubscribe=" +
+        stop;
+      let binary = "";
+      for (const byte of new TextEncoder().encode(
+        body.replace(/\r?\n/g, "\r\n"),
+      ))
+        binary += String.fromCharCode(byte);
+      await command(
+        [
+          "From: RwandaJobs <" + sender + ">",
+          "To: " + address,
+          "Subject: RwandaJobs - " +
+            jobs.length +
+            " new match" +
+            (jobs.length === 1 ? "" : "es"),
+          "MIME-Version: 1.0",
+          "Content-Type: text/plain; charset=UTF-8",
+          "Content-Transfer-Encoding: base64",
+          "",
+          ...btoa(binary).match(/.{1,76}/g),
+          ".",
+        ].join("\r\n"),
+        250,
+      );
+      return;
+    }
     await command(
       [
         "From: RwandaJobs <" + sender + ">",
@@ -65,7 +94,7 @@ async function accountMail(request, env) {
   const signature = request.headers.get("x-rj-signature") || "";
   if (!/^[a-f0-9]{64}$/.test(signature)) return reply(403);
   const text = await request.text();
-  if (text.length > 600) return reply(400);
+  if (text.length > 200000) return reply(400);
   const enc = new TextEncoder();
   const derived = await crypto.subtle.digest(
     "SHA-256",
@@ -81,17 +110,23 @@ async function accountMail(request, env) {
   const bytes = Uint8Array.from(signature.match(/../g), (s) => parseInt(s, 16));
   if (!(await crypto.subtle.verify("HMAC", hmac, bytes, enc.encode(text))))
     return reply(403);
-  const { time, address, code, reset, probe } = JSON.parse(text);
+  const { time, address, code, reset, probe, jobs, stop } = JSON.parse(text);
   if (!Number.isFinite(time) || Math.abs(Date.now() - time) > 30000)
     return reply(403);
   if (
     !probe &&
     (!/^[-a-z0-9._%+]+@[a-z0-9.-]+\.[a-z]{2,63}$/.test(address) ||
-      !/^[A-F0-9]{10}$/.test(code))
+      (jobs
+        ? !Array.isArray(jobs) ||
+          !jobs.length ||
+          jobs.length > 50 ||
+          !jobs.every((x) => typeof x === "string") ||
+          !/^[A-Za-z0-9_-]{43}$/.test(stop)
+        : !/^[A-F0-9]{10}$/.test(code)))
   )
     return reply(400);
   try {
-    await smtp(key, address, code, reset, probe);
+    await smtp(key, address, code, reset, probe, jobs, stop);
     return reply(204);
   } catch {
     return reply(503);

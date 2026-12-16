@@ -103,12 +103,13 @@ test("only signed current requests can deliver a code over TLS", async () => {
       close: async () => {},
     };
   };
-  const call = (time, valid = true) => {
+  const call = (time, valid = true, extra = {}) => {
     const body = JSON.stringify({
       time,
       address: "user@example.invalid",
       code: "123456ABCD",
       reset: true,
+      ...extra,
     });
     const signature = createHmac("sha256", derived).update(body).digest("hex");
     return worker.fetch(
@@ -125,5 +126,20 @@ test("only signed current requests can deliver a code over TLS", async () => {
   assert.equal(writes.length, 0);
   assert.equal((await call(Date.now())).status, 204);
   assert.match(writes.at(-1), /123456ABCD to reset your password/);
+  const jobs = Array.from(
+    { length: 6 },
+    (_, i) => "Analyst " + i + " – Kigali",
+  );
+  assert.equal(
+    (await call(Date.now(), true, { jobs, stop: "a".repeat(43) })).status,
+    204,
+  );
+  assert.match(writes.at(-1), /6 new matches/);
+  const body = Buffer.from(
+    writes.at(-1).split("\r\n\r\n")[1],
+    "base64",
+  ).toString();
+  for (const job of jobs) assert.ok(body.includes(job));
+  assert.match(body, /Unsubscribe/);
   delete globalThis.testConnect;
 });

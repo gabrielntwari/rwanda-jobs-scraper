@@ -100,7 +100,7 @@
 <div class="line"><label for="sectors">Industry or job function</label>
 <label class="all-choice"><input type="checkbox" name="all_sectors" data-field="sectors" aria-label="All Sector" {% if not prefs.sectors %}checked{% endif %}>All</label></div>
 <input id="sectors" name="sectors" maxlength="960" value="{{prefs.sectors|default([])|join(', ')}}" placeholder="Finance, Education, IT">
-{% if account.verified %}<p>Saving starts alerts for jobs collected from now on. You’ll receive at most one digest per day when new jobs match. You can unsubscribe at any time.</p>
+{% if account.verified %}<p>Saving emails you current matches you haven’t received yet. We check again after each collection and only email new matches. You can unsubscribe at any time.</p>
 <button name="action" value="save">Save and enable alerts</button>
 {% else %}<button name="action" value="save">Save preferences</button>{% endif %}
 {% if account.enabled %}<button class="link" name="action" value="pause">Pause email</button>{% endif %}
