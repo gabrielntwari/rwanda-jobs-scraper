@@ -9,6 +9,8 @@ type Account = {
 export function usePlanner() {
   const [account, setAccount] = useState<Account>({});
   const [items, update] = useState<string[]>([]);
+  const [imports, setImports] = useState<string[]>([]);
+  const [importing, busy] = useState(false);
   const [ready, finish] = useState(false);
   const [warning, warn] = useState("");
   useEffect(() => {
@@ -22,6 +24,18 @@ export function usePlanner() {
         setAccount(data);
         if (data.verified) {
           update(Object.keys(data.items || {}));
+          try {
+            const guest =
+              JSON.parse(localStorage.getItem("rw2:planner") || "null") ||
+              JSON.parse(localStorage.getItem("rw2:saved") || "[]").map(
+                (x: string) => "saved:" + x,
+              );
+            setImports(
+              guest.filter(
+                (id: string) => id.startsWith("saved:") && !data.items?.[id],
+              ),
+            );
+          } catch {}
           return;
         }
       } catch {
@@ -49,6 +63,29 @@ export function usePlanner() {
       window.removeEventListener("pageshow", restore);
     };
   }, []);
+  async function transfer() {
+    busy(true);
+    try {
+      for (const id of imports) {
+        const res = await fetch("/api/planner", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            field: "saved",
+            key: id.slice(6),
+            state: true,
+          }),
+        });
+        if (!res.ok) throw Error();
+        update((old) => Array.from(new Set([...old, id])));
+        setImports((old) => old.filter((x) => x !== id));
+      }
+    } catch {
+      warn("Some guest bookmarks could not be copied. Please retry.");
+    } finally {
+      busy(false);
+    }
+  }
   function toggle(key: string, field = "saved") {
     const id = field + ":" + key,
       state = !items.includes(id);
@@ -80,6 +117,9 @@ export function usePlanner() {
       .map((x) => x.slice(field.length + 1));
   return {
     account,
+    transfer,
+    importing,
+    imports,
     ready,
     warning,
     toggle,

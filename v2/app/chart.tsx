@@ -1,3 +1,4 @@
+import districts from "./districts.json";
 import { useEffect, useRef, useState } from "react";
 import { init, use } from "echarts/core";
 import { BarChart, LineChart, PieChart } from "echarts/charts";
@@ -181,6 +182,17 @@ export default function Insights({
   const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
   const today = Date.parse(iso(updated * 1000 + 7200000));
   const week = (ms: number) => ms - ((new Date(ms).getUTCDay() + 6) % 7) * day;
+  const districtCounts = new Map(tally(rows, "district"));
+  const peak = Math.max(
+    1,
+    ...Object.keys(districts).map((k) => districtCounts.get(k) || 0),
+  );
+  const daily = new Map(days);
+  const calendar: Series = Array.from({ length: 56 }, (_, i) => {
+    const date = iso(week(today) - (56 - i) * day);
+    return [date, daily.get(date) || 0];
+  });
+  const high = Math.max(1, ...calendar.map((d) => d[1]));
   const bucket = (ms: number) =>
     period === "Month"
       ? iso(ms).slice(0, 7)
@@ -369,6 +381,90 @@ export default function Insights({
           </article>
         );
       })}
+      <article>
+        <h3>Listings by district</h3>
+        <p>
+          Darker districts have more listings. Select a district to see open
+          listings. Kigali citywide entries are counted separately (
+          {districtCounts.get("Kigali") || 0}).
+        </p>
+        <svg
+          viewBox="0 0 435 375"
+          style={{ maxHeight: 310 }}
+          aria-label="Rwanda district counts"
+        >
+          {Object.entries(districts).map(([name, d]) => {
+            const n = districtCounts.get(name) || 0;
+            return (
+              <a
+                key={name}
+                href={"/?district=" + name}
+                aria-label={name + " · " + n}
+              >
+                <path
+                  d={d}
+                  stroke="white"
+                  strokeWidth={1}
+                  fill={n ? "#1c518c" : "#e0e7f0"}
+                  fillOpacity={n ? 0.22 + 0.78 * Math.sqrt(n / peak) : 1}
+                >
+                  <title>
+                    {name} · {n}
+                  </title>
+                </path>
+              </a>
+            );
+          })}
+        </svg>
+        <small>
+          Adapted from Open Data Rwanda (2012) via{" "}
+          <a href="https://www.geoboundaries.org/api/current/gbOpen/RWA/ADM2/">
+            geoBoundaries
+          </a>{" "}
+          · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>
+        </small>
+      </article>
+      <article>
+        <h3>Collection calendar</h3>
+        <p>
+          Eight complete weeks, Monday to Sunday. Darker cells indicate more
+          listings first collected. Zero can also indicate a missed collection.
+        </p>
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(7,1fr)",
+            gap: 4,
+          }}
+        >
+          {["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"].map((d) => (
+            <b key={d}>{d}</b>
+          ))}
+          {calendar.map(([date, n]) => (
+            <span
+              key={date}
+              title={date + " · " + n}
+              aria-label={date + " · " + n}
+              style={{
+                background:
+                  "rgba(29,83,145," +
+                  (n ? 0.16 + (0.84 * n) / high : 0.04) +
+                  ")",
+                color: n / high > 0.59 ? "white" : "#102342",
+                borderRadius: 5,
+                padding: "6px 0",
+                textAlign: "center",
+                fontSize: 13,
+              }}
+            >
+              {n}
+            </span>
+          ))}
+        </div>
+        <p>
+          {calendar[0][0]} – {calendar[55][0]}
+        </p>
+      </article>
       {grouped.map(({ key, title, known, counts }) => (
         <article key={key}>
           <h3>Top {title.toLowerCase()}</h3>

@@ -132,8 +132,18 @@ export default function Home() {
     [refresh, retry] = useState(0),
     [sort, order] = useState("Closing soon");
   const [expanded, expand] = useState(false);
-  const { account, ready, warning, saved, applied, searches, toggle } =
-    usePlanner();
+  const {
+    account,
+    transfer,
+    importing,
+    imports,
+    ready,
+    warning,
+    saved,
+    applied,
+    searches,
+    toggle,
+  } = usePlanner();
   const [view, chooseView] = useState("all");
   const onlySaved = view === "saved";
   const [hydrated, hydrate] = useState(false);
@@ -276,7 +286,10 @@ export default function Home() {
     } catch {}
     fetch("./api/" + page, { signal: ctrl.signal })
       .then((r) => {
-        if (!r.ok) throw Error();
+        if (!r.ok) {
+          if (page !== "jobs") setFeed(undefined);
+          throw Error();
+        }
         return r.json();
       })
       .then((data) => {
@@ -302,6 +315,14 @@ export default function Home() {
       setPage("jobs");
     }
   }, [ready, account.admin, page]);
+  useEffect(() => {
+    if (page === "jobs") return;
+    const recheck = (e: PageTransitionEvent) => {
+      if (e.persisted) location.reload();
+    };
+    window.addEventListener("pageshow", recheck);
+    return () => window.removeEventListener("pageshow", recheck);
+  }, [page]);
   const archive = page === "archive";
   const jobs = page === "jobs",
     sources = page === "sources";
@@ -486,7 +507,8 @@ export default function Home() {
                 {rows.length} listings ·{" "}
                 {rows.filter((r) => r.added === today).length} added today ·{" "}
                 {rows.filter((r) => r.deadline?.startsWith(today)).length}{" "}
-                closing today<span> · {tally(rows, "company").length} employers</span>
+                closing today
+                <span> · {tally(rows, "company").length} employers</span>
               </p>
             )}
             {!jobs && (
@@ -698,6 +720,12 @@ export default function Home() {
                   ))}
                   <a href="/alerts">Manage matches and email alerts</a>
                 </div>
+                {account.verified && imports.length > 0 && (
+                  <button disabled={importing} onClick={transfer}>
+                    Copy {imports.length} guest bookmarks from this device into
+                    my account
+                  </button>
+                )}
                 <h3>Saved searches</h3>
                 {!searches.length && (
                   <p>Search or filter jobs, then choose Save search.</p>

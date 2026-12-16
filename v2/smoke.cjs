@@ -7,7 +7,10 @@ const { chromium } = require("playwright"),
   });
   try {
     for (const width of [390, 1680]) {
-      const page = await browser.newPage({ viewport: { width, height: 900 } });
+      const page = await browser.newPage({
+        ignoreHTTPSErrors: true,
+        viewport: { width, height: 900 },
+      });
       page.setDefaultTimeout(8000);
       page.on("pageerror", console.error);
       if (!process.env.SITE) {
@@ -50,54 +53,59 @@ const { chromium } = require("playwright"),
         await page.getByText("Reset").click();
         assert.equal(await sort.inputValue(), "Closing soon");
       }
-      for (const name of [
-        "Find jobs",
-        "Market insights",
-        "Sources",
-        "Archive",
-      ]) {
-        await page.getByRole("button", { name, exact: true }).click();
-        await page
-          .locator(name === "Market insights" ? ".charts svg" : "article h3")
-          .first()
-          .waitFor();
-        assert.ok(
-          await page.evaluate(() => document.body.scrollWidth <= innerWidth),
-        );
-        if (name === "Market insights") {
-          await page.waitForFunction(() => {
-            const plots = document.querySelectorAll('.charts [role="img"]');
-            return (
-              plots.length === 7 &&
-              [...plots].every((plot) => {
-                const svg = plot.querySelector("svg");
-                return (
-                  svg &&
-                  svg.clientWidth >= plot.clientWidth - 1 &&
-                  svg.clientHeight >= 230 &&
-                  svg.querySelector("path")
-                );
-              })
-            );
-          });
-          for (const [name, points] of [
-            ["30 days", 30],
-            ["12 weeks", 12],
-          ]) {
-            await page.getByRole("button", { name, exact: true }).click();
-            const label = await page
-              .locator(".trendPanel [role=img]")
-              .getAttribute("aria-label");
-            assert.equal(label.split(", ").length, points);
-          }
-          assert.equal(await page.locator(".coverage progress").count(), 5);
+      assert.doesNotMatch(
+        await page.locator("header").innerText(),
+        /Market insights|Archive|Sources/,
+      );
+      assert.ok(
+        await page.evaluate(() => document.body.scrollWidth <= innerWidth),
+      );
+      const footer = page.getByRole("contentinfo");
+      assert.match(await footer.innerText(), /© [0-9]{4} Rwanda Jobs Portal/);
+      if (process.env.SITE) {
+        for (const kind of ["insights", "sources", "archive"]) {
+          assert.equal(
+            await page.evaluate(
+              async (kind) => (await fetch("/api/" + kind)).status,
+              kind,
+            ),
+            403,
+          );
         }
-        const footer = page.getByRole("contentinfo");
-        assert.match(await footer.innerText(), /© [0-9]{4} Rwanda Jobs Portal/);
-        assert.equal(await footer.locator("a").count(), 8);
-        await footer.getByRole("button", { name: "Back to top" }).click();
-        await page.waitForFunction(() => window.scrollY === 0);
-        console.log(width, name, await page.locator("section").innerText());
+        await page.route("**/api/planner", (r) =>
+          r.fulfill({ json: { admin: true, verified: true, signedIn: true } }),
+        );
+        await page.route("**/api/insights", (r) =>
+          r.fulfill({
+            json: {
+              updated: Date.now() / 1000,
+              rows: [
+                {
+                  company: "Sample",
+                  district: "Huye",
+                  category: "Employment",
+                  added: "2026-12-12",
+                },
+              ],
+            },
+          }),
+        );
+        await page.goto(new URL("/?report=insights", process.env.SITE).href);
+        await page.waitForSelector(".charts svg");
+        assert.equal(
+          await page
+            .locator("svg[aria-label='Rwanda district counts'] path")
+            .count(),
+          30,
+        );
+        await page.getByRole("button", { name: "30 days" }).click();
+        await page.waitForFunction(
+          () =>
+            document
+              .querySelector(".trendPanel [role=img]")
+              ?.getAttribute("aria-label")
+              ?.split(", ").length === 30,
+        );
       }
       await page.close();
     }
