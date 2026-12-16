@@ -423,6 +423,12 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const { pathname } = url;
+    // Keep the exact Search Console URL despite Pages HTML redirects.
+    if (url.hostname === "rwandajobs.pages.dev" && pathname === "/googlef7c740cf8c73e24f.html") {
+      return new Response("google-site-verification: googlef7c740cf8c73e24f.html", {
+        headers: { "Content-Type": "text/html; charset=utf-8" },
+      });
+    }
     if (pathname === "/api/account-mail") return accountMail(request, env);
     if (pathname === "/api/rating") return rating(request, url, env);
     if (pathname === "/jobs-in-rwanda/") return directory(request);

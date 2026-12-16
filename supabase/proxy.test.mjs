@@ -225,3 +225,9 @@ test("directory renders safe current employment links", async (t) => {
   assert.match(html, /Test &lt;role&gt;/);
   assert.doesNotMatch(html, /Expired|Unsafe/);
 });
+test("Search Console verification is served directly on production", async () => {
+  const file = "googlef7c740cf8c73e24f.html";
+  const res = await worker.fetch(new Request("https://rwandajobs.pages.dev/" + file));
+  assert.equal(res.status, 200);
+  assert.equal(await res.text(), "google-site-verification: " + file);
+});
