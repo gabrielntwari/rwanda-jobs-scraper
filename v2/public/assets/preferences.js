@@ -95,9 +95,32 @@ if (reveal) {
   field.focus();
  };
 })();
-if(new URLSearchParams(location.search).has('employers')&&!document.getElementById('employers')){
- const note=document.createElement('p');
- note.className='notice';
- note.textContent='Employers can submit vacancies from a verified account. Sign in or create an account, verify your email, then open Employers · Submit a vacancy.';
- document.querySelector('main section')?.prepend(note);
+if (new URLSearchParams(location.search).has('employers')) {
+  const form = document.getElementById('employers');
+  const tabs = document.querySelector('nav.switch');
+  const banner = document.querySelector('.banner');
+  if (banner) {
+    document.title = 'Submit a vacancy | RwandaJobs';
+    banner.querySelector('small').textContent = 'RWANDAJOBS / EMPLOYERS';
+    banner.querySelector('h1').textContent = 'Submit a vacancy';
+    banner.querySelector('p').textContent = form
+      ? 'Add your vacancy and official application link. We review each listing before publication.'
+      : 'Use a verified RwandaJobs account to post a vacancy. We review every submission before publication.';
+  }
+  if (tabs) {
+    for (const link of tabs.querySelectorAll('a')) {
+      const url = new URL(link.href);
+      url.searchParams.set('employers','');
+      link.href = url.href;
+    }
+    const login = !!document.querySelector('button[value="login"]');
+    const heading = document.querySelector('nav.switch + h2');
+    if (heading) {
+      heading.textContent = login ? 'Employer sign in' : 'Register to post a vacancy';
+      heading.nextElementSibling.textContent = login
+        ? 'Sign in with your existing RwandaJobs account to continue to the vacancy form.'
+        : 'Already have a RwandaJobs account? Choose Sign in above. New users will verify their email first.';
+    }
+  }
+  if (form) form.open = true;
 }

@@ -132,6 +132,7 @@ export const extra = [
   "company",
   "education",
   "experience",
+  "addedToday",
   "postedWithin",
   "closing",
   "arrangement",
@@ -143,6 +144,7 @@ export function matches(
 ) {
   return Object.entries(filters).every(([k, v]) => {
     if (!v) return true;
+    if (k === "addedToday") return r.added === new Date(now + 7200000).toISOString().slice(0, 10);
     if (k === "postedWithin" || k === "closing") {
       const day = (ms: number) => Math.floor((ms + 7200000) / 86400000);
       const delta =

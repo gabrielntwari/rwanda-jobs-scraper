@@ -334,6 +334,17 @@ export default function Home() {
     (r) =>
       saved.includes(savedKey(r)) && Date.parse(r.deadline) - now <= 172800000,
   );
+  const employers = jobs ? tally(rows, "company").sort(([a],[b]) => a.localeCompare(b)) : [];
+  function showResults() {
+    const bar = document.querySelector<HTMLElement>(".bar");
+    bar?.focus({preventScroll:true});
+    bar?.scrollIntoView({block:"start"});
+  }
+  function browse(next: Row) {
+    reset();
+    set(next);
+    requestAnimationFrame(showResults);
+  }
   const matchesCount = rows.filter((r) => recommended(r, account.prefs)).length;
   const skills = Array.from(
     new Set(
@@ -691,30 +702,10 @@ export default function Home() {
                 ← Job tracker
               </button>
             )}
-            <section className="finder">
+            <section className={jobs ? "finder discovery" : "finder"}>
               <div>
-                <h1>
-                  {jobs ? (
-                    <>
-                      {
-                        <>
-                          Find jobs in <em>Rwanda</em>
-                        </>
-                      }
-                    </>
-                  ) : (
-                    pages[page]
-                  )}
-                </h1>
-                {jobs && feed && (
-                  <p className="numbers">
-                    {rows.length} listings ·{" "}
-                    {rows.filter((r) => r.added === today).length} added today ·{" "}
-                    {rows.filter((r) => r.deadline?.startsWith(today)).length}{" "}
-                    closing today
-                    <span> · {tally(rows, "company").length} employers</span>
-                  </p>
-                )}
+                <h1>{jobs ? <>Find your next opportunity in <em>Rwanda</em></> : pages[page]}</h1>
+                {jobs && <p>Discover jobs, internships, consultancies and tenders across Rwanda.</p>}
                 {!jobs && (
                   <p>
                     {archive
@@ -725,7 +716,7 @@ export default function Home() {
                   </p>
                 )}
               </div>
-              <label className="search">
+              <form className="search" role="search" onSubmit={e => {e.preventDefault();showResults();}}>
                 <Search />{" "}
                 <input
                   type="search"
@@ -734,7 +725,7 @@ export default function Home() {
                     sources
                       ? "Search sources…"
                       : jobs || archive
-                        ? "Search titles, employers or skills…"
+                        ? "Title, company, skill"
                         : "Search employers…"
                   }
                   value={q}
@@ -743,7 +734,19 @@ export default function Home() {
                     show(24);
                   }}
                 />
-              </label>
+                {jobs && <button type="submit">Search</button>}
+              </form>
+              {jobs && feed && <div className="market-links">
+                <button onClick={() => browse({addedToday:"Today"})}><i aria-hidden="true"/><b>{rows.filter(r=>r.added===today).length}</b> New today</button>
+                <button onClick={() => browse({closing:"Today"})}><i aria-hidden="true"/><b>{rows.filter(r=>matches(r,{closing:"Today"},now)).length}</b> Closing today</button>
+                <button onClick={() => browse({})}><BriefcaseBusiness/><b>{rows.length}</b> Open opportunities</button>
+                <label><Building2/><b>{employers.length}</b> Employers <ChevronDown/>
+                  <select aria-label="Browse jobs by employer" value="" onChange={e=>browse(e.target.value ? {company:e.target.value} : {})}>
+                    <option value="" disabled>Choose an employer</option>
+                    {employers.map(([name,count])=><option key={name} value={name}>{name} ({count})</option>)}
+                  </select>
+                </label>
+              </div>}
             </section>
             {jobs && (
               <>
@@ -860,7 +863,7 @@ export default function Home() {
                         key={k}
                         onClick={() => set({ ...filters, [k]: "" })}
                       >
-                        {k === "closing"
+                        {k === "addedToday" ? "New " : k === "closing"
                           ? "Closing "
                           : k === "postedWithin"
                             ? "Posted "
@@ -934,7 +937,7 @@ export default function Home() {
         )}
         {(!tracker || terms.length > 0) && (
           <>
-            <div className="bar" role="status">
+            <div className="bar" role="status" tabIndex={-1}>
               <h2>
                 {onlySaved
                   ? "Saved listings"

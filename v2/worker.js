@@ -205,7 +205,9 @@ async function account(request, url) {
         ? "/#rating"
         : res.headers.get("x-saved") === "1"
           ? "/alerts?saved=1"
-          : "/alerts",
+          : url.searchParams.has("employers") && res.headers.get("x-rj-session") !== "clear"
+            ? "/alerts?employers"
+            : "/alerts",
     );
   }
   for (const key of ["form", "session"]) {
