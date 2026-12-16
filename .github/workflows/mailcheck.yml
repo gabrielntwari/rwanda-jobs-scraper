@@ -19,3 +19,19 @@ jobs:
               except smtplib.SMTPAuthenticationError: raise SystemExit('Gmail rejected authentication')
           print('Authenticated successfully')
           PY
+      - name: Check Pages SMTP connection without sending
+        env:
+          APP_PASSWORD: ${{ secrets.MAIL_APP_PASSWORD }}
+        run: |
+          python - <<'PY'
+          import os, hashlib, hmac, json, time, http.client
+          key=''.join(os.environ['APP_PASSWORD'].split())
+          signing=hashlib.sha256(('rj-mail-v1:'+key).encode()).digest()
+          body=json.dumps(dict(time=int(time.time()*1000),probe=True)).encode()
+          signature=hmac.new(signing,body,'sha256').hexdigest()
+          client=http.client.HTTPSConnection('rwandajobs.pages.dev',timeout=20)
+          client.request('POST','/api/account-mail',body,{'x-rj-signature':signature})
+          status=client.getresponse().status
+          if status!=204: raise SystemExit(f'Pages authentication probe returned HTTP {status}')
+          print('Pages authenticated with Gmail')
+          PY

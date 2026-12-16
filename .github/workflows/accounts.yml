@@ -41,6 +41,23 @@ jobs:
                   cursor.execute(Path('supabase/ratings.sql').read_text())
                   cursor.execute(Path('supabase/mail.sql').read_text())
           PY
+      - name: Configure account mail signing key
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          REF: ${{ steps.project.outputs.ref }}
+          MAIL_APP_PASSWORD: ${{ secrets.MAIL_APP_PASSWORD }}
+        run: |
+          umask 077
+          file=$(mktemp)
+          trap 'rm -f "$file"' EXIT
+          python - <<'PY' > "$file"
+          import hashlib,os
+          key=''.join(os.environ['MAIL_APP_PASSWORD'].split())
+          assert key
+          print("RJ_MAIL_KEY="+hashlib.sha256(("rj-mail-v1:"+key).encode()).hexdigest())
+          PY
+          unset MAIL_APP_PASSWORD
+          supabase secrets set --env-file "$file" --project-ref "$REF" --yes
       - id: release
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}

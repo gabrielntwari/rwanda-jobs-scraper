@@ -3,10 +3,12 @@ import postgres from "npm:postgres@3.4.7";
 import templates from "npm:nunjucks@3.2.4";
 import {
   createHash,
+  createHmac,
   randomBytes,
   scryptSync,
   timingSafeEqual,
 } from "node:crypto";
+import { Buffer } from "node:buffer";
 import view from "./view.ts";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, {
@@ -87,6 +89,44 @@ function validPush(sub: any) {
     /^[a-zA-Z0-9_-]{87}$/.test(sub.keys?.p256dh) &&
     /^[a-zA-Z0-9_-]{22}$/.test(sub.keys?.auth);
 }
+const mailKey = Deno.env.get("RJ_MAIL_KEY");
+async function deliverCode(account: string, binding: string) {
+  if (!mailKey) return;
+  await sql.begin(async (tx) => {
+    const [pending] =
+      await tx`SELECT a.email FROM job_alerts.mail_codes c JOIN job_alerts.accounts a ON a.id=c.account
+      WHERE c.account=${account} AND c.binding=${binding} AND c.issued IS NULL
+      AND c.requested>now()-interval '1 minute' FOR UPDATE OF c SKIP LOCKED`;
+    if (!pending) return;
+    const code = randomBytes(5).toString("hex").toUpperCase();
+    const body = JSON.stringify({
+      time: Date.now(),
+      address: pending.email,
+      code,
+      reset: binding === "reset",
+    });
+    const signature = createHmac("sha256", Buffer.from(mailKey, "hex")).update(
+      body,
+    ).digest("hex");
+    const result = await fetch(
+      "https://rwandajobs.pages.dev/api/account-mail",
+      {
+        method: "POST",
+        redirect: "error",
+        headers: {
+          "x-rj-signature": signature,
+          "content-type": "application/json",
+        },
+        body,
+        signal: AbortSignal.timeout(12000),
+      },
+    );
+    if (result.status !== 204) throw Error("Deferred");
+    await tx`UPDATE job_alerts.mail_codes SET issued=clock_timestamp(),digest=${
+      hash(binding + code)
+    } WHERE account=${account}`;
+  });
+}
 async function handle(req: Request) {
   const url = new URL(req.url);
   const headers = new Headers({
@@ -148,7 +188,7 @@ async function handle(req: Request) {
   const stop = url.searchParams.get("unsubscribe");
   const [worker] =
     await sql`SELECT gmail_ok>now()-interval '90 minutes' AS ready FROM job_alerts.worker WHERE singleton`;
-  const ready = !!worker?.ready;
+  const ready = !!mailKey || !!worker?.ready;
   let account: any = null;
   function page(message = "", results: any = null, status = 200) {
     return respond(
@@ -191,11 +231,20 @@ async function handle(req: Request) {
     const invalid = () =>
       page("Invalid or expired code. Request another code if needed.");
     if (action !== "verify") {
-      await sql`INSERT INTO job_alerts.mail_codes(account,binding)
+      const [queued] =
+        await sql`INSERT INTO job_alerts.mail_codes(account,binding)
         SELECT id,${binding} FROM job_alerts.accounts WHERE email=${email}
         AND (${reset} OR (session_hash=${sid} AND expires>now()))
         ON CONFLICT(account) DO UPDATE SET binding=excluded.binding,requested=now(),issued=NULL,digest=NULL,attempts=0
-        WHERE coalesce(job_alerts.mail_codes.issued,job_alerts.mail_codes.requested)<now()-interval '15 minutes'`;
+        WHERE coalesce(job_alerts.mail_codes.issued,job_alerts.mail_codes.requested)<now()-interval '15 minutes' RETURNING account`;
+      if (queued && mailKey) {
+        const task = deliverCode(queued.account, binding).catch(() =>
+          console.warn("Account email deferred")
+        );
+        const runtime = (globalThis as any).EdgeRuntime;
+        if (runtime) runtime.waitUntil(task);
+        else await task;
+      }
       return page();
     }
     const pass = get("password");

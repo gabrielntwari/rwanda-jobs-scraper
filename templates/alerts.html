@@ -19,7 +19,7 @@
 <form method="post">{{token()}}<button name="action" value="stop">Unsubscribe</button></form>
 {% elif check %}
 <h2>{{ "Reset your password" if resetting else "Verify your email" }}</h2>
-{% if queued %}<p>If the address is registered, look for a 10-character code at <strong>{{email}}</strong>. Delivery can take several minutes. Wait 15 minutes before requesting another code. The code expires 15 minutes after sending. Use the latest code.</p>{% else %}
+{% if queued %}<p>If the address is registered, look for a 10-character code at <strong>{{email}}</strong>. Check your inbox and spam folder. If delivery fails, we retry automatically. Wait 15 minutes before requesting another code. The code expires 15 minutes after sending. Use the latest code.</p>{% else %}
 <p>Enter the 10-character code sent to <strong>{{email}}</strong>. It expires in 15 minutes.</p>{% endif %}
 <form method="post">{{token()}}<input type="hidden" name="email" value="{{email}}">
 <label>Confirmation code<input name="code" minlength="10" maxlength="10" autocomplete="one-time-code" required></label>

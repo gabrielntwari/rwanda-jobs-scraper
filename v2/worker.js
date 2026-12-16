@@ -1,3 +1,102 @@
+import { connect } from "cloudflare:sockets";
+
+async function smtp(key, address, code, reset, probe) {
+  const socket = connect(
+    { hostname: "smtp.gmail.com", port: 465 },
+    { secureTransport: "on" },
+  );
+  const timer = setTimeout(() => socket.close().catch(() => {}), 9000);
+  try {
+    const reader = socket.readable.getReader();
+    const writer = socket.writable.getWriter();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    async function command(line, expected) {
+      if (line) await writer.write(new TextEncoder().encode(line + "\r\n"));
+      while (true) {
+        while (!buffer.includes("\r\n")) {
+          const { done, value } = await reader.read();
+          if (done) throw Error("SMTP disconnected");
+          buffer += decoder.decode(value, { stream: true });
+        }
+        const end = buffer.indexOf("\r\n");
+        const response = buffer.slice(0, end);
+        buffer = buffer.slice(end + 2);
+        if (!response.startsWith(String(expected)))
+          throw Error("SMTP rejected");
+        if (response[3] === " ") return;
+      }
+    }
+    const sender = "rwandajobsalerts@gmail.com";
+    await command(null, 220);
+    await command("EHLO rwandajobs.pages.dev", 250);
+    await command("AUTH PLAIN " + btoa("\0" + sender + "\0" + key), 235);
+    if (probe) return;
+    await command("MAIL FROM:<" + sender + ">", 250);
+    await command("RCPT TO:<" + address + ">", 250);
+    await command("DATA", 354);
+    await command(
+      [
+        "From: RwandaJobs <" + sender + ">",
+        "To: " + address,
+        "Subject: Your RwandaJobs confirmation code",
+        "",
+        "Use " +
+          code +
+          " to " +
+          (reset ? "reset your password" : "verify your email") +
+          " on RwandaJobs.",
+        "It expires in 15 minutes. Never share this code.",
+        "If you did not request this, ignore this email.",
+        ".",
+      ].join("\r\n"),
+      250,
+    );
+  } finally {
+    clearTimeout(timer);
+    socket.close().catch(() => {});
+  }
+}
+
+async function accountMail(request, env) {
+  const key = env.MAIL_APP_PASSWORD?.replace(/\s/g, "");
+  const reply = (status) => new Response(null, { status, headers: noStore });
+  if (!key || request.method !== "POST") return reply(404);
+  const signature = request.headers.get("x-rj-signature") || "";
+  if (!/^[a-f0-9]{64}$/.test(signature)) return reply(403);
+  const text = await request.text();
+  if (text.length > 600) return reply(400);
+  const enc = new TextEncoder();
+  const derived = await crypto.subtle.digest(
+    "SHA-256",
+    enc.encode("rj-mail-v1:" + key),
+  );
+  const hmac = await crypto.subtle.importKey(
+    "raw",
+    derived,
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["verify"],
+  );
+  const bytes = Uint8Array.from(signature.match(/../g), (s) => parseInt(s, 16));
+  if (!(await crypto.subtle.verify("HMAC", hmac, bytes, enc.encode(text))))
+    return reply(403);
+  const { time, address, code, reset, probe } = JSON.parse(text);
+  if (!Number.isFinite(time) || Math.abs(Date.now() - time) > 30000)
+    return reply(403);
+  if (
+    !probe &&
+    (!/^[-a-z0-9._%+]+@[a-z0-9.-]+\.[a-z]{2,63}$/.test(address) ||
+      !/^[A-F0-9]{10}$/.test(code))
+  )
+    return reply(400);
+  try {
+    await smtp(key, address, code, reset, probe);
+    return reply(204);
+  } catch {
+    return reply(503);
+  }
+}
 // Filled by the private backend deployment after its readiness check.
 const accounts =
   "https://ecotfgnfglxnyoerwobm.supabase.co/functions/v1/rwanda-accounts";
@@ -120,6 +219,7 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const { pathname } = url;
+    if (pathname === "/api/account-mail") return accountMail(request, env);
     if (pathname === "/api/rating") return rating(request, url);
     if (pathname === "/alerts") return account(request, url);
     if (!pathname.startsWith("/api/")) return env.ASSETS.fetch(request);

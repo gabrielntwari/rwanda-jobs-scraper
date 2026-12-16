@@ -1,10 +1,12 @@
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import test from "node:test";
-const src = readFileSync(
-  new URL("../v2/worker.js", import.meta.url),
-  "utf8",
-).replace('const accounts = "";', 'const accounts = "https://example.org";');
+const src = readFileSync(new URL("../v2/worker.js", import.meta.url), "utf8")
+  .replace(
+    'import { connect } from "cloudflare:sockets";',
+    "const connect = (...args) => globalThis.testConnect(...args);",
+  )
+  .replace('const accounts = "";', 'const accounts = "https://example.org";');
 const worker = (
   await import(
     "data:text/javascript;base64," + Buffer.from(src).toString("base64")
@@ -38,7 +40,7 @@ test("private cookies stay scoped and cross-origin writes are blocked", async (t
   assert.equal(mock.mock.callCount(), 0);
   const res = await send(origin);
   assert.equal(res.status, 303);
-  assert.equal(res.headers.get("Referrer-Policy"),"same-origin");
+  assert.equal(res.headers.get("Referrer-Policy"), "same-origin");
   assert.equal(res.headers.get("location"), "/alerts");
   assert.equal(res.headers.has("x-rj-session"), false);
   assert.equal(res.headers.getSetCookie().length, 2);
@@ -72,4 +74,56 @@ test("star ratings require same-origin, valid score and session", async (t) => {
   const res = await send("4", origin, "test=other; __Host-rj-session=" + token);
   assert.equal((await res.json()).mine, 4);
   assert.match(res.headers.get("cache-control"), /no-store/);
+});
+import { createHash, createHmac } from "node:crypto";
+test("only signed current requests can deliver a code over TLS", async () => {
+  const key = "example-key";
+  const derived = createHash("sha256")
+    .update("rj-mail-v1:" + key)
+    .digest();
+  const writes = [];
+  globalThis.testConnect = (target, opts) => {
+    assert.equal(opts.secureTransport, "on");
+    assert.equal(target.hostname, "smtp.gmail.com");
+    return {
+      readable: new ReadableStream({
+        start(c) {
+          c.enqueue(
+            new TextEncoder().encode(
+              "220 ok\r\n250-first\r\n250 ok\r\n235 ok\r\n250 ok\r\n250 ok\r\n354 ok\r\n250 ok\r\n",
+            ),
+          );
+        },
+      }),
+      writable: new WritableStream({
+        write(chunk) {
+          writes.push(new TextDecoder().decode(chunk));
+        },
+      }),
+      close: async () => {},
+    };
+  };
+  const call = (time, valid = true) => {
+    const body = JSON.stringify({
+      time,
+      address: "user@example.invalid",
+      code: "123456ABCD",
+      reset: true,
+    });
+    const signature = createHmac("sha256", derived).update(body).digest("hex");
+    return worker.fetch(
+      new Request("https://example.org/api/account-mail", {
+        method: "POST",
+        body,
+        headers: { "x-rj-signature": valid ? signature : "0".repeat(64) },
+      }),
+      { MAIL_APP_PASSWORD: key },
+    );
+  };
+  assert.equal((await call(Date.now(), false)).status, 403);
+  assert.equal((await call(1)).status, 403);
+  assert.equal(writes.length, 0);
+  assert.equal((await call(Date.now())).status, 204);
+  assert.match(writes.at(-1), /123456ABCD to reset your password/);
+  delete globalThis.testConnect;
 });
