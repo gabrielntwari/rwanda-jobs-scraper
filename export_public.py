@@ -6,10 +6,10 @@ from multi_page_dashboard import server
 
 FIELDS = {
     'sources': {'Source','Latest record','Channel','Found','Added','Visible','Run (Kigali)'},
-    'insights': {'company','district','industry','job_function','category','source','added'},
+    'insights': {'company','district','industry','job_function','category','source','added','experience','skills_text'},
 }
 FIELDS['jobs'] = FIELDS['archive'] = FIELDS['insights'] | {
-    'listed','archive_at','experience','deadline_conflict','title','deadline','source_url'}
+    'listed','archive_at','posted','education','deadline_conflict','title','deadline','source_url'}
 
 
 def export(directory):
@@ -17,7 +17,7 @@ def export(directory):
     with server.test_client() as client:
         counts = {}
         for kind, fields in FIELDS.items():
-            result = client.get('/v2/api/'+kind)
+            result = client.get('/v2/api/'+kind,environ_overrides={'rj.internal_export':True})
             if result.status_code != 200:
                 raise RuntimeError('Feed failed: '+kind)
             data = result.get_json()

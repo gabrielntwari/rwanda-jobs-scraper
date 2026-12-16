@@ -38,14 +38,19 @@ def register(server, jobs, visible, collapse, labels, sources):
             df['source'] = df.source.map(lambda k: labels.get(k,k))
             df['added'] = (df.scraped_at + pd.Timedelta(hours=2)).dt.strftime('%Y-%m-%d')
             columns = ['company','district','industry','job_function','category','source','added']
+            df['experience'] = df.experience_years.map(clean)
+            df['skills_text'] = df.get('skills',pd.Series('',index=df.index)).map(lambda a: ', '.join(sorted({str(t).lower() for t in a})) if isinstance(a,list) else '')
+            columns += ['experience','skills_text']
             if kind in ('jobs','archive'):
+                df['education'] = df.education_level.map(clean)
+                df['posted'] = pd.to_datetime(df.get('posted_date',pd.Series(pd.NaT,index=df.index)),errors='coerce').dt.strftime('%Y-%m-%d')
                 start, cutoff = listing_dates(df)
                 df['listed'] = start.dt.strftime('%Y-%m-%d')
                 df['archive_at'] = cutoff.dt.strftime('%Y-%m-%dT00:00:00+02:00')
                 df['experience'] = df.experience_years.map(clean)
                 if 'deadline_conflict' in df:
                     columns.append('deadline_conflict')
-                columns += ['listed','archive_at','experience']
+                columns += ['listed','archive_at','education','posted']
                 df['deadline'] = df.deadline.dt.strftime('%Y-%m-%dT%H:%M:%S+02:00')
                 columns += ['title','deadline','source_url']
             data = json.loads(df[columns].to_json(orient='records'))
@@ -55,6 +60,8 @@ def register(server, jobs, visible, collapse, labels, sources):
 
     @server.get('/v2/api/<any(jobs,insights,sources,archive):kind>')
     def api(kind):
+        if kind!='jobs' and not (server.testing or request.environ.get('rj.internal_export') is True):
+            return Response(status=403)
         raw, packed = snapshot(kind, int(time.time()//60))
         compress = request.accept_encodings['gzip'] > 0
         result = Response(packed if compress else raw, mimetype='application/json')

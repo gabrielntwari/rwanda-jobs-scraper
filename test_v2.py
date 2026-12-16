@@ -33,12 +33,13 @@ class TestV2(unittest.TestCase):
         jobs = client.get('/v2/api/jobs').json
         self.assertEqual([r['category'] for r in jobs['rows']], ['Tender']*2)
         self.assertNotIn('PRIVATE', str(jobs))
-        archive = client.get('/v2/api/archive').json['rows']
+        self.assertEqual(client.get('/v2/api/archive').status_code,403)
+        archive = client.get('/v2/api/archive',environ_overrides={'rj.internal_export':True}).json['rows']
         self.assertEqual([r['title'] for r in archive], ['Accounting internship'])
         self.assertEqual(archive[0]['experience'], '3+')
         self.assertNotIn('PRIVATE',str(archive))
         self.assertIn('Zero',jobs['boards'])
-        self.assertEqual(len(client.get('/v2/api/insights').json['rows']),3)
+        self.assertEqual(len(client.get('/v2/api/insights',environ_overrides={'rj.internal_export':True}).json['rows']),3)
         self.assertEqual(sample().education_level.tolist(),['','',"Master’s"])
 
 

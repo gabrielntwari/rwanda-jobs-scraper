@@ -29,11 +29,16 @@ jobs:
       - run: python export_public.py public-output
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      - run: python store_reports.py
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
       - run: python publish_postings.py public-output
       - uses: actions/upload-artifact@v4
         with:
           name: feeds
-          path: public-output/*.json
+          path: |
+            public-output/jobs.json
+            public-output/postings.json
           retention-days: 1
   publish:
     needs: export
@@ -53,7 +58,7 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           export GIT_INDEX_FILE="$RUNNER_TEMP/feed-index"
-          git add -f feeds/{jobs,insights,sources,archive,postings}.json
+          git add -f feeds/{jobs,postings}.json
           parent=()
           if git ls-remote --exit-code origin refs/heads/public-feeds >/dev/null; then
             git fetch --depth=1 origin refs/heads/public-feeds

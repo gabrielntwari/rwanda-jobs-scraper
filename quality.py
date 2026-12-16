@@ -181,7 +181,7 @@ def industry(company):
             return _INDUSTRY[candidate]
     for label,pattern in [('Education','university|school|college|polytechnic'),
                           ('Healthcare','hospital|clinic|medical center|medical centre'),
-                          ('Banking','bank'),('Insurance','insurance|assurance'),
+                          ('Banking','bank|sacco|microfinance'),('Telecommunications','telecom|telecommunications'),('Healthcare','pharmacy|health centre|health center'),('Insurance','insurance|assurance'),
                           ('Hospitality','hotel|resort|lodge')]:
         if re.search(r'\b(?:'+pattern+r')\b',name):
             return label
@@ -202,7 +202,13 @@ def job_function(title):
         ('Transport & Logistics',r'driver|chauffeur'),
         ('Research',r'research assistant|researcher|research associate'),
         ('Human Resources',r'learning and development|people operations'),
-        ('Customer Service',r'customer (?:care|support|service|success)'),
+        ('Customer Service',r'customer (?:care|support|service|success|relationship)|client relations'),
+        ('Legal',r'legal (?:counsel|officer|advisor|manager)|lawyer|attorney'),
+        ('Education',r'lecturer|instructor|head teacher|professor|tutor'),
+        ('Engineering',r'(?:civil|mechanical|electrical|structural|construction) engineer'),
+        ('Finance',r'credit officer|loan officer|cashier|teller|bookkeeping'),
+        ('Sales & Marketing',r'business development|account executive|brand manager'),
+        ('Human Resources',r'recruiter|talent acquisition|payroll|people and culture'),
     ]:
         if re.search(r'\b(?:'+pattern+r')\b',text,re.I):
             return label
@@ -519,6 +525,9 @@ _EXPERIENCE = re.compile(
 
 def experience(text):
     values = set()
+    text = re.sub(r'(?i)\b(one|two|three|four|five|six|seven|eight|nine|ten)\s*\((\d+)\)(?=\s+years?)',r'\2',text)
+    text = re.sub(r'(?i)\b(\d+)\s*(?:or more|\+|minimum)\s+years?',r'\1+ years', text)
+    text = re.sub(r'(?i)\b(\d+)\s+years?\s+(?:of )?(?:demonstrated|proven|hands.on|professional working|full.time) experience',r'\1 years experience',text)
     for m in _EXPERIENCE.finditer(text):
         low, high, plus = m.groups()
         if int(low) <= int(high or low) <= 50:
