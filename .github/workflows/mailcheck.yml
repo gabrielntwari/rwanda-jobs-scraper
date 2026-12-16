@@ -8,12 +8,12 @@ jobs:
     steps:
       - name: Authenticate without sending mail
         env:
-          APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          APP_PASSWORD: ${{ secrets.MAIL_APP_PASSWORD }}
         run: |
           python - <<'PY'
           import os, ssl, smtplib
           key=''.join(os.environ['APP_PASSWORD'].split())
-          if not key: raise SystemExit('Missing GMAIL_APP_PASSWORD')
+          if not key: raise SystemExit('Missing MAIL_APP_PASSWORD')
           with smtplib.SMTP_SSL('smtp.gmail.com',465,timeout=20,context=ssl.create_default_context()) as smtp:
               try: smtp.login('rwandajobsalerts@gmail.com',key)
               except smtplib.SMTPAuthenticationError: raise SystemExit('Gmail rejected authentication')
