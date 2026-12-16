@@ -1,4 +1,5 @@
 "use client";
+import ShareListing from "./ShareListing";
 import Install from "./Install";
 import { useEffect, useState } from "react";
 import {
@@ -6,6 +7,7 @@ import {
   ChartNoAxesCombined,
   Layers,
   Bookmark,
+  Share2,
   Bell,
   Search,
   RotateCcw,
@@ -64,6 +66,12 @@ const fmt = new Intl.DateTimeFormat("en-GB", {
 function savedKey(r: Row) {
   return JSON.stringify([r.source_url, r.title, r.company]);
 }
+function cardValue(value?: string) {
+  const text = value?.trim();
+  return !text || /^(unclassified|not specified|unknown|n\/a)$/i.test(text)
+    ? "-"
+    : text;
+}
 function Deadline({ value, now }: { value: string; now: number }) {
   const remaining = Date.parse(value) - now;
   if (!Number.isFinite(remaining)) return <span>Deadline not listed</span>;
@@ -77,7 +85,10 @@ function Deadline({ value, now }: { value: string; now: number }) {
         : hours + "h " + (minutes % 60) + "m";
   return (
     <>
-      <time className={hours < 48 ? "urgent" : ""} dateTime={value}>
+      <time
+        className={hours < 24 ? "urgent" : hours < 72 ? "soon" : ""}
+        dateTime={value}
+      >
         <Clock />
         Closes in {text}
       </time>
@@ -86,6 +97,7 @@ function Deadline({ value, now }: { value: string; now: number }) {
   );
 }
 export default function Home() {
+  const [sharing, share] = useState<Row>();
   const [now, tick] = useState(Date.now);
   useEffect(() => {
     const update = () => tick(Date.now());
@@ -438,20 +450,15 @@ export default function Home() {
                 ) : (
                   <article key={i} className="job">
                     <div className="line">
-                      <h3>{jobs && /^https?:\/\//i.test(r.source_url) ? <a style={{color:"inherit"}} href={jobPath(r)}>{r.title}</a> : r.title}</h3>
-                      {jobs && r.source_url && (
-                        <button
-                          aria-label={
-                            saved.includes(savedKey(r))
-                              ? "Remove bookmark"
-                              : "Save listing"
-                          }
-                          aria-pressed={saved.includes(savedKey(r))}
-                          onClick={() => toggle(savedKey(r))}
-                        >
-                          <Bookmark />
-                        </button>
-                      )}
+                      <h3>
+                        {jobs && /^https?:\/\//i.test(r.source_url) ? (
+                          <a style={{ color: "inherit" }} href={jobPath(r)}>
+                            {r.title}
+                          </a>
+                        ) : (
+                          r.title
+                        )}
+                      </h3>
                     </div>
                     <div className="meta">
                       {r.company && (
@@ -478,24 +485,26 @@ export default function Home() {
                       )}
                       <span>
                         <Building2 />
-                        Industry · {r.industry || "Unclassified"}
+                        Industry <em>{cardValue(r.industry)}</em>
                       </span>
                       {r.category !== "Tender" && (
                         <span>
                           <Tags />
-                          Job function · {r.job_function || "Unclassified"}
+                          Job function <em>{cardValue(r.job_function)}</em>
                         </span>
                       )}
                       {r.category !== "Tender" && (
                         <span>
                           <Clock />
-                          Experience ·{" "}
-                          {r.experience
-                            ? /^[0-9+–. -]+$/.test(r.experience)
-                              ? r.experience +
-                                (r.experience === "1" ? " year" : " years")
-                              : r.experience
-                            : "Not specified"}
+                          Experience{" "}
+                          <em>
+                            {r.experience
+                              ? /^[0-9+–. -]+$/.test(r.experience)
+                                ? r.experience +
+                                  (r.experience === "1" ? " year" : " years")
+                                : cardValue(r.experience)
+                              : "-"}
+                          </em>
                         </span>
                       )}
                     </div>
@@ -527,11 +536,39 @@ export default function Home() {
                           rel="noopener noreferrer"
                           href={r.source_url}
                         >
-                          {archive ? "Original source" : "View listing"}{" "}
+                          {archive ? "Original source" : "View & apply"}{" "}
                           <ArrowUpRight />
                         </a>
                       )}
                     </footer>
+                    {/^https?:\/\//i.test(r.source_url) && (
+                      <div className="listing-actions">
+                        {jobs && r.source_url && (
+                          <button
+                            aria-label={
+                              saved.includes(savedKey(r))
+                                ? "Remove bookmark"
+                                : "Save listing"
+                            }
+                            aria-pressed={saved.includes(savedKey(r))}
+                            onClick={() => toggle(savedKey(r))}
+                          >
+                            <Bookmark />
+                            {saved.includes(savedKey(r)) ? "Saved" : "Save"}
+                          </button>
+                        )}
+                        <button onClick={() => share(r)}>
+                          <Share2 />
+                          Share
+                        </button>
+                        {jobs && (
+                          <a href={jobPath(r)}>
+                            <FileText />
+                            Details
+                          </a>
+                        )}
+                      </div>
+                    )}
                   </article>
                 ),
               )}
@@ -544,6 +581,17 @@ export default function Home() {
           </>
         )}
       </main>
+      {sharing && (
+        <ShareListing
+          title={sharing.title}
+          url={
+            archive
+              ? sharing.source_url
+              : new URL(jobPath(sharing), window.location.origin).href
+          }
+          close={() => share(undefined)}
+        />
+      )}
       <Rating />
       <footer className="site-footer">
         <div className="wrap">
@@ -598,7 +646,9 @@ export default function Home() {
               ))}
             </div>
             <div>
-              <h3>RwandaJobs</h3><Install/><a href="/jobs-in-rwanda/">Jobs by location and industry</a>
+              <h3>RwandaJobs</h3>
+              <Install />
+              <a href="/jobs-in-rwanda/">Jobs by location and industry</a>
               <a href={origin + "/alerts"}>Manage alerts</a>
               <a href="/">Find jobs</a>
               <button onClick={() => window.scrollTo(0, 0)}>
@@ -619,9 +669,14 @@ export default function Home() {
   );
 }
 
-const slug = (s:string) => s.toLowerCase().replace(/[^a-z0-9]+/g,"-").slice(0,80).replace(/^-|-$/g,"");
-function jobPath(r: Row){
- let id=2166136261;
- for(const c of r.source_url) id=Math.imul(id^c.charCodeAt(0),16777619);
- return "/opportunity/"+slug(r.title)+"-"+(id>>>0).toString(36)+"/";
+const slug = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .slice(0, 80)
+    .replace(/^-|-$/g, "");
+function jobPath(r: Row) {
+  let id = 2166136261;
+  for (const c of r.source_url) id = Math.imul(id ^ c.charCodeAt(0), 16777619);
+  return "/opportunity/" + slug(r.title) + "-" + (id >>> 0).toString(36) + "/";
 }

@@ -915,13 +915,176 @@ button.showfilters {
   fill: #ffca55;
   color: #a25c00;
 }
-.site-footer .install{margin:auto;padding:24px;max-width:min(92vw,440px);border:0;border-radius:18px;color:#102f48}
-.install::backdrop{background:#102f4888}
-.site-footer .install p{color:#355269;margin:16px 0;line-height:1.6}
-.site-footer .install button{background:#00786c;color:white;padding:10px 20px;border-radius:8px}
-.review-form{width:100%;display:grid;gap:8px;border-top:1px solid var(--line);padding-top:16px}
-.review-form label{font-weight:700;color:var(--ink)}
-.review-form textarea{display:block;resize:vertical;width:100%;line-height:1.5;font-family:inherit;padding:12px;margin-top:6px;border-radius:10px;border:1px solid var(--line);color:var(--ink);font-size:16px}
-.review-form button{display:inline-flex;padding:10px 16px;border-radius:8px;margin-right:8px}
-.review-form button[type=submit]{background:#00786c;color:white}
-.review-form button:disabled{opacity:.6}
+.site-footer .install {
+  margin: auto;
+  padding: 24px;
+  max-width: min(92vw, 440px);
+  border: 0;
+  border-radius: 18px;
+  color: #102f48;
+}
+.install::backdrop {
+  background: #102f4888;
+}
+.site-footer .install p {
+  color: #355269;
+  margin: 16px 0;
+  line-height: 1.6;
+}
+.site-footer .install button {
+  background: #00786c;
+  color: white;
+  padding: 10px 20px;
+  border-radius: 8px;
+}
+.review-form {
+  width: 100%;
+  display: grid;
+  gap: 8px;
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.review-form label {
+  font-weight: 700;
+  color: var(--ink);
+}
+.review-form textarea {
+  display: block;
+  resize: vertical;
+  width: 100%;
+  line-height: 1.5;
+  font-family: inherit;
+  padding: 12px;
+  margin-top: 6px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 16px;
+}
+.review-form button {
+  display: inline-flex;
+  padding: 10px 16px;
+  border-radius: 8px;
+  margin-right: 8px;
+}
+.review-form button[type="submit"] {
+  background: #00786c;
+  color: white;
+}
+.review-form button:disabled {
+  opacity: 0.6;
+}
+
+.job h3 {
+  font-size: clamp(20px, 1.55vw, 24px);
+  letter-spacing: -0.55px;
+}
+.job h3 a {
+  display: inline;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+}
+.job h3 a:hover {
+  text-decoration: underline;
+  background: none;
+}
+.job .meta b {
+  font-size: 16px;
+  margin-bottom: 4px;
+}
+.job .meta span:has(.lucide-building-2),
+.job .meta span:has(.lucide-tags),
+.job .meta span:has(.lucide-clock) {
+  width: 100%;
+}
+.job .detail time.soon {
+  color: #a34c00;
+}
+.job footer .detail {
+  flex: 1 0 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: center;
+}
+.job footer .detail span:last-child {
+  width: 100%;
+}
+.job footer a,
+.share-listing .copy-listing {
+  width: 100%;
+  justify-content: center;
+  background: #00776e;
+  color: white;
+  min-height: 44px;
+}
+.job footer a:hover,
+.share-listing .copy-listing:hover {
+  background: #005e58;
+}
+.listing-actions {
+  display: flex;
+  margin-top: 6px;
+  gap: 4px;
+}
+.listing-actions :is(button, a) {
+  flex: 1;
+  padding: 8px 2px;
+  justify-content: center;
+  color: #244d66;
+  font-size: 13px;
+  gap: 5px;
+  min-height: 42px;
+}
+.listing-actions svg,
+.share-listing svg {
+  width: 16px;
+  height: 16px;
+}
+.listing-actions button[aria-pressed="true"] {
+  color: #00675e;
+}
+.job {
+  padding: 19px 19px 10px;
+}
+.share-listing {
+  margin: auto;
+  width: min(410px, 94vw);
+  padding: 22px;
+  border: none;
+  border-radius: 18px;
+  color: #102f48;
+  overflow-wrap: anywhere;
+}
+.share-listing::backdrop {
+  background: #08243888;
+}
+.share-listing p {
+  margin: 12px 0;
+  font-weight: 650;
+}
+.share-listing > a,
+.share-listing > button:not(.copy-listing) {
+  width: 100%;
+  justify-content: space-between;
+  color: #00665e;
+  min-height: 44px;
+}
+.share-listing input {
+  border: 1px solid var(--line);
+  width: 100%;
+  padding: 12px;
+  margin: 12px 0;
+  border-radius: 8px;
+  color: #41576b;
+}
+.share-listing [role="status"]:not(:empty) {
+  margin-top: 12px;
+  text-align: center;
+}
+.job .meta em {
+  font-style: normal;
+  font-weight: 700;
+  color: #274861;
+}
