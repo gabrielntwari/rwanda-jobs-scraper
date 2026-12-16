@@ -38,6 +38,7 @@ test("private cookies stay scoped and cross-origin writes are blocked", async (t
   assert.equal(mock.mock.callCount(), 0);
   const res = await send(origin);
   assert.equal(res.status, 303);
+  assert.equal(res.headers.get("Referrer-Policy"),"same-origin");
   assert.equal(res.headers.get("location"), "/alerts");
   assert.equal(res.headers.has("x-rj-session"), false);
   assert.equal(res.headers.getSetCookie().length, 2);
