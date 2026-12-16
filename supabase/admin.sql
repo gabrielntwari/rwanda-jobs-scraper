@@ -9,3 +9,13 @@ CREATE TABLE IF NOT EXISTS job_alerts.reports (
 ALTER TABLE job_alerts.reports ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON job_alerts.reports FROM PUBLIC, anon, authenticated;
 ALTER TABLE job_alerts.accounts ADD COLUMN IF NOT EXISTS planner jsonb NOT NULL DEFAULT '{}'::jsonb;
+
+CREATE TABLE IF NOT EXISTS job_alerts.submissions(
+ id bigserial PRIMARY KEY, owner_id bigint NOT NULL REFERENCES job_alerts.accounts(id) ON DELETE CASCADE,
+ company text NOT NULL, title text NOT NULL, district text NOT NULL, url text NOT NULL,
+ deadline date NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
+ status text NOT NULL DEFAULT 'Pending' CHECK(status IN ('Pending','Approved','Declined','Withdrawn')),
+ UNIQUE(owner_id,url)
+);
+ALTER TABLE job_alerts.submissions ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON job_alerts.submissions FROM PUBLIC, anon, authenticated;

@@ -388,12 +388,14 @@ async function handle(req: Request) {
   const [worker] =
     await sql`SELECT gmail_ok>now()-interval '90 minutes' AS ready FROM job_alerts.worker WHERE singleton`;
   const ready = !!mailKey || !!worker?.ready;
+  let submissions:unknown[]=[], reviews:unknown[]=[];
   let account: any = null;
   function page(message = "", results: any = null, status = 200) {
     return respond(
       render.renderString(view.html, {
         csrf,
         account,
+        employerTools:true,submissions,reviews,employerOpen:url.searchParams.has("employers"),reviewOpen:url.searchParams.has("reviews"),
         isAdmin: account?.verified && adminHashes.has(hash(account.email)),
         email,
         results,
@@ -538,6 +540,33 @@ async function handle(req: Request) {
  FROM job_alerts.accounts WHERE session_hash=${sid} AND expires>now()`;
   if (!a) return post ? respond("Sign in again.", 403) : page();
   account = a;
+  const canReview=a.verified && adminHashes.has(hash(a.email));
+  const mine=async()=>await sql`SELECT id,title,status FROM job_alerts.submissions WHERE owner_id=${a.id} ORDER BY id DESC LIMIT 50`;
+  const queue=async()=>canReview?await sql`SELECT id,title,company,district,url,deadline::text AS closes,status FROM job_alerts.submissions WHERE status IN ('Pending','Approved') AND deadline>=(now() at time zone 'Africa/Kigali')::date ORDER BY (status='Pending') DESC,id DESC`:[];
+  if(!post && a.verified){
+    submissions=await mine();
+    reviews=await queue();
+  }
+  if(post&&a.verified&&action.endsWith('_job')){
+    if(action==='submit_job'){
+      const company=get("company").trim(),title=get("title").trim(),district=get("district"),link=get("listing_url").trim(),deadline=get("deadline");
+      let dest:URL;
+      try{dest=new URL(link)}catch{return respond("Invalid link",400)}
+      const today=new Date(Date.now()+7200000).toISOString().slice(0,10);
+      if(get("authorised")!=="yes"||!company||company.length>120||!title||title.length>180||![...view.districts,"Rwanda"].includes(district)||dest.protocol!=="https:"||dest.username||dest.password||!dest.hostname.includes(".")||link.length>500||!/^\d{4}-\d{2}-\d{2}$/.test(deadline)||!Number.isFinite(Date.parse(deadline))||new Date(deadline).toISOString().slice(0,10)!==deadline||deadline<today||Date.parse(deadline)>Date.now()+366*86400000)return respond("Check the employer, HTTPS link and deadline within one year.",400);
+      const [created]=await sql`INSERT INTO job_alerts.submissions(owner_id,company,title,district,url,deadline) SELECT ${a.id},${company},${title},${district},${dest.href},${deadline}::date WHERE (SELECT count(*) FROM job_alerts.submissions WHERE owner_id=${a.id} AND created_at>now()-interval '1 day')<10 ON CONFLICT DO NOTHING RETURNING id`;
+      if(!created)return respond("Already submitted or daily limit reached.",409);
+    }else{
+      const id=get("submission_id");
+      if(!/^\d{1,18}$/.test(id))return respond("Invalid submission",400);
+      if(action==="withdraw_job")await sql`UPDATE job_alerts.submissions SET status='Withdrawn' WHERE id=${id} AND owner_id=${a.id} AND status IN ('Approved','Pending')`;
+      else if(canReview&&action==="approve_job")await sql`UPDATE job_alerts.submissions SET status='Approved' WHERE id=${id} AND status='Pending' AND owner_id<>${a.id}`;
+      else if(canReview&&action==="decline_job")await sql`UPDATE job_alerts.submissions SET status='Declined' WHERE id=${id} AND status IN ('Pending','Approved')`;
+      else return respond("Restricted",403);
+    }
+    return redirect();
+  }
+
   if (!post) return page("", a.prefs ? await inbox(a).catch(() => null) : null);
   const valid = sql`WHERE session_hash=${sid} AND expires>now()`;
   if (action === "save") {
