@@ -235,8 +235,8 @@ test("sitemap and vacancy pages follow active listings and verified descriptions
   const origin = "https://rwandajobs.pages.dev";
   const job = {title:"Health officer",company:"Example",category:"Employment",district:"Kigali",industry:"Healthcare",deadline:"2099-01-01T23:59:59+02:00",source_url:"https://jobnziza.com/read_job_post/officer"};
   const schema = {"@type":"JobPosting",title:job.title,url:job.source_url,hiringOrganization:{name:job.company},jobLocation:{address:{addressCountry:"RW",addressLocality:"Kigali"}},datePosted:"2026-01-01",validThrough:"2099-01-01"};
-  t.mock.method(globalThis,"fetch",async url=>url===job.source_url ?
-    new Response('<script type="application/ld+json">'+JSON.stringify(schema)+'</script><?xml encoding="utf-8" ?><html><body>'+ "Experience required. Apply online. ".repeat(20)+'</body></html>') :
+  t.mock.method(globalThis,"fetch",async url=>url.endsWith("postings.json") ?
+    Response.json({[job.source_url]:{...schema,description:"Experience required. Apply online. ".repeat(20)}}) :
     Response.json({rows:[job]}));
   const get = p=>worker.fetch(new Request(origin+p));
   const map = await (await get("/sitemap.xml")).text();

@@ -367,17 +367,10 @@ async function posting(r) {
   )
     return;
   try {
-    const res = await fetch(r.source_url, {
-      redirect: "error",
-      signal: AbortSignal.timeout(3500),
-      cf: { cacheTtl: 3600 },
-    });
+    const res = await fetch(feeds + "postings.json", { cf: { cacheTtl: 300 } });
     if (!res.ok) return;
-    const html = await res.text();
-    const raw = html.match(
-      /<script type="application\/ld\+json">([\s\S]*?)<\/script>/i,
-    )?.[1];
-    const data = JSON.parse(raw.replace(/[\r\n\t]/g, " "));
+    const data = (await res.json())[r.source_url];
+    if (!data) return;
     const address = data.jobLocation.address;
     const eq = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
     if (
@@ -392,12 +385,7 @@ async function posting(r) {
       data.validThrough !== r.deadline.slice(0, 10)
     )
       return;
-    const body = html.match(
-      /<\?xml encoding="utf-8" \?><html><body>([\s\S]*?)<\/body>/i,
-    )?.[1];
-    const description = body
-      .replace(/<\/(?:p|li|h[1-6]|div)>|<br\s*\/?>/gi, "\n")
-      .replace(/<[^>]*>/g, "")
+    const description = data.description
       .replaceAll("&amp;", "&")
       .replaceAll("&nbsp;", " ")
       .replaceAll("&#39;", "'")
