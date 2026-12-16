@@ -107,6 +107,28 @@ async function handle(req: Request) {
       ),
     )?.[1];
   const sid = hash(cookie("session") || "");
+  if (url.search === "?rating") {
+    const response = (body: unknown, status = 200) =>
+      Response.json(body, {
+        status,
+        headers: { "cache-control": "private, no-store" },
+      });
+    if (req.method === "POST") {
+      const stars = req.headers.get("x-rj-stars") || "";
+      if (!/^[1-5]$/.test(stars)) return response({}, 400);
+      const changed =
+        await sql`UPDATE job_alerts.accounts SET platform_rating=${
+          Number(stars)
+        }
+       WHERE session_hash=${sid} AND expires>now() RETURNING id`;
+      if (!changed.length) return response({}, 401);
+    } else if (req.method !== "GET") return response({}, 405);
+    const [summary] = await sql`SELECT count(platform_rating)::int AS votes,
+      round(avg(platform_rating),1)::float AS average,
+      max(platform_rating) FILTER(WHERE session_hash=${sid} AND expires>now()) AS mine
+      FROM job_alerts.accounts`;
+    return response(summary);
+  }
   const csrf = cookie("form") || random();
   headers.set("x-rj-form", csrf);
   if (!["GET", "POST"].includes(req.method)) {
@@ -138,7 +160,7 @@ async function handle(req: Request) {
         districts: view.districts,
         ready: false,
         check: false,
-        login: url.searchParams.get("mode") === "login",
+        login: action === "login" || url.searchParams.get("mode") === "login",
         saved: url.searchParams.has("saved"),
       }),
       status,
@@ -197,9 +219,9 @@ async function handle(req: Request) {
       await tx`UPDATE job_alerts.accounts SET failures=0,retry_after=NULL,session_hash=${session},expires=now()+interval '30 days' WHERE id=${user.id}`;
       return true;
     });
-    return success
-      ? redirect(token)
-      : page("Check your login details. After five failures wait 15 minutes.");
+    return success ? redirect(token) : page(
+      "We could not sign you in. Check your RwandaJobs email and password. If you haven’t registered here, choose Create account. After five failed attempts, wait 15 minutes.",
+    );
   }
   if (!cookie("session")) return post ? respond("Sign in again.", 403) : page();
   const [a] =

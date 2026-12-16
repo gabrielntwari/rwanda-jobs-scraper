@@ -40,3 +40,4 @@
 .alerts .inbox small{color:#00695f;background:#cef2e8;padding:3px 6px;border-radius:5px;font-size:11px}
 .alerts .inbox details{margin:0}
 .alerts .inbox summary{font-weight:650;color:#00695f}
+.alerts .show-password{margin-bottom:16px}.alerts .show-password[hidden]{display:none}

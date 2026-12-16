@@ -107,13 +107,15 @@
 <a href="/alerts?mode=login" {% if login %}aria-current="page"{% endif %}>Sign in</a>
 </nav>
 <h2>{{ 'Welcome back' if login else 'Create your account' }}</h2>
-<p>{{ 'Sign in to manage your saved preferences.' if login else 'Save your preferred roles, locations and sectors in one place.' }}</p>
+<p>{{ 'Use the email and password you registered with RwandaJobs.' if login else 'Save your preferred roles, locations and sectors in one place.' }}</p>
 <form method="post">{{token()}}
 <label>Email address<input type="email" name="email" autocomplete="email" placeholder="you@example.com" maxlength="254" required value="{{email}}"></label>
 <label>Password<input type="password" name="password" autocomplete="{{'current-password' if login else 'new-password'}}" placeholder="At least 12 characters" minlength="12" maxlength="128" required></label>
 {% if not login %}<label>Confirm password<input type="password" name="confirm_password" autocomplete="new-password" minlength="12" maxlength="128" required></label>{% endif %}
+<label class="show-password" hidden><input type="checkbox" id="show-password">Show password</label>
 <button class="primary" name="action" value="{{'login' if login else 'signup'}}">{{'Sign in' if login else 'Create account'}}</button>
 </form>
+{% if login %}<p>New to RwandaJobs? <a href="/alerts">Create an account</a> to save preferences and rate the site.</p>{% endif %}
 {% if login and ready %}
 <details><summary>Sign in with an email code</summary>
 <form method="post">{{token()}}<label>Email address<input type="email" name="email" autocomplete="email" maxlength="254" required></label>

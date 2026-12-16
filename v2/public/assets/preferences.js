@@ -64,3 +64,13 @@
     }
   };
 })();
+
+const reveal = document.getElementById('show-password');
+if (reveal) {
+  reveal.parentElement.hidden = false;
+  reveal.addEventListener('change', () => {
+    for (const input of reveal.form.querySelectorAll('[name=password], [name=confirm_password]')) {
+      input.type = reveal.checked ? 'text' : 'password';
+    }
+  });
+}
