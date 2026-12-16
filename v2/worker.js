@@ -100,7 +100,7 @@ async function rating(request, url) {
   const result = await fetch(accounts + "?rating", {
     method: request.method,
     headers,
-    redirect: "error",
+    redirect: "manual",
   });
   if (
     !result.ok ||
@@ -111,7 +111,9 @@ async function rating(request, url) {
       headers: noStore,
     });
   const { votes, average, mine } = await result.json();
-  return Response.json({ votes, average, mine }, { headers: noStore });
+  return new Response(JSON.stringify({ votes, average, mine }), {
+    headers: { ...noStore, "Content-Type": "application/json" },
+  });
 }
 
 export default {

@@ -61,6 +61,7 @@ test("star ratings require same-origin, valid score and session", async (t) => {
       "__Host-rj-session=" + token,
     );
     assert.equal(opts.headers.get("x-rj-stars"), "4");
+    assert.equal(opts.redirect, "manual");
     return Response.json({ votes: 1, average: 4, mine: 4 });
   });
   assert.equal((await send("6")).status, 400);
