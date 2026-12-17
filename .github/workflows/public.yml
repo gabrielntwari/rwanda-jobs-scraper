@@ -1,6 +1,11 @@
 name: Publish Cloudflare data
 on:
   workflow_dispatch:
+    inputs:
+      full_check:
+        description: Check up to 240 JobInRwanda adverts
+        type: boolean
+        default: false
   workflow_run:
     workflows: ["Rwanda Jobs Scraper", "Rwanda employer and portal feeds"]
     branches: [main]
@@ -28,6 +33,7 @@ jobs:
       - run: pip install -r requirements_render.txt
       - run: python verify_adverts.py
         env:
+          FULL_ADVERT_CHECK: ${{ inputs.full_check && '1' || '0' }}
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
       - run: python export_public.py public-output
         env:

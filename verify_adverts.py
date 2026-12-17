@@ -40,7 +40,7 @@ def refresh():
     urls = list(dict.fromkeys(r['source_url'] for r in candidates))
     urgent = [r['source_url'] for r in candidates if str(r['deadline'])[:10] == local.date().isoformat()]
     batch = list(dict.fromkeys(urgent + urls[local.hour % 12::12]))[:36]
-    manual = os.environ.get('GITHUB_EVENT_NAME') == 'workflow_dispatch'
+    manual = os.environ.get('FULL_ADVERT_CHECK') == '1'
     if manual:
         batch = list(dict.fromkeys(urgent + urls))[:240]
     start = time.monotonic()

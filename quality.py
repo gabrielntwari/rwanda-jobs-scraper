@@ -459,6 +459,11 @@ def consolidate(frame, direct, *, reconcile=True):
             stated = {getattr(records[j],'notice_day',None) for j in ids} - {None}
             confirmed = [j for j in dated if len(stated)==1 and pd.Timestamp(records[j].deadline).date() in stated]
             chosen=min(official or confirmed or dated,key=lambda j:pd.Timestamp(records[j].deadline)) if dated else winner
+            if dated and not official:
+                day = pd.Timestamp(records[chosen].deadline).normalize()
+                timed = [j for j in dated if day < pd.Timestamp(records[j].deadline) < day + pd.Timedelta(days=1)]
+                if timed:
+                    chosen=min(timed,key=lambda j:pd.Timestamp(records[j].deadline))
             conflict=len({g[2] for g in group if g[2]})>1
             if 'deadline_conflict' in frame:
                 conflict = conflict or any(records[j].deadline_conflict for j in ids)
@@ -533,6 +538,8 @@ def reviewed(frame, employers):
             if pd.notna(stated) and stated >= df.at[i,'posted_date'].normalize():
                 df.at[i,'deadline'] = stated
                 conflict.at[i] = False
+        for i in df.index[df.deadline.notna() & df.evidence.fillna('').str.contains('deadline|closing date',case=False)]:
+            df.at[i,'deadline'] = closing_time(df.at[i,'evidence'], df.at[i,'deadline'])
         df = df.drop(columns='evidence')
     df.loc[conflict,'deadline'] = pd.NaT
     df.loc[conflict,'is_active'] = False
@@ -558,6 +565,26 @@ def named_employer(text):
     if re.search(r'\bCOPEDU Plc is a Public Limited Company\b',text,re.I):
         return 'COPEDU Plc'
     return ''
+
+
+def closing_time(text, deadline):
+    """Keep an explicit local time when the notice confirms the stored day."""
+    if pd.isna(deadline) or deadline != deadline.normalize():
+        return deadline
+    match = re.search(
+        r'\b(?:deadline(?: for (?:submission|applications))?|closing date)\s*(?:is\s*)?[:\-]?\s*'
+        r'(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]{3,9}),?\s+(\d{4})\s*,?\s*(?:at\s*)?'
+        r'(\d{1,2})[:h](\d{2})(?:\s*([ap])\.?m\.?)?(?!\d)',clean(text),re.I)
+    if not match:
+        return deadline
+    day, month, year, hour, minute, period = match.groups()
+    date = pd.to_datetime(f'{day} {month} {year}',errors='coerce')
+    h, m = int(hour), int(minute)
+    if date != deadline or m >= 60 or h > 23 or (period and not 1 <= h <= 12):
+        return deadline
+    if period:
+        h = h % 12 + (12 if period.lower() == 'p' else 0)
+    return date + pd.Timedelta(hours=h, minutes=m)
 
 
 def stated_deadline(text):

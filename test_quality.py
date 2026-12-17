@@ -415,3 +415,12 @@ class SourcePriorityTests(unittest.TestCase):
         frame=pd.DataFrame([dict(x,category='Employment') for x in (board,direct)])
         view=consolidate(frame,{'official'},reconcile=False)
         self.assertEqual(view.source.tolist(),['official'])
+
+class ClosingTimeTests(unittest.TestCase):
+    def test_advert_clock(self):
+        from quality import closing_time
+        day = pd.Timestamp('2026-12-17')
+        for clock,hour in [('4:00 PM',16),('12:00 PM',12),('09h00',9)]:
+            text='Deadline for submission: 17th December, 2026 at '+clock
+            self.assertEqual(closing_time(text,day),day+pd.Timedelta(hours=hour))
+        self.assertEqual(closing_time('Deadline: 18 December 2026 at 4:00 PM',day),day)
