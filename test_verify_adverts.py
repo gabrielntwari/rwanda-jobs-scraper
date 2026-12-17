@@ -14,6 +14,8 @@ class AdvertTests(unittest.TestCase):
         page.text = '<p class="card-text h5">The advert you are trying to view has expired.</p>'
         self.assertIs(check(url), True)
         page.status_code = 403
+        self.assertIs(check(url), True)
+        page.text = "Access denied"
         self.assertIsNone(check(url))
         page.status_code = 200
         page.text = '<p>Applications close today.</p>'

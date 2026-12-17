@@ -2,6 +2,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from zoneinfo import ZoneInfo
+import os
 import re
 import time
 import requests
@@ -17,8 +18,11 @@ def check(url):
         return None
     try:
         response = requests.get(url, timeout=(4, 8), allow_redirects=False)
-        if response.status_code == 200 and 'text/html' in response.headers.get('Content-Type', ''):
-            return bool(CLOSED.search(response.text))
+        if response.status_code in (200,403) and 'text/html' in response.headers.get('Content-Type', ''):
+            if CLOSED.search(response.text):
+                return True
+            if response.status_code == 200:
+                return False
     except requests.RequestException:
         pass
     return None
@@ -36,9 +40,12 @@ def refresh():
     urls = list(dict.fromkeys(r['source_url'] for r in candidates))
     urgent = [r['source_url'] for r in candidates if str(r['deadline'])[:10] == local.date().isoformat()]
     batch = list(dict.fromkeys(urgent + urls[local.hour % 12::12]))[:36]
+    manual = os.environ.get('GITHUB_EVENT_NAME') == 'workflow_dispatch'
+    if manual:
+        batch = list(dict.fromkeys(urgent + urls))[:240]
     start = time.monotonic()
     def probe(url):
-        if time.monotonic()-start > 90:
+        if time.monotonic()-start > (270 if manual else 90):
             return None
         time.sleep(0.5)
         return check(url)
