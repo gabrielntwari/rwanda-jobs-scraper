@@ -345,3 +345,28 @@ class QualityTests(unittest.TestCase):
         row='<tr><th>Engineer</th><td data-label="Status">Closed</td><td><a href="/careers/1">Details</a></td></tr>'
         self.assertEqual(parse(f,row),[])
         self.assertEqual(len(parse(f,row.replace('Closed','Open'))),1)
+
+class UndatedSyndicationTests(unittest.TestCase):
+    def test_official_anchor(self):
+        rows = pd.DataFrame([
+            dict(title='Technical Advisor, Monitoring, Evaluation and Learning (MEL)',
+                 company=company, source=source, district='Kigali', deadline=pd.NaT,
+                 category='Employment', scraped_at='2026-12-'+day, is_active=True,
+                 experience_years='5+' if source=='chaiglobal' else '',
+                 source_url='https://'+source+'.example/jobs/1')
+            for company,source,day in [
+                ('Clinton Health Access Initiative (CHAI)','unjobs','01'),
+                ('CHAI - Clinton Health Access Initiative','untalent','13'),
+                ('Clinton Health Access Initiative','chaiglobal','14')]])
+        def check(df):
+            return consolidate(df, {'chaiglobal'}, reconcile=False)
+        result = check(rows)
+        self.assertEqual(result.source.tolist(), ['chaiglobal'])
+        self.assertEqual(result.iloc[0].experience_years, '5+')
+        self.assertEqual(len(result.iloc[0].also_listed), 2)
+        self.assertEqual(len(check(rows.iloc[:2])), 2)
+        for field,value in [('district','Huye'),('scraped_at','2026-10-01'),
+                            ('company','Other organisation'),('source','chaiglobal')]:
+            other = rows.copy()
+            other.loc[0,field] = value
+            self.assertGreaterEqual(len(check(other)),2)

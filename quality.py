@@ -293,7 +293,12 @@ def consolidate(frame, direct, *, reconcile=True):
             slug = board_spelling(r.company)
             if len(slug) >= 12:
                 aliases.setdefault(slug,set()).add(listing_employer(r.company))
-    for i,r in enumerate(records):
+    # Anchor the final pass on official posts before matching board copies.
+    order = range(len(records))
+    if not reconcile:
+        order = sorted(order, key=lambda i: records[i].source not in direct)
+    for i in order:
+        r = records[i]
         options = aliases.get(board_spelling(r.company),set())
         firm = next(iter(options)) if len(options)==1 else listing_employer(r.company)
         title = ' '.join(re.findall(r'\w+',key(r.title)))
@@ -309,7 +314,7 @@ def consolidate(frame, direct, *, reconcile=True):
         listed = pd.Timestamp(stamp).date() if stamp else None
         cat = 'Employment' if r.category=='Other / review' else r.category
         bucket = groups.setdefault((firm,title),[])
-        def compatible(other):
+        def compatible(other, group):
             j,place,end,start = other
             old = records[j]
             if not firm or not title or (city and place and city!=place):
@@ -327,6 +332,16 @@ def consolidate(frame, direct, *, reconcile=True):
                     and abs((listed-start).days)<=14):
                 return True
             if not reconcile:
+                # Undated syndications can survive the first pass when older
+                # copies make the original groups ambiguous. Require a single
+                # official anchor and distinct sources throughout the group.
+                if not deadline and not end and records[group[0][0]].source in direct:
+                    return bool(r.source not in direct and r.source != old.source
+                                and city and city == place and cat == old_cat
+                                and len(title) >= 35 and listed and start
+                                and abs((listed-start).days) <= 14
+                                and pd.notna(r.is_active) and pd.notna(old.is_active)
+                                and r.is_active and old.is_active)
                 # Only reconcile strong matches between surviving groups.
                 return bool(deadline and deadline==end and city==place and cat==old_cat
                             and listed and start and abs((listed-start).days)<=3
@@ -356,7 +371,7 @@ def consolidate(frame, direct, *, reconcile=True):
             if (deadline or end) and max(listed,start) > (deadline or end):
                 return False
             return r.source!=old.source or (listed==start and city==place and len(title)>24 and r.source=='jobrwanda')
-        matches = [g for g in bucket if all(compatible(other) for other in g)]
+        matches = [g for g in bucket if all(compatible(other,g) for other in g)]
         if len(matches)==1:
             group=matches[0]
         else:
@@ -374,7 +389,7 @@ def consolidate(frame, direct, *, reconcile=True):
                 fields=('experience_years','education_level','posted_date','job_level','deadline')
                 detail=sum(bool(clean(getattr(r,f,None))) for f in fields)
                 detail+=int(key(r.district) not in ('','rwanda'))
-                return (bool(r.is_active) if pd.notna(r.is_active) else False, detail, getattr(r,'detail_size',0),r.source in direct,-i)
+                return (bool(r.is_active) if pd.notna(r.is_active) else False, bool(not reconcile and not clean(r.deadline) and r.source in direct), detail, getattr(r,'detail_size',0),r.source in direct,-i)
             winner=max(ids,key=score) if len(ids)>1 else ids[0]
             categories={records[j].category for j in ids} - {'Other / review'}
             if len(categories)==1 and records[winner].category=='Other / review':
