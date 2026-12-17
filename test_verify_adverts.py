@@ -1,0 +1,25 @@
+import unittest
+from unittest.mock import patch
+import requests
+from verify_adverts import check
+
+
+class AdvertTests(unittest.TestCase):
+    @patch('verify_adverts.requests.get')
+    def test_only_confirm_explicit_closure(self, get):
+        url = 'https://www.jobinrwanda.com/index.php/job/customer-care-officer-19'
+        page = get.return_value
+        page.status_code = 200
+        page.headers = {'Content-Type':'text/html; charset=UTF-8'}
+        page.text = '<p class="card-text h5">The advert you are trying to view has expired.</p>'
+        self.assertIs(check(url), True)
+        page.status_code = 403
+        self.assertIsNone(check(url))
+        page.status_code = 200
+        page.text = '<p>Applications close today.</p>'
+        self.assertIs(check(url), False)
+        get.side_effect = requests.Timeout()
+        self.assertIsNone(check(url))
+        get.reset_mock()
+        self.assertIsNone(check('https://example.org/job/foo'))
+        get.assert_not_called()

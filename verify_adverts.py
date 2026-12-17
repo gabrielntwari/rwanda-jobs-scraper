@@ -1,0 +1,61 @@
+"""Retire confirmed JobInRwanda closures before publishing the public feed."""
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
+from zoneinfo import ZoneInfo
+import re
+import time
+import requests
+
+from mail_db import database
+
+JOB = re.compile(r'https://(?:www\.)?jobinrwanda\.com/(?:index\.php/)?job/[\w%-]+/?')
+CLOSED = re.compile(r'>\s*The advert you are trying to view has expired\.\s*<', re.I)
+
+
+def check(url):
+    if not JOB.fullmatch(url):
+        return None
+    try:
+        response = requests.get(url, timeout=(4, 8), allow_redirects=False)
+        if response.status_code == 200 and 'text/html' in response.headers.get('Content-Type', ''):
+            return bool(CLOSED.search(response.text))
+    except requests.RequestException:
+        pass
+    return None
+
+
+def refresh():
+    local = datetime.now(ZoneInfo('Africa/Kigali'))
+    # Check closing-day adverts on every export and rotate through others.
+    with database() as cur:
+        cur.execute("""SELECT id, source_url, deadline, scraped_at FROM jobs
+            WHERE source='jobinrwanda' AND is_active
+            AND (deadline >= %s OR (deadline IS NULL AND scraped_at >= now()-interval '32 days'))
+            ORDER BY deadline NULLS LAST""", (local.date(),))
+        candidates = [r for r in cur if JOB.fullmatch(r['source_url'] or '')]
+    urls = list(dict.fromkeys(r['source_url'] for r in candidates))
+    urgent = [r['source_url'] for r in candidates if str(r['deadline'])[:10] == local.date().isoformat()]
+    batch = list(dict.fromkeys(urgent + urls[local.hour % 12::12]))[:36]
+    start = time.monotonic()
+    def probe(url):
+        if time.monotonic()-start > 90:
+            return None
+        time.sleep(0.5)
+        return check(url)
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        results = dict(zip(batch, pool.map(probe, batch)))
+    closed = [r for r in candidates if results.get(r['source_url']) is True]
+    print('Advert checks:',len(batch),'unconfirmed:',sum(v is None for v in results.values()))
+    if closed:
+        with database() as cur:
+            for r in closed:
+                cur.execute("""UPDATE jobs SET is_active=FALSE WHERE source='jobinrwanda'
+                    AND is_active AND id=%(id)s AND source_url=%(source_url)s
+                    AND scraped_at IS NOT DISTINCT FROM %(scraped_at)s
+                    AND deadline IS NOT DISTINCT FROM %(deadline)s""", r)
+                if cur.rowcount:
+                    print('Archived expired advert:',r['source_url'])
+
+
+if __name__ == '__main__':
+    refresh()

@@ -26,6 +26,9 @@ jobs:
           cache: pip
           cache-dependency-path: requirements_render.txt
       - run: pip install -r requirements_render.txt
+      - run: python verify_adverts.py
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
       - run: python export_public.py public-output
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
