@@ -168,7 +168,7 @@ _INDUSTRY = {key(name):label for label,names in _INDUSTRIES.items() for name in 
 
 def employer_key(company):
     text = re.sub(r'\s*\([A-Z ]{2,10}\)$','',clean(company))
-    text = re.sub(r'^(?:WVI|WRI|CHAI|UNICEF|UNHCR)\s*[-–]\s*','',text)
+    text = re.sub(r'^(?:WVI|WRI|CHAI|UNICEF|UNHCR|WCS)\s*[-–]\s*','',text)
     text = re.sub(r'\s+(?:ltd\.?|plc|limited)$','',text,flags=re.I)
     return key(EMP.get(key(text),text))
 
@@ -230,6 +230,8 @@ def listing_employer(name):
         words.pop()
     compact = ''.join(words)
     equivalents = {
+        'soschildrensvillagesrwanda0': 'soschildrensvillagesrwanda',
+        'nationalagriculturalexportdevelopmentboardnaeb': 'nationalagriculturalexportdevelopmentboard',
         'bankafricarwanda': 'bankafrica',
         'worldvisioninternationalrwanda0': 'worldvisioninternationalrwanda',
         'partnershealthinshutimubuzima': 'partnershealth',
@@ -294,9 +296,7 @@ def consolidate(frame, direct, *, reconcile=True):
             if len(slug) >= 12:
                 aliases.setdefault(slug,set()).add(listing_employer(r.company))
     # Anchor the final pass on official posts before matching board copies.
-    order = range(len(records))
-    if not reconcile:
-        order = sorted(order, key=lambda i: records[i].source not in direct)
+    order = sorted(range(len(records)), key=lambda i: records[i].source not in direct)
     for i in order:
         r = records[i]
         options = aliases.get(board_spelling(r.company),set())
@@ -320,6 +320,8 @@ def consolidate(frame, direct, *, reconcile=True):
             if not firm or not title or (city and place and city!=place):
                 return False
             same_link = identity(r.source_url) and identity(r.source_url)==identity(old.source_url)
+            if r.source in direct and old.source in direct and not same_link:
+                return False
             old_cat = 'Employment' if old.category=='Other / review' else old.category
             # Both copies of the same procurement notice can have different
             # closing dates. Limit exceptions to verified source pairs.
@@ -330,6 +332,26 @@ def consolidate(frame, direct, *, reconcile=True):
             if (r.source_url in _PIH_POSTS and old.source_url in _PIH_POSTS
                     and r.source!=old.source and listed and start
                     and abs((listed-start).days)<=14):
+                return True
+            if (r.source not in direct and old.source not in direct
+                    and getattr(r,'notice_hash','') and r.notice_hash == old.notice_hash
+                    and deadline == end and city and city == place and cat == old_cat
+                    and listed and start and abs((listed-start).days)<=7):
+                return True
+            # Match identical, distinctive notices across boards despite summary
+            # date errors. Never bridge locations, different rounds or sources
+            # with multiple distinct official requisitions.
+            if (deadline and end and r.source != old.source and listed and start
+                    and city == place and city and cat == old_cat
+                    and max(listed,start) <= min(deadline,end)):
+                gap = abs((listed-start).days)
+                stated = {getattr(x,'notice_day',None) for x in (r,old)}
+                if gap <= 5 and len(title) >= 15 and {deadline,end} & stated and len(stated - {None}) == 1:
+                    return True
+                if gap == 0 and len(title) >= 55 and abs((deadline-end).days) <= 10:
+                    return True
+            if (deadline and deadline == end and r.source != old.source
+                    and listed and listed == start and cat == old_cat and len(title)>=10):
                 return True
             if not reconcile:
                 # Undated syndications can survive the first pass when older
@@ -389,7 +411,9 @@ def consolidate(frame, direct, *, reconcile=True):
                 fields=('experience_years','education_level','posted_date','job_level','deadline')
                 detail=sum(bool(clean(getattr(r,f,None))) for f in fields)
                 detail+=int(key(r.district) not in ('','rwanda'))
-                return (bool(r.is_active) if pd.notna(r.is_active) else False, bool(not reconcile and not clean(r.deadline) and r.source in direct), detail, getattr(r,'detail_size',0),r.source in direct,-i)
+                return (bool(r.is_active) if pd.notna(r.is_active) else False, r.source in direct,
+                        bool(clean(r.deadline) and getattr(r,'notice_day',None)==pd.Timestamp(r.deadline).date()),
+                        detail, getattr(r,'detail_size',0),-i)
             winner=max(ids,key=score) if len(ids)>1 else ids[0]
             categories={records[j].category for j in ids} - {'Other / review'}
             if len(categories)==1 and records[winner].category=='Other / review':
@@ -413,7 +437,9 @@ def consolidate(frame, direct, *, reconcile=True):
                     links.extend(records[j].also_listed)
             dated=[j for j in ids if clean(records[j].deadline)]
             official=[j for j in dated if records[j].source in direct]
-            chosen=min(official or dated,key=lambda j:pd.Timestamp(records[j].deadline)) if dated else winner
+            stated = {getattr(records[j],'notice_day',None) for j in ids} - {None}
+            confirmed = [j for j in dated if len(stated)==1 and pd.Timestamp(records[j].deadline).date() in stated]
+            chosen=min(official or confirmed or dated,key=lambda j:pd.Timestamp(records[j].deadline)) if dated else winner
             conflict=len({g[2] for g in group if g[2]})>1
             if 'deadline_conflict' in frame:
                 conflict = conflict or any(records[j].deadline_conflict for j in ids)
@@ -470,6 +496,19 @@ def reviewed(frame, employers):
     df['job_function'] = df.title.map(job_function).where(df.category.ne('Tender'),'')
     conflict = df.deadline.dt.normalize() < df.posted_date.dt.normalize()
     if 'evidence' in df:
+        # Keep only the date from a notice, never its private evidence text.
+        df['notice_day'] = pd.Series([None]*len(df), index=df.index, dtype=object)
+        from hashlib import sha256
+        repeated = df.title.map(key).duplicated(keep=False)
+        def fingerprint(text):
+            body = key(text)
+            return sha256(body.encode()).hexdigest() if len(body)>=500 else ''
+        df['notice_hash'] = df.evidence.where(repeated,'').map(fingerprint)
+        candidates = repeated & df.deadline.notna()
+        for i in df.index[candidates]:
+            stated = stated_deadline(df.at[i,'evidence'])
+            if pd.notna(stated):
+                df.at[i,'notice_day'] = stated.date()
         for i in df.index[conflict]:
             stated = stated_deadline(df.at[i,'evidence'])
             if pd.notna(stated) and stated >= df.at[i,'posted_date'].normalize():

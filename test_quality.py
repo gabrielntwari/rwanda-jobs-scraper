@@ -370,3 +370,41 @@ class UndatedSyndicationTests(unittest.TestCase):
             other = rows.copy()
             other.loc[0,field] = value
             self.assertGreaterEqual(len(check(other)),2)
+
+class SourcePriorityTests(unittest.TestCase):
+    def setUp(self):
+        self.base = dict(title='Call for Applications – 2027 Intake_horex MEL Career Development Program',
+                         company='Horizon Excellence Horex Ltd', district='Kigali',
+                         source='portal', source_url='https://board.example/post/1',
+                         posted_date='2026-12-08', deadline='2027-01-07',
+                         evidence='Application deadline: 15 January 2027', is_active=True,
+                         sector='', employment_type='', education_level='', experience_years='5+')
+        self.copy = dict(self.base,company='The Horizon of Excellence (HOREX) Ltd',
+                         source='second',source_url='https://second.example/post/1',deadline='2027-01-15')
+
+    def merge(self,*rows):
+        from quality import reviewed
+        return consolidate(reviewed(pd.DataFrame(rows),{}),{'official'})
+
+    def test_corroborated_notice(self):
+        for rows in [(self.base,self.copy),(self.copy,self.base)]:
+            view=self.merge(*rows)
+            self.assertEqual(len(view),1)
+            self.assertEqual(view.iloc[0].deadline,pd.Timestamp('2027-01-15'))
+            self.assertTrue(view.iloc[0].deadline_conflict)
+
+    def test_official_beats_richer_board(self):
+        official=dict(self.copy,source='official',evidence='',experience_years='',source_url='https://employer.example/1')
+        for rows in [(official,self.base),(self.base,official)]:
+            view=self.merge(*rows)
+            self.assertEqual(len(view),1)
+            self.assertEqual(view.iloc[0].source_url,official['source_url'])
+            self.assertEqual(view.iloc[0].experience_years,'5+')
+        other=dict(official,source_url='https://employer.example/2')
+        self.assertEqual(len(self.merge(official,other)),2)
+
+    def test_same_board_requires_matching_evidence(self):
+        a=dict(self.base,evidence='identical detailed notice '*30)
+        b=dict(a,source_url='https://board.example/post/2')
+        self.assertEqual(len(self.merge(a,b)),1)
+        self.assertEqual(len(self.merge(a,dict(b,evidence='different '*80))),2)
