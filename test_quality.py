@@ -408,3 +408,10 @@ class SourcePriorityTests(unittest.TestCase):
         b=dict(a,source_url='https://board.example/post/2')
         self.assertEqual(len(self.merge(a,b)),1)
         self.assertEqual(len(self.merge(a,dict(b,evidence='different '*80))),2)
+
+    def test_delayed_syndication(self):
+        direct=dict(self.copy,source='official',posted_date='2026-10-01')
+        board=dict(self.base,deadline='2027-01-15',posted_date='2026-12-10')
+        frame=pd.DataFrame([dict(x,category='Employment') for x in (board,direct)])
+        view=consolidate(frame,{'official'},reconcile=False)
+        self.assertEqual(view.source.tolist(),['official'])

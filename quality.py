@@ -234,6 +234,7 @@ def listing_employer(name):
         'nationalagriculturalexportdevelopmentboardnaeb': 'nationalagriculturalexportdevelopmentboard',
         'bankafricarwanda': 'bankafrica',
         'worldvisioninternationalrwanda0': 'worldvisioninternationalrwanda',
+        'partnershealthinshutimubuzimapih': 'partnershealth',
         'partnershealthinshutimubuzima': 'partnershealth',
         'wfpworldfoodprogramme': 'worldfoodprogramme',
         'ilointernationallabourorganization': 'internationallabourorganization',
@@ -296,7 +297,9 @@ def consolidate(frame, direct, *, reconcile=True):
             if len(slug) >= 12:
                 aliases.setdefault(slug,set()).add(listing_employer(r.company))
     # Anchor the final pass on official posts before matching board copies.
-    order = sorted(range(len(records)), key=lambda i: records[i].source not in direct)
+    order = range(len(records))
+    if not reconcile:
+        order = sorted(order, key=lambda i: records[i].source not in direct)
     for i in order:
         r = records[i]
         options = aliases.get(board_spelling(r.company),set())
@@ -354,6 +357,15 @@ def consolidate(frame, direct, *, reconcile=True):
                     and listed and listed == start and cat == old_cat and len(title)>=10):
                 return True
             if not reconcile:
+                # A board can post much later than the employer. Compare the
+                # application window, not just the publication dates.
+                if (deadline and end and r.source != old.source and cat == old_cat
+                        and listed and start and max(listed,start) <= min(deadline,end)
+                        and pd.notna(r.is_active) and pd.notna(old.is_active)
+                        and r.is_active and old.is_active and len(title)>=20):
+                    anchored = records[group[0][0]].source in direct
+                    if deadline == end or (anchored and abs((deadline-end).days)==1):
+                        return True
                 # Undated syndications can survive the first pass when older
                 # copies make the original groups ambiguous. Require a single
                 # official anchor and distinct sources throughout the group.
@@ -394,6 +406,13 @@ def consolidate(frame, direct, *, reconcile=True):
                 return False
             return r.source!=old.source or (listed==start and city==place and len(title)>24 and r.source=='jobrwanda')
         matches = [g for g in bucket if all(compatible(other,g) for other in g)]
+        if len(matches)>1 and r.source not in direct:
+            # An earlier board copy must not compete with a unique active
+            # employer posting. Keep ambiguous official requisitions separate.
+            primary = [g for g in matches if any(records[j].source in direct
+                       and pd.notna(records[j].is_active) and records[j].is_active for j,*_ in g)]
+            if len(primary)==1:
+                matches=primary
         if len(matches)==1:
             group=matches[0]
         else:
