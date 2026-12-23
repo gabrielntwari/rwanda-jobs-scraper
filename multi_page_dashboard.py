@@ -277,10 +277,9 @@ def source_options(counts):
 
 def create_job_seeker_page():
     df = get_jobs_data()
-    active_df = visible_listings(df)
+    active_df = visible_listings(collapse(df))
     total_jobs = len(active_df)
     jobs_by_source = active_df['source'].value_counts()
-    active_df = collapse(active_df)
     n_sources = active_df['source'].nunique()
 
     three_days_ago = pd.Timestamp.now("UTC").tz_localize(None) - pd.Timedelta(days=3)

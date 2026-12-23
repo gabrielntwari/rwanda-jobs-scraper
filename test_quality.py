@@ -530,3 +530,45 @@ class VacancyClusters(unittest.TestCase):
             self.assertEqual(len(consolidate(pd.DataFrame([rows[0],dict(rows[1],**change)]),{'pih'})),2)
         other=dict(rows[0],source_url='https://employer.org/another')
         self.assertEqual(len(consolidate(pd.DataFrame([rows[0],rows[1],other]),{'pih'})),3)
+
+class RepostEvidence(unittest.TestCase):
+    def merge(self,*changes):
+        from quality import reviewed
+        base=dict(title='Agronomist',company='Example Tea Company',source='board',
+                  district='Kigali',posted_date='2026-12-16',deadline='2026-12-31',
+                  sector='',education_level='',employment_type='',is_active=True,
+                  experience_years='',evidence='')
+        rows=[base|dict(source_url=f'https://board.org/{i}')|change for i,change in enumerate(changes)]
+        return consolidate(reviewed(pd.DataFrame(rows),{}),{'official'})
+
+    def test_district_and_sparse_repost(self):
+        other=dict(source='second',district='Rusizi')
+        sparse=dict(company='',source='jobrwanda',deadline=None,evidence='Example Tea Company Ltd is recruiting')
+        view=self.merge(dict(evidence='Based in Rusizi District'),other,sparse)
+        self.assertEqual(view.district.tolist(),['Rusizi'])
+        self.assertEqual(len(self.merge({},other)),2)
+        self.assertEqual(len(self.merge({},dict(sparse,evidence=''))),2)
+
+    def test_ministry_prefix_keeps_department(self):
+        a=dict(company='East African Community',title='Principal Agricultural Officer (EACS)')
+        b=dict(company='Ministry',source='mifotra',title='EAC - '+a['title'])
+        self.assertEqual(len(self.merge(a,b)),1)
+        self.assertEqual(len(self.merge(a,b|dict(title='EAC - Principal Agricultural Officer (LVBC)'))),2)
+
+    def test_remote_slug(self):
+        a=dict(title='Customer Success Manager',deadline=None,district='',
+               source_url='https://himalayas.app/companies/test/jobs/customer-success-manager')
+        b=a|dict(source_url=a['source_url']+'-9949800098')
+        self.assertEqual(self.merge(a,b).source_url.tolist(),[b['source_url']])
+        self.assertEqual(len(self.merge(a,b|dict(company='Another firm'))),2)
+
+    def test_extension_and_different_roles(self):
+        text=' '.join('term'+str(i) for i in range(80))
+        a=dict(title='Director - People and Culture',deadline='2026-12-25',evidence=text)
+        b=dict(title=a['title'],evidence=text+' Application deadline: 31 December 2026')
+        c=dict(title='Director of People and Culture',source='another',evidence=text)
+        view=self.merge(a,b,c)
+        self.assertEqual(view.deadline.tolist(),[pd.Timestamp('2026-12-31')])
+        self.assertEqual(len(self.merge(a,b|dict(evidence='unrelated'))),2)
+        self.assertEqual(len(self.merge(dict(title='People and Culture Manager'),
+            dict(title='People and Culture Admin & HRIS Officer'))),2)

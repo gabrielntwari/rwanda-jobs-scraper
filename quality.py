@@ -297,13 +297,14 @@ _KIVU_SALES = {
 def listing_title(title, company):
     """Strip board attribution only when it identifies this employer."""
     text = without_employer_prefix(title,company)
+    text = re.sub(r'(?i)^director of ', 'Director ',text)
     name = clean(company)
     acronym = re.search(r'\(([A-Z]{3,12})\)$', name)
     for match in re.finditer(r'\s+(?:(?:job|tender|vacancy)\s+)?at\s+',text,re.I):
-        suffix = text[match.end():].strip()
+        suffix = text[match.end():].strip().rstrip('!.')
         core = text[:match.start()].strip()
         if len(core) >= 16 and name and (
-                key(suffix)==key(name) or (acronym and key(suffix)==key(acronym[1]))):
+                key(suffix)==key(name) or (len(suffix)>=3 and key(name).endswith(' '+key(suffix))) or (acronym and key(suffix)==key(acronym[1]))):
             text = core
             break
     text = re.sub(r'(?i)\s+\(?(?:[x×]\s*\d{1,3}|\d{1,3}\s+(?:positions?|posts?|vacancies))\)?$', '', text)
@@ -318,6 +319,67 @@ def listing_title(title, company):
 # Only compare affiliated recruiting hosts for matching internship rounds.
 # This is deliberately not a global alias for the two employers.
 _HOSTS = {'partnershealth': {'universityglobalhealthequity', 'ughe'}}
+
+
+def advert_phrases(text):
+    from hashlib import blake2b
+    words = re.findall(r'[^\W_]+',key(text))
+    return frozenset(blake2b(' '.join(words[i:i+6]).encode(),digest_size=8).digest()
+                     for i in range(len(words)-5))
+
+
+def repeated_slug(a,b):
+    first,second = identity(a.source_url),identity(b.source_url)
+    if not first or not second or first[0]!=second[0] or first[0] not in ('himalayas.app','remote4africa.com'):
+        return False
+    short,long = sorted((first[1],second[1]),key=len)
+    return bool(len(short)>24 and re.fullmatch(re.escape(short)+r'-\d+',long))
+
+
+def resolve_reposts(records,info,direct):
+    """Resolve portal attributions against nearby, named adverts."""
+    from collections import defaultdict
+    names = defaultdict(set)
+    by_role = defaultdict(list)
+    for i,(firm,title,_,end,start) in enumerate(info):
+        if firm:
+            name = re.sub(r'\(.*?\)','',records[i].company)
+            initials = ''.join(w[0] for w in re.findall(r'[A-Z][a-z]+',name))
+            if len(initials)>=3:
+                names[initials.lower()].add(firm)
+            by_role[title].append(i)
+    for i,(firm,title,city,end,start) in enumerate(info):
+        r = records[i]
+        if not start or r.source in direct:
+            continue
+        prefix = re.match(r'^([A-Z]{3,10})\s*[-–—:]\s*(.+)',clean(r.title))
+        if prefix and end and r.source=='mifotra':
+            role = listing_title(prefix[2],'')
+            candidates = {info[j][0] for j in by_role[role] if info[j][3]==end
+                          and info[j][0] in names[prefix[1].lower()]}
+            if len(candidates)==1:
+                info[i]=(next(iter(candidates)),role,city,end,start)
+            continue
+        if firm or not title or r.source!='jobrwanda':
+            continue
+        options = set()
+        for role,ids in by_role.items():
+            suffix = title.removeprefix(role+' at ')
+            attributed = suffix!=title and len(suffix)>=3
+            if not (title==role or attributed or (len(title)>=15 and role.startswith(title+' '))):
+                continue
+            for j in ids:
+                company,_,place,due,date = info[j]
+                if not date or abs((start-date).days)>7 or (due and start>due):
+                    continue
+                slug = board_spelling(records[j].company)
+                proof = getattr(r,'intro','')
+                mentioned = len(company)>=7 and company in proof
+                tagged = attributed and (company in names[suffix] or slug.endswith(suffix))
+                if mentioned or tagged or (title==role and len(title)>=32 and abs((start-date).days)<=3):
+                    options.add((company,role))
+        if len(options)==1:
+            info[i]=(*next(iter(options)),city,end,start)
 
 
 def vacancy_groups(records, direct, reconcile):
@@ -340,11 +402,12 @@ def vacancy_groups(records, direct, reconcile):
                 pd.Timestamp(stamp).date() if stamp else None)
 
     info = [signature(r) for r in records]
+    resolve_reposts(records,info,direct)
     def compatible(i,j,anchored):
         a,b = records[i],records[j]
         firm,title,city,end,start = info[i]
         other,_,place,due,posted = info[j]
-        if not firm or not other or not title or (city and place and city!=place):
+        if not firm or not other or not title:
             return False
         official = a.source in direct or b.source in direct
         same = a.source == b.source
@@ -355,6 +418,19 @@ def vacancy_groups(records, direct, reconcile):
         gap = abs((start-posted).days) if start and posted else None
         close = gap is not None and gap<=14
         local = bool(city and city==place)
+        if city and place and city!=place:
+            # Kigali is often the posting office. Only defer to a district
+            # when the notice itself names it, or a sparse repost says Kigali.
+            district = place if city=='kigali' else city
+            evidence = getattr(a,'locations',()) or ()
+            corroborated = district in evidence or district in getattr(b,'locations',())
+            sparse = any(x.source=='jobrwanda' and not clean(x.company) for x in (a,b))
+            if not (firm==other and 'kigali' in (city,place) and close and not official
+                    and ((end and end==due and corroborated) or sparse)):
+                return False
+        if same and not official and gap==0 and not end and not due and repeated_slug(a,b):
+            return firm==other or (len(title)>=40 and any(
+                re.search(r'(?i)\b(?:services company|confidential|undisclosed)$',x.company) for x in (a,b)))
         dated = bool(end and due)
         if gap is not None and (end or due) and max(start,posted)>min(d for d in (end,due) if d):
             return False
@@ -379,6 +455,12 @@ def vacancy_groups(records, direct, reconcile):
                 return False
         if shared and (start==posted or (dated and end==due)):
             return True
+        if same and a.source=='jobrwanda' and close and gap<=3 and key(a.title)!=key(b.title):
+            return not clean(a.company) and not clean(b.company) and len(title)>=30
+        if not official and local and dated and close and gap<=7 and abs((end-due).days)<=7:
+            left,right = (getattr(x,'phrases',frozenset()) for x in (a,b))
+            if len(title)>=16 and len(left & right)>=12 and len(left & right)>=min(len(left),len(right))*0.35:
+                return True
         if same:
             # A shared board and deadline alone do not identify a vacancy.
             identical = getattr(a,'notice_hash','') and a.notice_hash==b.notice_hash
@@ -396,6 +478,8 @@ def vacancy_groups(records, direct, reconcile):
                         or (gap==0 and len(title)>=55 and delta<=10)))
         if gap is None or not (pd.notna(a.is_active) and pd.notna(b.is_active) and a.is_active and b.is_active):
             return False
+        if close and (not clean(a.company) or not clean(b.company)):
+            return True
         if official and close and len(title)>=11:
             return True
         if not (end or due) and not anchored and not reconcile:
@@ -441,7 +525,10 @@ def consolidate(frame, direct, *, reconcile=True):
                 detail=sum(bool(clean(getattr(r,f,None))) for f in fields)
                 detail+=int(key(r.district) not in ('','rwanda'))
                 return (bool(r.is_active) if pd.notna(r.is_active) else False, r.source in direct,
-                        r.source == 'mifotra', r.source == 'rightseat',
+                        bool(clean(r.company)), r.source == 'mifotra', r.source == 'rightseat',
+                        key(r.district) not in ('','kigali','rwanda'),
+                        bool(re.search(r'-\d{6,}$',clean(r.source_url)) and 'himalayas.app/' in r.source_url),
+                        not bool(re.search(r'(?i)services company$',clean(r.company))),
                         bool(clean(r.deadline) and getattr(r,'notice_day',None)==pd.Timestamp(r.deadline).date()),
                         detail, getattr(r,'detail_size',0),-i)
             winner=max(ids,key=score) if len(ids)>1 else ids[0]
@@ -473,6 +560,12 @@ def consolidate(frame, direct, *, reconcile=True):
             official=[j for j in dated if records[j].source in direct]
             stated = {getattr(records[j],'notice_day',None) for j in ids} - {None}
             confirmed = [j for j in dated if len(stated)==1 and pd.Timestamp(records[j].deadline).date() in stated]
+            # Prefer a corroborated extension over the outdated board deadline.
+            if not official and len(dated)>=3:
+                latest = max(pd.Timestamp(records[j].deadline).date() for j in dated)
+                agreeing = [j for j in dated if pd.Timestamp(records[j].deadline).date()==latest]
+                if len({records[j].source for j in agreeing})>=2 and latest in stated:
+                    confirmed = agreeing
             chosen=min(official or confirmed or dated,key=lambda j:pd.Timestamp(records[j].deadline)) if dated else winner
             if dated and not official:
                 day = pd.Timestamp(records[chosen].deadline).normalize()
@@ -491,6 +584,8 @@ def consolidate(frame, direct, *, reconcile=True):
     if len(result)<len(frame):
         result['deadline']=pd.Series([item[2] for item in keep],index=result.index,dtype=frame.deadline.dtype)
     result['deadline_conflict']=[item[3] for item in keep]
+    if reconcile and len(result)<len(frame):
+        return consolidate(result,direct,reconcile=False)
     return result
 
 
@@ -539,7 +634,7 @@ def reviewed(frame, employers):
         # Keep only the date from a notice, never its private evidence text.
         df['notice_day'] = pd.Series([None]*len(df), index=df.index, dtype=object)
         from hashlib import sha256
-        repeated = df.title.map(key).duplicated(keep=False)
+        repeated = pd.Series([listing_title(t,c) for t,c in zip(df.title,df.company)],index=df.index).duplicated(keep=False)
         def fingerprint(text):
             body = key(text)
             return sha256(body.encode()).hexdigest() if len(body)>=500 else ''
@@ -556,6 +651,11 @@ def reviewed(frame, employers):
                 conflict.at[i] = False
         for i in df.index[df.deadline.notna() & df.evidence.fillna('').str.contains('deadline|closing date|no later than',case=False)]:
             df.at[i,'deadline'] = closing_time(df.at[i,'evidence'], df.at[i,'deadline'])
+        df['intro'] = [board_spelling(t) if src=='jobrwanda' else '' for t,src in zip(df.evidence,df.source)]
+        district_pattern = re.compile(r'(?i)\b(?:'+'|'.join(DISTRICTS)+r')\b')
+        df['locations'] = [frozenset(district_pattern.findall(key(t))) for t in df.evidence]
+        df['phrases'] = [advert_phrases(t) if repeat and pd.notna(active) and active else frozenset()
+                         for t,repeat,active in zip(df.evidence,repeated,df.is_active)]
         df = df.drop(columns='evidence')
     # Both the AIMS bid instructions and Great Rwanda Jobs notice 50044
     # confirm 17:00 CAT. The scraped excerpt omits this submission clause.
@@ -620,7 +720,7 @@ def closing_time(text, deadline):
 def stated_deadline(text):
     dates = set()
     for match in re.finditer(
-            r'\b(?:application deadline|deadline for applications|closing date(?: for applications)?|deadline)\s*(?:is\s+)?[:\-]?\s*'
+            r'\b(?:application deadline|deadline for (?:submitting )?applications|closing date(?: for applications)?|deadline)\s*(?:is\s+)?[:\-]?\s*'
             r'(\d{1,2} [A-Za-z]{3,9} \d{4}|[A-Za-z]{3,9} \d{1,2},? \d{4}|\d{4}-\d{2}-\d{2})\b',
             clean(text),re.I):
         value = pd.to_datetime(match[1],errors='coerce')
