@@ -1321,9 +1321,10 @@ export default function Home() {
                 <MessageCircle />
                 WhatsApp
               </a>
-              <a href="mailto:ntwaridigabia@gmail.com?subject=Report%20a%20RwandaJobs%20listing">
+              <a href="mailto:rwandajobsalerts@gmail.com?subject=Report%20a%20RwandaJobs%20listing">
                 Report a listing <ArrowUpRight />
               </a>
+              <a href="/content-removal/">Content Removal Policy</a>
             </div>
             <div>
               <h3>Connect</h3>
