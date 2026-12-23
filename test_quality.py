@@ -484,6 +484,14 @@ class RepostedTitles(unittest.TestCase):
         a=dict(company='Kivu Choice Ltd',title='Sales Manager')
         self.assertEqual(len(self.merge(dict(a,source='jir'),dict(a,title='Sales Manager BuySales Leads'))),1)
 
+    def test_secondary_board_sales_copies(self):
+        from quality import _KIVU_SALES
+        a,b=sorted(_KIVU_SALES)
+        view=self.merge(dict(company="",source="jobrwanda",title="Sales Manager",source_url=a+"/",posted_date="2026-12-15",deadline=None),
+                        dict(company="Kivu Choice Ltd",source="jobrwanda",title="Sales Manager BuySales Leads",source_url=b+"/",deadline=None),
+                        dict(company="Kivu Choice Ltd",source="jir",title="Sales Manager",deadline="2026-12-30"))
+        self.assertEqual(view.title.tolist(),["Sales Manager"])
+
     def test_public_employer(self):
         a=dict(title='Plant Pathology Technician',company='Rwanda Agriculture And Animal Resources Development Board')
         b=dict(a,company='RWANDA AGRICULTURE AND ANIMAL RESOURCES DEVELOPEMENT BOARD (RAB)',

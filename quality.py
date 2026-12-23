@@ -129,11 +129,11 @@ def standardize(frame):
     for col,aliases in [('company',EMP),('education_level',EDU),('sector',SEC)]:
         df[col]=df[col].map(lambda v: aliases.get(key(v),clean(v)))
     df['district']=df.district.map(area)
+    df['title']=[role(t,c) for t,c in zip(df.title,df.company)]
     if 'source_url' in df:
-        board = df.source_url.fillna('').str.match(r'https?://(?:www\.)?greatrwandajobs\.com/')
+        board = df.source_url.fillna('').str.match(r'https?://(?:www\.)?(?:greatrwandajobs|job-rwanda)\.com/')
         df.loc[board,'title'] = df.loc[board,'title'].str.replace(
             r'(?i)\s+buy\s*sales\s+leads\s*$', '', regex=True)
-    df['title']=[role(t,c) for t,c in zip(df.title,df.company)]
     mistaken = pd.Series(False, index=df.index)
     if 'source_url' in df:
         # Great Rwanda Jobs sometimes mentions tenders in job-page navigation.
@@ -299,6 +299,14 @@ def without_employer_prefix(title, company):
     return text
 
 
+# Verified from both submission instructions, which are absent from
+# the board's summary feed. Restrict to these posts and recruitment round.
+_KIVU_SALES = {
+    'https://www.job-rwanda.com/jobs/sales-marketing/sales-manager-3-37792',
+    'https://www.job-rwanda.com/jobs/sales-marketing/sales-manager-buysales-leads-job-at-kivu-choice-ltd-37889',
+}
+
+
 def listing_title(title, company):
     """Strip board attribution only when it identifies this employer."""
     text = without_employer_prefix(title,company)
@@ -358,6 +366,9 @@ def consolidate(frame, direct, *, reconcile=True):
             if r.source in direct and old.source in direct and not same_link:
                 return False
             old_cat = 'Employment' if old.category=='Other / review' else old.category
+            if (deadline and deadline == end and
+                    {clean(r.source_url).rstrip('/'),clean(old.source_url).rstrip('/')} == _KIVU_SALES):
+                return True
             # A board can repost the same role with the employer code added.
             if (r.source == old.source and r.source not in direct and deadline and deadline == end
                     and listed and start and abs((listed-start).days)<=14 and cat == old_cat
@@ -572,6 +583,11 @@ def reviewed(frame, employers):
     df = standardize(df)
     for field in ('posted_date','deadline'):
         df[field] = pd.to_datetime(df[field],errors='coerce')
+    kivu = (df.source_url.str.rstrip('/').isin(_KIVU_SALES) &
+            df.title.str.fullmatch('Sales Manager',case=False) &
+            df.posted_date.between('2026-12-15','2026-12-22'))
+    df.loc[kivu & df.company.eq(''),'company'] = 'Kivu Choice Ltd'
+    df.loc[kivu & df.deadline.isna(),'deadline'] = pd.Timestamp('2026-12-30')
     df['detail_size'] = df.evidence.fillna('').astype(str).str.len() if 'evidence' in df else 0
     enrich_details(df)
     df['industry'] = df.company.map(industry)
