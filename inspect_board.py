@@ -19,9 +19,12 @@ for a in s.select('script[src]'):
   for m in list(re.finditer('(?i)fetch\\(|/api/|job details|/jobs/|axios|\\.get\\(',j))[:9]:print(j[m.start()-42:m.end()+112])
   import json
   k=j.index('await r.A.get')
-  for i in range(k-1550,k,150): print('home',j[i:i+150])
-  for m in re.finditer(r'/api/(?:public|jobs|vacanc)[\w/-]*',text):print('ref',m[0])
-  _,status,body,_=read_page(base+'api/jobs/JOB00078',cache)
-  o=json.loads(body)['data']
-  print('fields',list(o))
-  print('job',str(o)[:320])
+  print('homepage',j[k-1670:k-1540])
+  for path in ['api/jobs/JOB00078','api/jobs']:
+   _,status,body,_=read_page(base+path,cache)
+   print('status',status,len(body))
+   if status==200:
+    obj=json.loads(body)['data']
+    if isinstance(obj,dict):obj=[obj]
+    print('count',len(obj),list(obj[0])[:10])
+    for row in obj[:12]:print('row',*[row.get(key) for key in ['jobId','positionTitle','audience','isActive','acceptingApplications','applicationDeadline','department']],len(str(row.get('experience'))))
