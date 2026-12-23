@@ -25,3 +25,16 @@ class AdvertTests(unittest.TestCase):
         get.reset_mock()
         self.assertIsNone(check('https://example.org/job/foo'))
         get.assert_not_called()
+
+    @patch('verify_adverts.requests.get')
+    def test_un_talent_explicit_closure(self,get):
+        url='https://untalent.org/jobs/internal-auditor-14'
+        page=get.return_value
+        page.headers={'Content-Type':'text/html'}
+        page.status_code=200
+        page.text='This opening is not available anymore.  Do not try to apply for this job.'
+        self.assertTrue(check(url))
+        page.text='Similar jobs'
+        self.assertFalse(check(url))
+        page.status_code=403
+        self.assertIsNone(check(url))

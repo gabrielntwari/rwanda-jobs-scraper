@@ -403,6 +403,19 @@ def vacancy_groups(records, direct, reconcile):
 
     info = [signature(r) for r in records]
     resolve_reposts(records,info,direct)
+    # A repost can extend the deadline. Require independent confirmation
+    # of the later date and a second notice from the original board.
+    rounds = defaultdict(lambda: defaultdict(set))
+    for r,(firm,title,city,end,start) in zip(records,info):
+        if firm and city and end and start and r.source not in direct and len(title)>=16 and pd.notna(r.is_active) and r.is_active:
+            rounds[firm,title,city][end].add(r.source)
+    extensions = {}
+    for group,days in rounds.items():
+        if len(days)==2:
+            early,late = sorted(days)
+            if (late-early).days<=7 and len(days[late])>=2 and days[early] & days[late]:
+                extensions[group]=(early,late)
+
     def compatible(i,j,anchored):
         a,b = records[i],records[j]
         firm,title,city,end,start = info[i]
@@ -444,6 +457,10 @@ def vacancy_groups(records, direct, reconcile):
             if not (official and client in _HOSTS.get(host,()) and cats=={'Internship'}
                     and (local or city or place) and close and gap<=7 and len(title)>=15):
                 return False
+        if (len(cats)>1 and not same and dated and end==due and close and 'Tender' in cats
+                and (category(title) in ('Employment','Consultancy') or
+                     re.search(r'^(?:storekeepers?|youth led mechanisation|hiring engaging )',title))):
+            return True
         if len(cats)>1 and cats!={'Other / review','Employment'}:
             if cats=={'Consultancy','Tender'}:
                 return not same and gap==0 and dated and len(title)>=45 and title.startswith(('terms of reference','request for'))
@@ -454,6 +471,10 @@ def vacancy_groups(records, direct, reconcile):
             elif not (official and gap==0 and len(title)>=30 and 'fixed term' in title):
                 return False
         if shared and (start==posted or (dated and end==due)):
+            return True
+        extension = extensions.get((firm,title,city))
+        if (extension and not official and local and dated and close and gap<=7
+                and {end,due}==set(extension) and firm==other):
             return True
         if same and a.source=='jobrwanda' and close and gap<=3 and key(a.title)!=key(b.title):
             return not clean(a.company) and not clean(b.company) and len(title)>=30
@@ -537,6 +558,8 @@ def consolidate(frame, direct, *, reconcile=True):
                 if any(key(records[j].title)==key(plain) for j in ids) and plain!=records[winner].title:
                     supplements.append((winner,'title',plain))
             categories={records[j].category for j in ids} - {'Other / review'}
+            if len(categories)>1 and 'Tender' in categories and category(records[winner].title) in ('Employment','Consultancy'):
+                supplements.append((winner,'category',category(records[winner].title)))
             if len(categories)==1 and records[winner].category=='Other / review':
                 supplements.append((winner,'category',next(iter(categories))))
             if categories=={'Consultancy','Tender'}:
@@ -564,7 +587,7 @@ def consolidate(frame, direct, *, reconcile=True):
             if not official and len(dated)>=3:
                 latest = max(pd.Timestamp(records[j].deadline).date() for j in dated)
                 agreeing = [j for j in dated if pd.Timestamp(records[j].deadline).date()==latest]
-                if len({records[j].source for j in agreeing})>=2 and latest in stated:
+                if len({records[j].source for j in agreeing})>=2 and (latest in stated or any(records[j].source in {records[k].source for k in agreeing} for j in dated if j not in agreeing)):
                     confirmed = agreeing
             chosen=min(official or confirmed or dated,key=lambda j:pd.Timestamp(records[j].deadline)) if dated else winner
             if dated and not official:

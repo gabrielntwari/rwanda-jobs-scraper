@@ -1,4 +1,4 @@
-"""Retire confirmed JobInRwanda closures before publishing the public feed."""
+"""Retire confirmed board closures before publishing the public feed."""
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -10,15 +10,20 @@ import requests
 from mail_db import database
 
 JOB = re.compile(r'https://(?:www\.)?jobinrwanda\.com/(?:index\.php/)?job/[\w%-]+/?')
+UN_JOB = re.compile(r'https://untalent\.org/jobs/[\w%-]+/?')
 CLOSED = re.compile(r'>\s*The advert you are trying to view has expired\.\s*<', re.I)
 
 
 def check(url):
-    if not JOB.fullmatch(url):
+    if not (JOB.fullmatch(url) or UN_JOB.fullmatch(url)):
         return None
     try:
         response = requests.get(url, timeout=(4, 8), allow_redirects=False)
         if response.status_code in (200,403) and 'text/html' in response.headers.get('Content-Type', ''):
+            if UN_JOB.fullmatch(url):
+                if response.status_code!=200:
+                    return None
+                return bool(re.search(r'This opening is not available anymore\.\s*Do not try to apply for this job\.', response.text,re.I))
             if CLOSED.search(response.text):
                 return True
             if response.status_code == 200:
@@ -33,16 +38,16 @@ def refresh():
     # Check closing-day adverts on every export and rotate through others.
     with database() as cur:
         cur.execute("""SELECT id, source_url, deadline, scraped_at FROM jobs
-            WHERE source='jobinrwanda' AND is_active
+            WHERE source IN ('jobinrwanda','untalent') AND is_active
             AND (deadline >= %s OR (deadline IS NULL AND scraped_at >= now()-interval '32 days'))
             ORDER BY deadline NULLS LAST""", (local.date(),))
-        candidates = [r for r in cur if JOB.fullmatch(r['source_url'] or '')]
+        candidates = [r for r in cur if JOB.fullmatch(r['source_url'] or '') or UN_JOB.fullmatch(r['source_url'] or '')]
     urls = list(dict.fromkeys(r['source_url'] for r in candidates))
     urgent = [r['source_url'] for r in candidates if str(r['deadline'])[:10] == local.date().isoformat()]
     batch = list(dict.fromkeys(urgent + urls[local.hour % 12::12]))[:36]
     manual = os.environ.get('FULL_ADVERT_CHECK') == '1'
     if manual:
-        batch = list(dict.fromkeys(urgent + urls))[:240]
+        batch = list(dict.fromkeys(urgent + sorted(urls,key=lambda u:not UN_JOB.fullmatch(u))))[:240]
     start = time.monotonic()
     def probe(url):
         if time.monotonic()-start > (270 if manual else 90):
@@ -56,7 +61,7 @@ def refresh():
     if closed:
         with database() as cur:
             for r in closed:
-                cur.execute("""UPDATE jobs SET is_active=FALSE WHERE source='jobinrwanda'
+                cur.execute("""UPDATE jobs SET is_active=FALSE WHERE source IN ('jobinrwanda','untalent')
                     AND is_active AND id=%(id)s AND source_url=%(source_url)s
                     AND scraped_at IS NOT DISTINCT FROM %(scraped_at)s
                     AND deadline IS NOT DISTINCT FROM %(deadline)s""", r)

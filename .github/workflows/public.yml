@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       full_check:
-        description: Check up to 240 JobInRwanda adverts
+        description: Check up to 240 JobInRwanda and UN Talent adverts
         type: boolean
         default: false
   workflow_run:
