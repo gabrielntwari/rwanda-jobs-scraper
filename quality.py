@@ -320,7 +320,7 @@ def listing_title(title, company):
 _HOSTS = {'partnershealth': {'universityglobalhealthequity', 'ughe'}}
 
 
-def vacancy_groups(records, direct):
+def vacancy_groups(records, direct, reconcile):
     """Index role signatures, seed official requisitions, then attach unique copies."""
     from collections import defaultdict
     aliases = defaultdict(set)
@@ -359,12 +359,16 @@ def vacancy_groups(records, direct):
         if gap is not None and (end or due) and max(start,posted)>min(d for d in (end,due) if d):
             return False
         cats = {a.category,b.category}
+        # Every member has to match the official row first. Once that
+        # succeeds, board copies can differ in host label and metadata.
+        if anchored and not official and not same:
+            return close and (not dated or abs((end-due).days)<=1)
         if firm!=other:
             host,client = (firm,other) if a.source in direct else (other,firm)
             if not (official and client in _HOSTS.get(host,()) and cats=={'Internship'}
-                    and local and close and gap<=7 and len(title)>=15):
+                    and (local or city or place) and close and gap<=7 and len(title)>=15):
                 return False
-        if len(cats)>1:
+        if len(cats)>1 and cats!={'Other / review','Employment'}:
             if cats=={'Consultancy','Tender'}:
                 return not same and gap==0 and dated and len(title)>=45 and title.startswith(('terms of reference','request for'))
             if 'Other / review' in cats and len(title)>=24:
@@ -392,12 +396,12 @@ def vacancy_groups(records, direct):
                         or (gap==0 and len(title)>=55 and delta<=10)))
         if gap is None or not (pd.notna(a.is_active) and pd.notna(b.is_active) and a.is_active and b.is_active):
             return False
-        if official and close and (local or not city or not place) and len(title)>=11:
+        if official and close and len(title)>=11:
             return True
-        if not (end or due) and not anchored:
+        if not (end or due) and not anchored and not reconcile:
             return False
-        return (local or len(title)>=24) and ((len(title)>=16 and gap<=14) or (len(title)>=22 and gap<=21)
-                          or (gap==0 and len(title)>=12 and len(firm)>=10))
+        return ((len(title)>=16 and gap<=14) or (len(title)>=22 and gap<=21)
+                or (local and gap==0 and len(title)>=12 and len(firm)>=10))
 
     buckets = defaultdict(list)
     def priority(i):
@@ -424,7 +428,7 @@ def consolidate(frame, direct, *, reconcile=True):
     if frame.empty or 'title' not in frame or 'source' not in frame:
         return frame
     records = list(frame.itertuples(index=False))
-    groups = vacancy_groups(records,direct)
+    groups = vacancy_groups(records,direct,reconcile)
 
     keep=[]
     supplements=[]

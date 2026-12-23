@@ -515,9 +515,14 @@ class VacancyClusters(unittest.TestCase):
                          dict(base,title=copy,source_url=f'https://board.org/{i}')])
         rows.extend([dict(base,title='Admissions Intern',source_url='https://board.org/4'),
                      dict(base,title='Admissions Interns',source='other',source_url='https://other.org/5')])
+        for i in (0,2,4):
+            for source,city in [('news','Kigali'),('network','')]:
+                rows.append(dict(rows[i],source=source,district=city,
+                                 source_url=f'https://{source}.org/{i}'))
+        rows.append(dict(rows[3],source='another',district='',source_url='https://another.org/1'))
         for data in (rows,rows[::-1]):
             out=consolidate(pd.DataFrame(data),{'pih'})
-            self.assertEqual(sorted(map(len,out.also_listed)),[1,1,3])
+            self.assertEqual(sorted(map(len,out.also_listed)),[3,4,5])
             self.assertEqual(set(out.source),{'pih'})
             self.assertTrue(out.deadline.notna().all())
         for change in [dict(company='Another university'),dict(district='Huye'),
