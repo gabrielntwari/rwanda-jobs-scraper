@@ -499,3 +499,29 @@ class RepostedTitles(unittest.TestCase):
         view=self.merge(a,b)
         self.assertEqual(view.source.tolist(),['mifotra'])
         self.assertEqual(view.iloc[0].district,'Kigali')
+
+class VacancyClusters(unittest.TestCase):
+    def test_hosted_internships(self):
+        base = dict(company='University of Global Health Equity (UGHE)',category='Internship',
+                    district='Kigali',source='board',posted_date='2026-12-20',
+                    deadline='2027-01-18',is_active=True)
+        rows = []
+        for i,(title,copy) in enumerate([
+                ('Intern, Research & MedEdAfrica','Research and MedEdAfrica Intern'),
+                ('Communications and MedEdAfrica Intern','Communications and MedEdAfrica Intern'),
+                ('Admissions Intern','Admissions Interns x 3')]):
+            rows.extend([dict(base,title=title,source='pih',company='Partners in Health',
+                              source_url=f'https://employer.org/{i}',deadline=None,posted_date='2026-12-18'),
+                         dict(base,title=copy,source_url=f'https://board.org/{i}')])
+        rows.extend([dict(base,title='Admissions Intern',source_url='https://board.org/4'),
+                     dict(base,title='Admissions Interns',source='other',source_url='https://other.org/5')])
+        for data in (rows,rows[::-1]):
+            out=consolidate(pd.DataFrame(data),{'pih'})
+            self.assertEqual(sorted(map(len,out.also_listed)),[1,1,3])
+            self.assertEqual(set(out.source),{'pih'})
+            self.assertTrue(out.deadline.notna().all())
+        for change in [dict(company='Another university'),dict(district='Huye'),
+                       dict(posted_date='2026-11-20'),dict(category='Employment')]:
+            self.assertEqual(len(consolidate(pd.DataFrame([rows[0],dict(rows[1],**change)]),{'pih'})),2)
+        other=dict(rows[0],source_url='https://employer.org/another')
+        self.assertEqual(len(consolidate(pd.DataFrame([rows[0],rows[1],other]),{'pih'})),3)

@@ -270,19 +270,6 @@ def board_spelling(company):
 
 
 
-# PIH Jobvite vacancy osQaBfwN and its three matching reposts.
-_PIH_POSTS = {
-    'https://jobnziza.com/read_job_post/radiologist',
-    'https://jobs.jobvite.com/pih/job/osQaBfwN',
-    'https://www.unjobnet.org/jobs/detail/pih-radiologist-91174516',
-    'https://www.greatrwandajobs.com/jobs/job-detail/job-Radiologist-job-at-Partners-In-Health-PIH-49973',
-}
-
-_AUDIT_NOTICE = {
-    'https://jobnziza.com/read_job_post/terms-of-reference-for-provision-of-statutory-audit-services-for-the-financial-year-2026',
-    'https://www.jobinrwanda.com/job/terms-reference-provision-statutory-audit-services-financial-year-2026',
-}
-
 # Deadlines verified in the public job descriptions. UN Jobs uses unique vacancy IDs.
 _VERIFIED_UN_DATES = {
     'https://unjobs.org/vacancies/1797013279475': ('financial reporting specialist','2027-01-17'),
@@ -319,170 +306,125 @@ def listing_title(title, company):
                 key(suffix)==key(name) or (acronym and key(suffix)==key(acronym[1]))):
             text = core
             break
+    text = re.sub(r'(?i)\s+\(?(?:[x×]\s*\d{1,3}|\d{1,3}\s+(?:positions?|posts?|vacancies))\)?$', '', text)
+    text = re.sub(r'(?i)^(interns?|assistants?|officers?|engineers?)\s*[,–—:-]\s*(.+)$', r'\2 \1', text)
+    text = re.sub(r'(?i)\b(intern|assistant|officer|engineer|technician|driver|manager)s$', r'\1', text)
     words = re.findall(r'[^\W_]+',key(text))
     if len(' '.join(words)) >= 35:
         words = [w for w in words if w not in ('and','the')]
     return ' '.join(words)
 
 
+# Only compare affiliated recruiting hosts for matching internship rounds.
+# This is deliberately not a global alias for the two employers.
+_HOSTS = {'partnershealth': {'universityglobalhealthequity', 'ughe'}}
+
+
+def vacancy_groups(records, direct):
+    """Index role signatures, seed official requisitions, then attach unique copies."""
+    from collections import defaultdict
+    aliases = defaultdict(set)
+    for r in records:
+        slug = board_spelling(r.company)
+        if '(' in clean(r.company) and len(slug)>=12:
+            aliases[slug].add(listing_employer(r.company))
+
+    def signature(r):
+        options = aliases[board_spelling(r.company)]
+        firm = next(iter(options)) if len(options)==1 else listing_employer(r.company)
+        title = listing_title(r.title,r.company)
+        city = key(r.district)
+        stamp = clean(getattr(r,'posted_date',None)) or clean(getattr(r,'scraped_at',None))
+        return (firm,title,'' if city=='rwanda' else city,
+                pd.Timestamp(r.deadline).date() if clean(r.deadline) else None,
+                pd.Timestamp(stamp).date() if stamp else None)
+
+    info = [signature(r) for r in records]
+    def compatible(i,j,anchored):
+        a,b = records[i],records[j]
+        firm,title,city,end,start = info[i]
+        other,_,place,due,posted = info[j]
+        if not firm or not other or not title or (city and place and city!=place):
+            return False
+        official = a.source in direct or b.source in direct
+        same = a.source == b.source
+        link = identity(a.source_url)
+        shared = bool(link and link==identity(b.source_url))
+        if a.source in direct and b.source in direct and not shared:
+            return False
+        gap = abs((start-posted).days) if start and posted else None
+        close = gap is not None and gap<=14
+        local = bool(city and city==place)
+        dated = bool(end and due)
+        if gap is not None and (end or due) and max(start,posted)>min(d for d in (end,due) if d):
+            return False
+        cats = {a.category,b.category}
+        if firm!=other:
+            host,client = (firm,other) if a.source in direct else (other,firm)
+            if not (official and client in _HOSTS.get(host,()) and cats=={'Internship'}
+                    and local and close and gap<=7 and len(title)>=15):
+                return False
+        if len(cats)>1:
+            if cats=={'Consultancy','Tender'}:
+                return not same and gap==0 and dated and len(title)>=45 and title.startswith(('terms of reference','request for'))
+            if 'Other / review' in cats and len(title)>=24:
+                pass
+            elif cats=={'Employment','Consultancy'} and not same and dated and end==due and close and gap<=3:
+                pass
+            elif not (official and gap==0 and len(title)>=30 and 'fixed term' in title):
+                return False
+        if shared and (start==posted or (dated and end==due)):
+            return True
+        if same:
+            # A shared board and deadline alone do not identify a vacancy.
+            identical = getattr(a,'notice_hash','') and a.notice_hash==b.notice_hash
+            variant = key(a.title)!=key(b.title) or any(
+                re.search(r'buy-?sales-leads',clean(x.source_url),re.I) for x in (a,b))
+            return bool(not official and local and dated and end==due and close and
+                        ((identical and gap<=7) or (variant and len(title)>=12)
+                         or (len(title)>=35 and gap<=3 and 'greatrwandajobs.com' in (urlsplit(a.source_url).hostname or ''))))
+        if dated:
+            delta = abs((end-due).days)
+            if delta<=1:
+                return True
+            stated = {getattr(x,'notice_day',None) for x in (a,b)} - {None}
+            return bool(local and close and ((gap<=5 and len(title)>=15 and len(stated)==1 and stated & {end,due})
+                        or (gap==0 and len(title)>=55 and delta<=10)))
+        if gap is None or not (pd.notna(a.is_active) and pd.notna(b.is_active) and a.is_active and b.is_active):
+            return False
+        if official and close and (local or not city or not place) and len(title)>=11:
+            return True
+        if not (end or due) and not anchored:
+            return False
+        return (local or len(title)>=24) and ((len(title)>=16 and gap<=14) or (len(title)>=22 and gap<=21)
+                          or (gap==0 and len(title)>=12 and len(firm)>=10))
+
+    buckets = defaultdict(list)
+    def priority(i):
+        r = records[i]
+        return (r.source not in direct, not bool(info[i][3]), clean(r.source_url),i)
+    for i in sorted(range(len(records)),key=priority):
+        _,title,city,end,start = info[i]
+        bucket = buckets[title]
+        matches = [g for g in bucket if all(compatible(i,j,records[g[0][0]].source in direct) for j,*_ in g)]
+        anchors = [g for g in matches if records[g[0][0]].source in direct]
+        if len(anchors)==1:
+            matches = anchors
+        if len(matches)==1:
+            group = matches[0]
+        else:
+            group = []
+            bucket.append(group)
+        group.append((i,city,end,start))
+    return buckets
+
+
 def consolidate(frame, direct, *, reconcile=True):
-    """Group compatible postings without changing the stored source rows."""
+    """Build one card per unambiguous cluster, preserving every source link."""
     if frame.empty or 'title' not in frame or 'source' not in frame:
         return frame
     records = list(frame.itertuples(index=False))
-    groups = {}
-    # Resolve a board slug only when it maps to a single full spelling.
-    aliases = {}
-    for r in records:
-        if '(' in clean(r.company):
-            slug = board_spelling(r.company)
-            if len(slug) >= 12:
-                aliases.setdefault(slug,set()).add(listing_employer(r.company))
-    # Anchor the final pass on official posts before matching board copies.
-    order = range(len(records))
-    if not reconcile:
-        order = sorted(order, key=lambda i: records[i].source not in direct)
-    for i in order:
-        r = records[i]
-        options = aliases.get(board_spelling(r.company),set())
-        firm = next(iter(options)) if len(options)==1 else listing_employer(r.company)
-        title = listing_title(r.title, r.company)
-        if firm=='access' and title.startswith('request for expression of interest for provision of promotional corporate gifts'):
-            firm='accessbankrwanda'
-        city = key(r.district)
-        if city == 'rwanda':
-            city = ''
-        deadline = pd.Timestamp(r.deadline).date() if clean(r.deadline) else None
-        stamp = clean(getattr(r,'posted_date',None)) or clean(getattr(r,'scraped_at',None))
-        listed = pd.Timestamp(stamp).date() if stamp else None
-        cat = 'Employment' if r.category=='Other / review' else r.category
-        bucket = groups.setdefault((firm,title),[])
-        def compatible(other, group):
-            j,place,end,start = other
-            old = records[j]
-            if not firm or not title or (city and place and city!=place):
-                return False
-            same_link = identity(r.source_url) and identity(r.source_url)==identity(old.source_url)
-            if r.source in direct and old.source in direct and not same_link:
-                return False
-            old_cat = 'Employment' if old.category=='Other / review' else old.category
-            if (deadline and deadline == end and
-                    {clean(r.source_url).rstrip('/'),clean(old.source_url).rstrip('/')} == _KIVU_SALES):
-                return True
-            # A board can repost the same role with the employer code added.
-            if (r.source == old.source and r.source not in direct and deadline and deadline == end
-                    and listed and start and abs((listed-start).days)<=14 and cat == old_cat
-                    and city and city == place and len(title)>=12
-                    and urlsplit(r.source_url).hostname in ('greatrwandajobs.com','www.greatrwandajobs.com')
-                    and key(r.title)!=key(old.title)
-                    and key(without_employer_prefix(r.title,r.company)) ==
-                        key(without_employer_prefix(old.title,old.company))):
-                return True
-            # Short roles need corroboration when boards omit dates or
-            # locations. An official anchor can supply a missing location.
-            if (r.source != old.source and listed and listed == start
-                    and len(title)>=12 and len(firm)>=10 and (not deadline or not end)
-                    and (not deadline or listed <= deadline) and (not end or start <= end)
-                    and ((city and city == place) or r.source in direct or records[group[0][0]].source in direct)
-                    and (cat == old_cat or 'Other / review' in (r.category,old.category)
-                         or (len(title)>=30 and 'fixed term' in title
-                             and (r.source in direct or old.source in direct)))
-                    and pd.notna(r.is_active) and pd.notna(old.is_active)
-                    and r.is_active and old.is_active):
-                return True
-            # Both copies of the same procurement notice can have different
-            # closing dates. Limit exceptions to verified source pairs.
-            if (listed and listed == start and deadline and end
-                    and {cat,old_cat}=={'Tender','Consultancy'}
-                    and {clean(r.source_url).rstrip('/'),clean(old.source_url).rstrip('/')} == _AUDIT_NOTICE):
-                return True
-            if (r.source_url in _PIH_POSTS and old.source_url in _PIH_POSTS
-                    and r.source!=old.source and listed and start
-                    and abs((listed-start).days)<=14):
-                return True
-            if (r.source not in direct and old.source not in direct
-                    and getattr(r,'notice_hash','') and r.notice_hash == old.notice_hash
-                    and deadline == end and city and city == place and cat == old_cat
-                    and listed and start and abs((listed-start).days)<=7):
-                return True
-            # Match identical, distinctive notices across boards despite summary
-            # date errors. Never bridge locations, different rounds or sources
-            # with multiple distinct official requisitions.
-            if (deadline and end and r.source != old.source and listed and start
-                    and city == place and city and cat == old_cat
-                    and max(listed,start) <= min(deadline,end)):
-                gap = abs((listed-start).days)
-                stated = {getattr(x,'notice_day',None) for x in (r,old)}
-                if gap <= 5 and len(title) >= 15 and {deadline,end} & stated and len(stated - {None}) == 1:
-                    return True
-                if gap == 0 and len(title) >= 55 and abs((deadline-end).days) <= 10:
-                    return True
-            if (deadline and deadline == end and r.source != old.source
-                    and listed and listed == start and cat == old_cat and len(title)>=10):
-                return True
-            if not reconcile:
-                # A board can post much later than the employer. Compare the
-                # application window, not just the publication dates.
-                if (deadline and end and r.source != old.source and cat == old_cat
-                        and listed and start and max(listed,start) <= min(deadline,end)
-                        and pd.notna(r.is_active) and pd.notna(old.is_active)
-                        and r.is_active and old.is_active and len(title)>=20):
-                    anchored = records[group[0][0]].source in direct
-                    if deadline == end or (anchored and abs((deadline-end).days)==1):
-                        return True
-                # Undated syndications can survive the first pass when older
-                # copies make the original groups ambiguous. Require a single
-                # official anchor and distinct sources throughout the group.
-                if not deadline and not end and records[group[0][0]].source in direct:
-                    return bool(r.source not in direct and r.source != old.source
-                                and city and city == place and cat == old_cat
-                                and len(title) >= 35 and listed and start
-                                and abs((listed-start).days) <= 14
-                                and pd.notna(r.is_active) and pd.notna(old.is_active)
-                                and r.is_active and old.is_active)
-                # Only reconcile strong matches between surviving groups.
-                return bool(deadline and deadline==end and city==place and cat==old_cat
-                            and listed and start and abs((listed-start).days)<=3
-                            and r.source!=old.source and len(title)>=20)
-            if cat != old_cat:
-                close_dates = (deadline and deadline == end and listed and start
-                               and abs((listed-start).days)<=3 and r.source!=old.source)
-                weak_label = 'Other / review' in (r.category,old.category)
-                if not (close_dates and ({cat,old_cat}=={'Employment','Consultancy'}
-                        or (weak_label and len(title)>=24)
-                        or (len(title)>=45 and 'Tender' in (cat,old_cat)
-                            and title.startswith('hiring engaging ')))):
-                    return False
-            if deadline and end:
-                if abs((deadline-end).days)>1:
-                    return False
-                if same_link or r.source!=old.source:
-                    return True
-                return (deadline==end and len(title)>=35 and city and city==place
-                        and listed and start and abs((listed-start).days)<=3
-                        and urlsplit(r.source_url).hostname in ('www.greatrwandajobs.com','greatrwandajobs.com'))
-            if same_link and listed==start:
-                return True
-            limit = 21 if len(title)>=22 and r.source!=old.source else 14
-            if not (listed and start and len(title)>=16 and abs((listed-start).days)<=limit):
-                return False
-            if (deadline or end) and max(listed,start) > (deadline or end):
-                return False
-            return r.source!=old.source or (listed==start and city==place and len(title)>24 and r.source=='jobrwanda')
-        matches = [g for g in bucket if all(compatible(other,g) for other in g)]
-        if len(matches)>1 and r.source not in direct:
-            # An earlier board copy must not compete with a unique active
-            # employer posting. Keep ambiguous official requisitions separate.
-            primary = [g for g in matches if any(records[j].source in direct
-                       and pd.notna(records[j].is_active) and records[j].is_active for j,*_ in g)]
-            if len(primary)==1:
-                matches=primary
-        if len(matches)==1:
-            group=matches[0]
-        else:
-            group=[]
-            bucket.append(group)
-        group.append((i,city,deadline,listed))
+    groups = vacancy_groups(records,direct)
 
     keep=[]
     supplements=[]
@@ -506,7 +448,7 @@ def consolidate(frame, direct, *, reconcile=True):
             categories={records[j].category for j in ids} - {'Other / review'}
             if len(categories)==1 and records[winner].category=='Other / review':
                 supplements.append((winner,'category',next(iter(categories))))
-            if categories=={'Consultancy','Tender'} and any(records[j].source_url in _AUDIT_NOTICE for j in ids):
+            if categories=={'Consultancy','Tender'}:
                 supplements.append((winner,'category','Tender'))
             if len(ids)>1:
                 for field in ('district','experience_years','education_level','job_level','industry','job_function'):
@@ -545,10 +487,6 @@ def consolidate(frame, direct, *, reconcile=True):
     if len(result)<len(frame):
         result['deadline']=pd.Series([item[2] for item in keep],index=result.index,dtype=frame.deadline.dtype)
     result['deadline_conflict']=[item[3] for item in keep]
-    # Earlier copies may have incomplete dates or alternate application links.
-    # Recheck the chosen cards after their missing fields have been filled.
-    if reconcile and len(result)<len(frame):
-        return consolidate(result,direct,reconcile=False)
     return result
 
 
