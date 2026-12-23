@@ -74,7 +74,9 @@ def main():
         ("JobWebRwanda",    JobWebRwandaScraper),
     ]
     
-    if os.getenv("JOBSKAZI_ONLY") == "true":
+    if os.getenv("MIFOTRA_ONLY") == "true":
+        scrapers = [("MIFOTRA", MifotraScraper)]
+    elif os.getenv("JOBSKAZI_ONLY") == "true":
         scrapers = [("JobsKazi", JobsKaziScraper)]
     elif os.getenv("JOBNZIZA_ONLY") == "true":
         scrapers = [("JobNziza", JobNzizaScraper)]

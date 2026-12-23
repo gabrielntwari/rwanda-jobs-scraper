@@ -157,7 +157,12 @@ def standardize(frame):
 
 
 _INDUSTRIES = {
-    'Agriculture': ['One Acre Fund','Heifer International'],
+    'Agriculture': ['One Acre Fund','Heifer International','Rwanda Agriculture and Animal Resources Development Board',
+                    'Rwanda Agriculture and Animal Resources Development Board (RAB)'],
+    'Land administration': ['National Land Authority'],
+    'Law & justice': ['Rwanda Law Reform Commission'],
+    'Public administration': ['Ministry of Foreign Affairs and International Cooperation'],
+    'Education': ['Rwanda TVET Board'],
     'Healthcare': ['Clinton Health Access Initiative','Partners in Health','International Vaccine Institute','Rwanda Biomedical Centre'],
     'Banking': ['Bank of Kigali','COPEDU','Equity Bank','I&M Bank','Bank of Africa','BPR Bank'],
     'Technology': ['Canonical','Stellar Technologies','Databricks','Pinterest','Supabase','Lemon.io','Mercor','RAIA'],
@@ -221,6 +226,41 @@ def job_function(title):
             return label
     label = title_sector(text)
     return {'HR':'Human Resources','Healthcare':'Health services','Agriculture':'Agricultural services'}.get(label,label)
+
+
+def public_service_function(title):
+    """Classify by the public role, keeping the agency's industry separate."""
+    text = ' '.join(re.findall(r'[a-z]+',key(title)))
+    for label, pattern in [
+        ('Veterinary services',r'veterinary'),
+        ('Plant pathology',r'plant pathology'),
+        ('Land administration',r'land registration|land administration|land use compliance'),
+        ('Surveying & Mapping',r'geodetic|land survey'),
+        ('Urban & Rural Planning',r'physical plan\w*|land use plan\w*'),
+        ('Records & Archives',r'documentation|records|archi\w+|librarian'),
+        ('Legal',r'legal|legislative|litigation|attorney|counsel|registrar'),
+        ('Education',r'tvet|curriculum'),
+        ('IT',r'systems analyst|information (?:communication |and )?technology'),
+        ('Finance',r'accounts|monetary|capital markets'),
+        ('Procurement & Logistics',r'inventory|storekeepers?'),
+        ('Research',r'research'),
+        ('Trade & Customs',r'trade|customs'),
+        ('International relations',r'international relations|protocol'),
+        ('Social development',r'social sectors|community development'),
+        ('Industry & Production',r'industrial|productive sectors'),
+        ('Executive management',r'executive secretary|corporate services'),
+        ('Translation',r'translator'),
+        ('Administration',r'personal secretary|clerk'),
+        ('Energy',r'energy'),
+        ('Environment',r'environment'),
+        ('Competition policy',r'cartels|mergers'),
+        ('Labour & Employment',r'labour'),
+        ('Project management',r'projects? coordination'),
+        ('Fundraising',r'resources? mobili[sz]ation'),
+    ]:
+        if re.search(r'\b(?:'+pattern+r')\b',text):
+            return label
+    return job_function(title)
 
 
 def listing_employer(name):
@@ -760,6 +800,8 @@ def reviewed(frame, employers):
     enrich_details(df)
     df['industry'] = df.company.map(industry)
     df['job_function'] = df.title.map(job_function).where(df.category.ne('Tender'),'')
+    public = df.source.eq('mifotra')
+    df.loc[public,'job_function'] = df.loc[public,'title'].map(public_service_function)
     conflict = df.deadline.dt.normalize() < df.posted_date.dt.normalize()
     if 'evidence' in df:
         # Keep only the date from a notice, never its private evidence text.

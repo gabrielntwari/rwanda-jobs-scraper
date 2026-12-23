@@ -8,6 +8,10 @@ on:
   # Allow manual runs
   workflow_dispatch:
     inputs:
+      mifotra_only:
+        description: Run only MIFOTRA
+        type: boolean
+        default: false
       jobskazi_only:
         description: Run only JobsKazi
         type: boolean
@@ -47,6 +51,7 @@ jobs:
       id: collect
       env:
         COLLECTION_BATCH: ${{ github.event_name == 'workflow_dispatch' && 'all' || github.event.schedule == '17 5,17 * * *' && 'retry' || 'Portal' }}
+        MIFOTRA_ONLY: ${{ inputs.mifotra_only }}
         JOBSKAZI_ONLY: ${{ inputs.jobskazi_only }}
         JOBNZIZA_ONLY: ${{ inputs.jobnziza_only }}
         RUN_PAIR: ${{ inputs.pair_only }}

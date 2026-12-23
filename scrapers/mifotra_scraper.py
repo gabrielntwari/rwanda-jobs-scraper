@@ -14,6 +14,7 @@ from typing import List, Dict
 
 import pandas as pd
 from schema import enforce
+from mifotra_profiles import required_years, unpack
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
@@ -89,24 +90,27 @@ class MifotraScraper:
     def _public_jobs(self):
         response = requests.get(BASE_URL + "/api/recruitment/open-advertisements", timeout=35)
         response.raise_for_status()
-        rows = response.json()
-        # The public portal serializes compressed JSON as indexed bytes.
-        if isinstance(rows, dict):
-            payload = rows["_data_"]
-            if isinstance(payload, dict):
-                payload = [payload[str(i)] for i in range(len(payload))]
-            rows = json.loads(zlib.decompress(bytes(payload)))
-        if not isinstance(rows, list):
-            raise ValueError("Unexpected MIFOTRA response")
+        rows = unpack(response.json())
         jobs = []
         for row in rows:
             if row.get("isInternal"):
                 continue
+            qualifications = []
+            if not row.get('eaccaExperience') and row.get('requisitionId'):
+                try:
+                    time.sleep(0.5)
+                    profile = requests.get(BASE_URL + '/api/recruitment/requisition-qualifications/'
+                                           + str(row['requisitionId']) + '/0', timeout=16)
+                    profile.raise_for_status()
+                    qualifications = unpack(profile.json())
+                except (requests.RequestException, ValueError, KeyError, TypeError, zlib.error) as exc:
+                    logger.warning("MIFOTRA qualification lookup failed for %s: %s", row['id'],type(exc).__name__)
             company = row["entityName"]
             if row.get("entityAcronym"):
                 company += " (" + row["entityAcronym"] + ")"
             jobs.append({
                 "advert_id": str(row["id"]),
+                "experience": required_years(row.get('eaccaExperience'), qualifications),
                 "title": row["positionName"].strip(), "company": company,
                 "posted_date": (row.get("openingDate") or "")[:10],
                 "deadline": (row.get("closingDate") or "")[:10],
