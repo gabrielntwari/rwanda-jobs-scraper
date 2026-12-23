@@ -378,7 +378,7 @@ export default function Home() {
       (!terms.length ||
         terms.some((t) => r.skills_text?.split(", ").includes(t))) &&
       matches(r, filters, now) &&
-      [r.title, r.company, r.Source, r.skills_text]
+      [r.title, r.company, r.Source, r.source, r.skills_text]
         .join(" ")
         .toLowerCase()
         .includes(q.trim().toLowerCase()),
