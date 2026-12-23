@@ -342,6 +342,18 @@ def consolidate(frame, direct, *, reconcile=True):
             if r.source in direct and old.source in direct and not same_link:
                 return False
             old_cat = 'Employment' if old.category=='Other / review' else old.category
+            # Short roles need corroboration when boards omit dates or
+            # locations. An official anchor can supply a missing location.
+            if (r.source != old.source and listed and listed == start
+                    and len(title)>=12 and len(firm)>=10 and (not deadline or not end)
+                    and (not deadline or listed <= deadline) and (not end or start <= end)
+                    and ((city and city == place) or r.source in direct or records[group[0][0]].source in direct)
+                    and (cat == old_cat or 'Other / review' in (r.category,old.category)
+                         or (len(title)>=30 and 'fixed term' in title
+                             and (r.source in direct or old.source in direct)))
+                    and pd.notna(r.is_active) and pd.notna(old.is_active)
+                    and r.is_active and old.is_active):
+                return True
             # Both copies of the same procurement notice can have different
             # closing dates. Limit exceptions to verified source pairs.
             if (listed and listed == start and deadline and end

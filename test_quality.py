@@ -447,3 +447,16 @@ class BoardAttributionTests(unittest.TestCase):
                 self.assertEqual(merged.iloc[0].district,'Kigali')
             for change in (dict(title=other+' at Huye'),dict(district='Huye'),dict(company='Different Institute')):
                 self.assertEqual(len(consolidate(reviewed(pd.DataFrame([base,dict(copy,**change)]),{}),set())),2)
+
+    def test_short_role_with_official_anchor(self):
+        base=dict(title='Practicum Lead',company='Partners in Health',source='official',
+                  district='',category='Employment',scraped_at='2026-12-18',
+                  deadline=None,is_active=True,source_url='https://example.org/1')
+        board=dict(base,source='board',district='Kigali',source_url='https://board.example/a',
+                   deadline='2027-01-01')
+        for rows in ([board,base],[base,board]):
+            result=consolidate(pd.DataFrame(rows),{'official'})
+            self.assertEqual(result.source.tolist(),['official'])
+            self.assertEqual(result.iloc[0].district,'Kigali')
+        other=dict(board,scraped_at='2026-11-18')
+        self.assertEqual(len(consolidate(pd.DataFrame([base,other]),{'official'})),2)
