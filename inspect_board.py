@@ -18,13 +18,10 @@ for a in s.select('script[src]'):
   j=js.decode(errors='replace')
   for m in list(re.finditer('(?i)fetch\\(|/api/|job details|/jobs/|axios|\\.get\\(',j))[:9]:print(j[m.start()-42:m.end()+112])
   import json
-  for path in ['api/jobs/JOB00078']+sorted(set(re.findall(r'/api/[\w/-]+',j))):
-   if not ('job' in path.lower() or 'vacanc' in path.lower()):continue
-   _,status,body,_=read_page(urljoin(base,path),cache)
-   print('response',path,status,len(body))
-   if status==200:
-    obj=json.loads(body)
-    if isinstance(obj,dict):print('keys',list(obj)[:28])
-    if isinstance(obj,list):print('total',len(obj))
-    for row in (obj if isinstance(obj,list) else [obj])[:10]:
-     print('role', {k:v for k,v in row.items() if k.lower() in ['jobtitle','title','id','jobid','applicationdeadline','status','organisationname']})
+  k=j.index('await r.A.get')
+  for i in range(k-1550,k,150): print('home',j[i:i+150])
+  for m in re.finditer(r'/api/(?:public|jobs|vacanc)[\w/-]*',text):print('ref',m[0])
+  _,status,body,_=read_page(base+'api/jobs/JOB00078',cache)
+  o=json.loads(body)['data']
+  print('fields',list(o))
+  print('job',str(o)[:320])
