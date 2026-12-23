@@ -11,7 +11,9 @@ for a in s.select('script[src]'):
  print('script',code,len(b))
  text=b.decode(errors='replace')
  print('public links',sorted(set(re.findall(r'https://[a-zA-Z0-9.-]*mtn\.co\.rw[/\w.-]*',text)))[:20])
- for key in ['B=(0,','B=','static/js/','F=(0,','F=']:
-  for m in list(re.finditer(re.escape(key),text)):
-   t=text[m.start():m.start()+150]
-   if 'lazy' in t or key=='static/js/':print('chunk',t)
+ for num in ('826','42'):
+  h=re.search(r'\b'+num+r':"([a-f0-9]{8})"',text)[1]
+  _,status,js,_=read_page(base+f'static/js/{num}.{h}.chunk.js',cache)
+  print('public page',num,status,len(js))
+  j=js.decode(errors='replace')
+  for m in list(re.finditer('(?i)fetch\\(|/api/|job details|deadline|/jobs/|axios|\\.get\\(',j))[:9]:print(j[m.start()-42:m.end()+112])
