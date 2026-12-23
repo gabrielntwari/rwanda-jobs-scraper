@@ -38,3 +38,12 @@ class AdvertTests(unittest.TestCase):
         self.assertFalse(check(url))
         page.status_code=403
         self.assertIsNone(check(url))
+
+    def test_old_check_cannot_close_reused_url(self):
+        from datetime import datetime, timezone, timedelta
+        from verify_adverts import previously_confirmed
+        checked=datetime.now(timezone.utc)-timedelta(days=2)
+        row=dict(source_url='https://untalent.org/jobs/example',scraped_at=checked-timedelta(days=1))
+        checks={row['source_url']:checked}
+        self.assertTrue(previously_confirmed(row,checks))
+        self.assertFalse(previously_confirmed(dict(row,scraped_at=checked+timedelta(days=1)),checks))

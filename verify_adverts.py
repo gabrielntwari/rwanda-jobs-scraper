@@ -2,6 +2,8 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from zoneinfo import ZoneInfo
+import csv
+from pathlib import Path
 import os
 import re
 import time
@@ -33,6 +35,17 @@ def check(url):
     return None
 
 
+def previously_confirmed(row, checks):
+    """Apply a recorded closure only to a listing already seen at check time."""
+    checked = checks.get(row['source_url'])
+    seen = row['scraped_at']
+    if not checked or not seen:
+        return False
+    if not seen.tzinfo:
+        seen = seen.replace(tzinfo=ZoneInfo('UTC'))
+    return seen <= checked <= datetime.now(ZoneInfo('UTC'))
+
+
 def refresh():
     local = datetime.now(ZoneInfo('Africa/Kigali'))
     # Check closing-day adverts on every export and rotate through others.
@@ -56,7 +69,13 @@ def refresh():
         return check(url)
     with ThreadPoolExecutor(max_workers=3) as pool:
         results = dict(zip(batch, pool.map(probe, batch)))
-    closed = [r for r in candidates if results.get(r['source_url']) is True]
+    # Public-page checks from a separate run can cover boards unreachable
+    # by the hosted runner. A newer live response takes precedence.
+    with Path('registry/closure_checks.csv').open() as stream:
+        checks = {row['source_url']:datetime.fromisoformat(row['confirmed_closed_utc'])
+                  for row in csv.DictReader(stream)}
+    closed = [r for r in candidates if results.get(r['source_url']) is True
+              or (results.get(r['source_url']) is None and previously_confirmed(r,checks))]
     print('Advert checks:',len(batch),'unconfirmed:',sum(v is None for v in results.values()))
     if closed:
         with database() as cur:
