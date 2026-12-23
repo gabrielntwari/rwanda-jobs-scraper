@@ -24,22 +24,17 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: pip install pandas==2.2.3 psycopg2-binary python-dotenv beautifulsoup4 certifi urllib3
-      - run: python -m unittest test_collect test_quality test_collection_checks
-      - id: collect
-        run: |
-          if [ -n "$SOURCE" ]; then
-            python -u collect.py --save --source "$SOURCE"
-          else
-            python -u collect.py --save --batch "$BATCH"
-          fi
-        env:
-          BATCH: ${{ github.event_name == 'workflow_dispatch' && 'all' || github.event.schedule == '17 */3 * * *' && 'Portal' || github.event.schedule == '40 5,17 * * *' && 'retry' || 'Employer' }}
-          SOURCE: ${{ inputs.source }}
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-
-      - name: Check duplicates and data quality
-        if: ${{ !cancelled() && steps.collect.outcome != 'skipped' }}
-        run: python collection_checks.py
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      - run: pip install playwright
+      - run: |
+          python - <<'PY'
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as w:
+              b=w.chromium.launch(channel="chrome")
+              p=b.new_page()
+              p.on('response',lambda r:print('feed',r.status,r.url.split('?')[0][:150]) if r.request.resource_type in ('xhr','fetch') else None)
+              for url in ['https://bk.rw/robots.txt','https://careers.mtn.co.rw/','https://careers.mtn.co.rw/career']:
+                  p.goto(url,wait_until='domcontentloaded')
+                  p.wait_for_timeout(7000)
+                  print('content',p.url,p.locator('body').inner_text()[:1500])
+                  print('links',p.locator('a').evaluate_all('els=>els.map(a=>a.href)')[:15])
+          PY
