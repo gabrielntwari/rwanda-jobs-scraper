@@ -450,6 +450,30 @@ def vacancy_groups(records, direct, reconcile):
                 pd.Timestamp(stamp).date() if stamp else None)
 
     info = [signature(r) for r in records]
+    # Boards sometimes append "– EMPLOYER_CODE SITE" to a job title.
+    # Expand a short copy only when one site fits the same hiring round.
+    sites = defaultdict(set)
+    for i,(firm,title,city,end,start) in enumerate(info):
+        r = records[i]
+        if not (firm and city and end and start) or r.source in direct:
+            continue
+        match = re.fullmatch(r'(.{15,}?)\s+[-–—]\s+([A-Z]{3,10})\s+(.+)', clean(r.title))
+        if not match or not re.search(r'\(\s*'+match[2]+r'\s*\)$',clean(r.company)):
+            continue
+        site = key(match[3]).split('-')[0].strip()
+        if site not in {key(d) for d in DISTRICTS}:
+            continue
+        short = listing_title(match[1],r.company)
+        sites[firm,short,city,end,r.category].add((title,r.source,start))
+    if sites:
+        for i,(firm,title,city,end,start) in enumerate(info):
+            r = records[i]
+            choices = sites.get((firm,title,city,end,r.category),set())
+            if not start or len(choices)!=1 or r.source in direct:
+                continue
+            expanded,source,posted = next(iter(choices))
+            if source!=r.source and abs((posted-start).days)<=7:
+                info[i]=(firm,expanded,city,end,start)
     # Learn project abbreviations only from explicit expansions in the feed.
     projects = defaultdict(set)
     for firm,title,_,_,_ in info:
@@ -808,6 +832,15 @@ def closing_time(text, deadline):
         h,m,d,month,y = cutoff.groups()
         if pd.to_datetime(f'{d} {month} {y}',errors='coerce') == deadline:
             return deadline + pd.Timedelta(hours=int(h),minutes=int(m))
+    numeric = re.search(
+        r'\bdeadline\s*:\s*(?:[a-z]+,\s*)?(\d{1,2}/\d{1,2}/\d{4})\s+(?:at\s+)?'
+        r'(\d{1,2}:[0-5]\d)(?:\s*([ap])\.?m\.?)?(?!\d)',clean(text),re.I)
+    if numeric:
+        day, clock, period = numeric.groups()
+        fmt = '%d/%m/%Y %I:%M%p' if period else '%d/%m/%Y %H:%M'
+        stamp = pd.to_datetime(day+' '+clock+(period+'M' if period else ''),format=fmt,errors='coerce')
+        if pd.notna(stamp) and stamp.normalize()==deadline:
+            return stamp
     match = re.search(
         r'\b(?:deadline(?: for (?:submission|applications))?|closing date)\s*(?:is\s*)?[:\-]?\s*'
         r'(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]{3,9}),?\s+(\d{4})\s*,?\s*(?:at\s*)?'

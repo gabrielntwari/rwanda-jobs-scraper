@@ -659,3 +659,22 @@ class ProjectTitles(unittest.TestCase):
         checked=datetime.fromisoformat(data['checked'])
         self.assertTrue(cached_postings(feed,checked))
         self.assertFalse(cached_postings(feed,checked+timedelta(days=1)))
+
+class SiteSuffixTests(unittest.TestCase):
+    def test_site_and_distinct_institutions(self):
+        from quality import closing_time
+        base=dict(title='Administrative Assistant Officer',company='Kigali Multiservice Cooperative Kmc',
+                  category='Employment',district='Kigali',posted_date='2026-12-16',deadline='2026-12-28',
+                  source='board',source_url='https://board.org/1',is_active=True)
+        site=dict(base,company='Kigali Multiservice Cooperative (KMC)',source='second',
+                  source_url='https://second.org/2',posted_date='2026-12-21',
+                  title=base['title']+' – KMC KICUKIRO-ZINIA')
+        def count(*rows):
+            return len(consolidate(pd.DataFrame(rows),set()))
+        self.assertEqual(count(base,site),1)
+        self.assertEqual(count(site,base),1)
+        self.assertEqual(count(base,site,dict(site,title=base['title']+' – KMC GASABO')),3)
+        for role in ('Senior Procurement Officer','Principal Environment and Natural Resources Officer'):
+            self.assertEqual(count(dict(base,title=role+' (EACS)'),dict(site,title=role+' (LVBC)')),2)
+        for text in ('Deadline: 28/12/2026 at 5:00 PM','Deadline: Monday, 28/12/2026 17:00'):
+            self.assertEqual(closing_time(text,pd.Timestamp(base['deadline'])),pd.Timestamp('2026-12-28 17:00'))
