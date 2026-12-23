@@ -196,3 +196,24 @@ class BankRoles(unittest.TestCase):
         self.assertIn('Email HR',row['description'])
         with self.assertRaises(ValueError):
             parse(feeds['bk'],'{}')
+
+class MtnReposts(unittest.TestCase):
+    def test_links(self):
+        from collect import mtn_ads
+        url='https://www.job-rwanda.com/jobs/it/analyst-job-at-mtn-rwanda-123/'
+        search=f'<a href="{url}">Analyst job at MTN Rwanda</a>'
+        def run(year,link):
+            body=f'Jobs at: MTN Rwanda Deadline of this Job: Thursday, December 17 {year} JOB DETAILS: {link} Related Jobs https://careers.mtn.co.rw/jobs/JOB22'
+            return parse(feeds['mtn_reposts'],mtn_ads(search,lambda u,c:(u,200,body,{}),{}))
+        direct='https://careers.mtn.co.rw/jobs/JOB00071'
+        self.assertEqual(run(2020,direct),[])
+        self.assertEqual(run(2099,direct)[0]['source_url'],direct)
+        self.assertEqual(run(2099,'https://careers.mtn.co.rw/')[0]['source_url'],url)
+
+    def test_mtn_cards(self):
+        data=dict(company='Mobile Money Rwanda LTD',department='IT Department',
+                  deadline='2026-12-30',roles=[['Engineer','2H','JOB123'],['Manager','3M','']])
+        direct,board=parse(dict(feeds['mtn'],parser='mtn_cards'),data)
+        self.assertEqual(direct['source_url'],'https://careers.mtn.co.rw/jobs/JOB123')
+        self.assertTrue(board['source_url'].endswith('#:~:text=Manager'))
+        self.assertEqual(board['deadline'],'2026-12-30')

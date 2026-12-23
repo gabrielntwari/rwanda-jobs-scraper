@@ -576,7 +576,7 @@ async function directory(request) {
     const share = encodeURIComponent(canonical);
     const exp = r.experience;
     content =
-      `<nav class="apply" data-job="${esc(JSON.stringify([listingIdentity(r), r.title, r.company]))}">${link(r.source_url, "View & apply ↗")}<button disabled data-field="saved">Save</button><button disabled data-field="applied">Mark applied</button></nav><div role="status" id="planner-status"></div>` +
+      `<nav class="apply" data-job="${esc(JSON.stringify([listingIdentity(r), r.title, r.company]))}">${link(r.source_url, r.source_url.startsWith("https://careers.mtn.co.rw/#:~:text=") ? "Find on MTN ↗" : "View & apply ↗")}<button disabled data-field="saved">Save</button><button disabled data-field="applied">Mark applied</button></nav><div role="status" id="planner-status"></div>` +
       "<section><h2>Listing details</h2>" +
       Object.entries({
         "Listing type": r.category,

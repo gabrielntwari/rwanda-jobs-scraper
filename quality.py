@@ -175,7 +175,7 @@ _INDUSTRIES = {
     'International development': ['World Vision International','Spark MicroGrants','GiveDirectly','UNICEF','UNHCR','Pact','CECI','Tony Blair Institute for Global Change'],
     'Environment': ['World Resources Institute'],
     'Research & consulting': ['Laterite'],
-    'Financial services': ['Coinbase','OKX','RSSB'],
+    'Financial services': ['Mobile Money Rwanda LTD','Coinbase','OKX','RSSB'],
 }
 _INDUSTRY = {key(name):label for label,names in _INDUSTRIES.items() for name in names}
 

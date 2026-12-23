@@ -1197,7 +1197,7 @@ export default function Home() {
                               rel="noopener noreferrer"
                               href={r.source_url}
                             >
-                              {archive ? "Original source" : "View & apply"}{" "}
+                              {archive ? "Original source" : r.source_url.startsWith("https://careers.mtn.co.rw/#:~:text=") ? "Find on MTN" : "View & apply"}{" "}
                               <ArrowUpRight />
                             </a>
                           )}
