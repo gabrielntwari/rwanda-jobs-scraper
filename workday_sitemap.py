@@ -40,3 +40,17 @@ def postings(feed, data, read, cache):
                          posted=item.get('startDate',''),deadline=end.isoformat() if end else '',
                          description=BeautifulSoup(item['jobDescription'],'html.parser').get_text(' ',strip=True)))
     return jobs
+
+
+def cached_postings(feed, now):
+    """Use only recently checked, still-open metadata for this Workday site."""
+    from pathlib import Path
+    from datetime import datetime
+    path = Path(__file__).with_name('registry')/'workday_snapshot.json'
+    if not path.exists():
+        return []
+    data = json.loads(path.read_text())
+    age = now - datetime.fromisoformat(data['checked'])
+    if data['site']!=feed['url'] or not timedelta(0)<=age<timedelta(days=1):
+        return []
+    return [r for r in data['rows'] if r['deadline'] and date.fromisoformat(r['deadline'])>=now.date()]

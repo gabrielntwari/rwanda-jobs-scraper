@@ -648,3 +648,14 @@ class ProjectTitles(unittest.TestCase):
         self.assertEqual(data[0]['deadline'],'2026-12-31')
         item['canApply']=False
         self.assertEqual(postings(feed,xml,read,{}),[])
+
+    def test_workday_cache_expires(self):
+        from workday_sitemap import cached_postings
+        from datetime import datetime, timedelta
+        import json
+        from pathlib import Path
+        feed=next(f for f in records('feeds') if f['key']=='worldvision')
+        data=json.loads(Path('registry/workday_snapshot.json').read_text())
+        checked=datetime.fromisoformat(data['checked'])
+        self.assertTrue(cached_postings(feed,checked))
+        self.assertFalse(cached_postings(feed,checked+timedelta(days=1)))

@@ -644,6 +644,14 @@ def collect(feed, saving=False, policy_cache=None):
     cache = {} if policy_cache is None else policy_cache
     try:
         final, status, data, headers = read_page(url,cache)
+    except PermissionError as exc:
+        if feed['parser']=='workday_sitemap' and str(exc)=='robots 429':
+            from workday_sitemap import cached_postings
+            snapshot = cached_postings(feed,datetime.now(timezone.utc))
+            if snapshot:
+                print('::warning::Workday rate limited. Using verified metadata less than 24 hours old.')
+                return parse(feed,snapshot)
+        raise
     except (ConnectTimeoutError, ReadTimeoutError):
         # Both hosts publish the same board. Recheck the alternate host's policy.
         if feed['key'] != 'primeinsurance':
