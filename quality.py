@@ -240,7 +240,9 @@ def listing_employer(name):
         'soschildrensvillagesrwanda0': 'soschildrensvillagesrwanda',
         'nationalagriculturalexportdevelopmentboardnaeb': 'nationalagriculturalexportdevelopmentboard',
         'bankafricarwanda': 'bankafrica',
-        'worldvisioninternationalrwanda0': 'worldvisioninternationalrwanda',
+        'worldvisioninternationalrwanda0': 'worldvisioninternational',
+        'worldvisioninternationalrwanda': 'worldvisioninternational',
+        'worldvision': 'worldvisioninternational',
         'partnershealthinshutimubuzimapih': 'partnershealth',
         'partnershealthinshutimubuzima': 'partnershealth',
         'wfpworldfoodprogramme': 'worldfoodprogramme',
@@ -313,7 +315,9 @@ def listing_title(title, company):
     words = re.findall(r'[^\W_]+',key(text))
     if len(' '.join(words)) >= 35:
         words = [w for w in words if w not in ('and','the')]
-    return ' '.join(words)
+    role_key = ' '.join(words)
+    role_key = re.sub(r'\bmonitoring evaluation accountability (?:and )?learning(?: meal)?\b','meal',role_key)
+    return role_key
 
 
 # Only compare affiliated recruiting hosts for matching internship rounds.
@@ -336,7 +340,7 @@ def repeated_slug(a,b):
     return bool(len(short)>24 and re.fullmatch(re.escape(short)+r'-\d+',long))
 
 
-def resolve_reposts(records,info,direct):
+def resolve_reposts(records,info,direct,project_codes):
     """Resolve portal attributions against nearby, named adverts."""
     from collections import defaultdict
     names = defaultdict(set)
@@ -376,7 +380,7 @@ def resolve_reposts(records,info,direct):
                 proof = getattr(r,'intro','')
                 mentioned = len(company)>=7 and company in proof
                 tagged = attributed and (company in names[suffix] or slug.endswith(suffix))
-                if mentioned or tagged or (title==role and len(title)>=32 and abs((start-date).days)<=3):
+                if mentioned or tagged or (title==role and len(title)>=18 and (company,title.split()[0]) in project_codes and city==place and abs((start-date).days)<=7) or (title==role and len(title)>=32 and abs((start-date).days)<=3):
                     options.add((company,role))
         if len(options)==1:
             info[i]=(*next(iter(options)),city,end,start)
@@ -446,7 +450,38 @@ def vacancy_groups(records, direct, reconcile):
                 pd.Timestamp(stamp).date() if stamp else None)
 
     info = [signature(r) for r in records]
-    resolve_reposts(records,info,direct)
+    # Learn project abbreviations only from explicit expansions in the feed.
+    projects = defaultdict(set)
+    for firm,title,_,_,_ in info:
+        words = title.split()
+        for n in range(3,min(len(words)-1,7)):
+            if ''.join(word[0] for word in words[:n])==words[n]:
+                projects[tuple(words[:n])].add((firm,words[n]))
+    for i,(firm,title,city,end,start) in enumerate(info):
+        words = title.split()
+        for n in range(3,min(len(words),7)):
+            choices = projects.get(tuple(words[:n]),set())
+            if len(choices)!=1:
+                continue
+            owner,abbr = next(iter(choices))
+            if not owner or (firm and firm!=owner):
+                continue
+            tail = words[n+1:] if words[n]==abbr else words[n:]
+            info[i]=(firm,' '.join([abbr]+tail),city,end,start)
+            break
+    # An omitted project prefix needs a single named project with the same
+    # employer, deadline, location and role in this recruitment round.
+    prefixes = {abbr for choices in projects.values() for _,abbr in choices}
+    project_roles = defaultdict(set)
+    for firm,title,city,end,start in info:
+        first,_,role = title.partition(' ')
+        if first in prefixes and city and end and len(role)>=15:
+            project_roles[firm,role,city,end].add(title)
+    for i,(firm,title,city,end,start) in enumerate(info):
+        choices = project_roles.get((firm,title,city,end),set())
+        if len(choices)==1 and records[i].source not in direct:
+            info[i]=(firm,next(iter(choices)),city,end,start)
+    resolve_reposts(records,info,direct,{pair for choices in projects.values() if len(choices)==1 for pair in choices})
     resolved = match_title_variants(records,info,direct)
     # A repost can extend the deadline. Require independent confirmation
     # of the later date and a second notice from the original board.

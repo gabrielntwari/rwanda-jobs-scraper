@@ -168,7 +168,8 @@ def parse(feed, data):
         for row in rows.values():
             row['is_remote']=True
         empty = True
-    elif kind == 'rightseat':
+    elif kind in ('rightseat','workday_sitemap'):
+        empty = kind=='workday_sitemap'
         for row in data:
             add(**row)
     elif kind == 'greenhouse':
@@ -651,6 +652,9 @@ def collect(feed, saving=False, policy_cache=None):
     if status != 200:
         raise PermissionError(f'HTTP {status}')
     feed = dict(feed,url=final)
+    if feed['parser']=='workday_sitemap':
+        from workday_sitemap import postings
+        return parse(feed,postings(feed,data,read_page,cache))
     if feed['parser']=='icims':
         combined = {}
         for page in range(30):

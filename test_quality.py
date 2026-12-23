@@ -607,3 +607,44 @@ class UntalentArchiveTests(unittest.TestCase):
             self.assertEqual([r['source_url'] for r in collect(feed)],['https://untalent.org/jobs/open'])
             self.assertEqual(read.call_count,1)
         self.assertEqual(parse(feed,card.replace('deadline">','deadline">Deadline passed')),[])
+
+class ProjectTitles(unittest.TestCase):
+    def test_project_and_function_abbreviations(self):
+        rows=[]
+        for i,(title,company,source) in enumerate([
+            ('Every Child Belongs (ECB) MEAL Specialist','World Vision','board'),
+            ('ECB – Monitoring, Evaluation, Accountability and Learning Specialist','World Vision','board'),
+            ('Every Child Belongs(ECB) MEAL Specialist','World Vision International Rwanda','portal'),
+            ('ECB - MEAL Specialist','WVI - World Vision International','untalent'),
+            ('Every Child Belongs Meal Specialist','','jobrwanda'),
+            ('ECB - MEAL Specialist','World Vision International','worldvision'),
+            ('ECB Senior Program Manager','World Vision','board'),
+            ('ECB MEAL Specialist','Other firm','third'),
+        ]):
+            rows.append(dict(title=title,company=company,source=source,source_url=f'https://example.org/{i}',
+                             district='Kigali',posted_date='2026-12-17',category='Employment',is_active=True,
+                             deadline=None if source in ('jobrwanda','untalent') else '2026-12-31'))
+        for data in (rows,rows[::-1]):
+            view=consolidate(pd.DataFrame(data),{'worldvision'})
+            self.assertEqual(len(view),3)
+            self.assertEqual(len(view[view.source=='worldvision'].iloc[0].also_listed),5)
+        another=dict(rows[5],source_url='https://example.org/another')
+        self.assertEqual(len(consolidate(pd.DataFrame([rows[5],another]),{'worldvision'})),2)
+
+    def test_workday_sitemap(self):
+        from workday_sitemap import postings
+        import json
+        feed=next(f for f in records('feeds') if f['key']=='worldvision')
+        slug='Specialist_JR100'
+        url=feed['url'].rsplit('/',1)[0]+'/job/Kigali-Rwanda/'+slug
+        xml=f'<urlset><url><loc>{url}</loc></url></urlset>'
+        item=dict(title='Specialist',posted=True,canApply=True,jobPostingId=slug,
+                  jobPostingSiteId='WorldVisionInternational',location='Kigali, Rwanda',
+                  jobDescription='Job',startDate='2026-12-16',endDate='2027-01-01')
+        def read(path,cache):
+            return path,200,json.dumps(dict(jobPostingInfo=item)),{}
+        data=parse(feed,postings(feed,xml,read,{}))
+        self.assertEqual(data[0]['source_url'],url)
+        self.assertEqual(data[0]['deadline'],'2026-12-31')
+        item['canApply']=False
+        self.assertEqual(postings(feed,xml,read,{}),[])
