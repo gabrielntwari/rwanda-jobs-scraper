@@ -85,7 +85,30 @@ def parse(feed, data):
         if remote:
             rows[key].update(is_remote=True,country='',eligibility_reason=location)
 
-    if kind=='teamtailor':
+    if kind=='bk_roles':
+        from zoneinfo import ZoneInfo
+        today = datetime.now(ZoneInfo('Africa/Kigali')).date()
+        payload = json.loads(data)
+        roles = payload.get('data')
+        if not isinstance(roles,list) or payload.get('meta',{}).get('pagination',{}).get('total',len(roles)) != len(roles):
+            raise ValueError('Incomplete BK vacancies')
+        empty = True
+        for role in roles:
+            info = role.get('attributes') or {}
+            details = info.get('jobDetails') or {}
+            title = (info.get('position') or '').strip()
+            deadline = pd.to_datetime(details.get('applicationDeadline'),errors='coerce')
+            if not title or pd.isna(deadline):
+                raise ValueError('Check BK position and deadline')
+            if deadline.date() < today:
+                continue
+            empty = False
+            purpose = (info.get('jobPurpose') or {}).get('purpose') or ''
+            instructions = details.get('howToApply') or ''
+            # BK opens descriptions in-place and provides email instructions.
+            add(title,'#:~:text='+quote(title,safe=''),posted=info.get('publishedAt'),
+                deadline=deadline.date().isoformat(),description=(instructions+' '+purpose).strip())
+    elif kind=='teamtailor':
         from xml.etree import ElementTree as ET
         channel = ET.fromstring(data).find('channel')
         if channel is None or channel.findtext('title','').strip() != 'Keyrus Group':
@@ -642,6 +665,11 @@ def collect(feed, saving=False, policy_cache=None):
                 completed = {r[0] for r in db.cursor.fetchall()}
         return parse(feed,collect_board(url,completed))
     cache = {} if policy_cache is None else policy_cache
+    if feed['parser']=='bk_roles':
+        _, status, data, _ = read_page('https://bk.rw/api/about-careers-open-roles?locale=en&populate=*',cache)
+        if status != 200:
+            raise PermissionError(f'HTTP {status}')
+        return parse(feed,data)
     try:
         final, status, data, headers = read_page(url,cache)
     except PermissionError as exc:

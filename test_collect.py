@@ -31,7 +31,7 @@ class TestCollection(unittest.TestCase):
 
     def test_structured(self):
         page = '<script type="application/ld+json">{"@graph":[{"@type":"JobPosting","title":"Auditor","url":"/jobs/1","jobLocation":{"addressCountry":"RW"}}]}</script>'
-        self.assertEqual(parse(feeds['bk'],page)[0]['title'],'Auditor')
+        self.assertEqual(parse(feeds['bnr'],page)[0]['title'],'Auditor')
 
     def test_portal(self):
         page = '<div class="job"><a href="/jobs/detail/1">Officer</a><a href="/organizations/A">Agency</a> Kigali Closes 2 Jan 2027</div>'
@@ -183,3 +183,16 @@ class AkaziKoseTests(unittest.TestCase):
         self.assertEqual(read(card.replace('BURERA','Nairobi')),[])
         with self.assertRaises(ValueError):
             read(card.replace('/advert/','https://example.org/advert/'))
+
+class BankRoles(unittest.TestCase):
+    def test_deadlines(self):
+        role = dict(position='Loan Officer',jobDetails=dict(applicationDeadline='February 26, 2025',howToApply='Email HR'))
+        data = lambda: json.dumps(dict(data=[dict(attributes=role)]))
+        self.assertEqual(parse(feeds['bk'],data()),[])
+        role['jobDetails']['applicationDeadline']='February 26, 2099'
+        row, = parse(feeds['bk'],data())
+        self.assertEqual(row['deadline'],'2099-02-26')
+        self.assertIn('Loan%20Officer',row['source_url'])
+        self.assertIn('Email HR',row['description'])
+        with self.assertRaises(ValueError):
+            parse(feeds['bk'],'{}')

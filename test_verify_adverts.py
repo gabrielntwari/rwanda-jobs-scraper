@@ -49,3 +49,15 @@ class AdvertTests(unittest.TestCase):
         checks={row['source_url']:checked}
         self.assertTrue(previously_confirmed(row,checks))
         self.assertFalse(previously_confirmed(dict(row,scraped_at=checked+timedelta(days=1)),checks))
+
+class RepostTests(unittest.TestCase):
+    @patch('verify_adverts.requests.get')
+    def test_mtn(self,get):
+        page=get.return_value
+        page.headers={'Content-Type':'text/html'}
+        page.status_code=200
+        url='https://www.job-rwanda.com/jobs/it/security-job-at-mtn-rwanda-123/'
+        page.content=b'Jobs at: MTN Rwanda Deadline of this Job: Thursday, December 17 2020'
+        self.assertTrue(check(url))
+        page.content=b'JOB DETAILS: Other '+page.content
+        self.assertIsNone(check(url))

@@ -84,7 +84,12 @@ def permitted(url, cache=None):
             cache[root] = code, data, headers
     if code in (404, 410):
         return 1
-    if code != 200 or b'<html' in data[:500].lower():
+    # BK renders a Next.js locale placeholder for the missing robots file.
+    # Continue parsing any directives below, and reject all other HTML.
+    placeholder = (root == 'https://bk.rw/robots.txt' and
+                   data.startswith(b'<!DOCTYPE html><html lang="robots.txt"') and
+                   b'/_next/static/' in data and b'user-agent:' not in data.lower())
+    if code != 200 or (not placeholder and b'<html' in data[:500].lower()):
         raise PermissionError(f'robots {code}')
     rules = RobotFileParser(root)
     rules.parse(data.decode('utf8','replace').splitlines())

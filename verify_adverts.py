@@ -8,21 +8,37 @@ import os
 import re
 import time
 import requests
+from bs4 import BeautifulSoup
 
 from mail_db import database
 from untalent_board import BOARD, board_status
 
 JOB = re.compile(r'https://(?:www\.)?jobinrwanda\.com/(?:index\.php/)?job/[\w%-]+/?')
 UN_JOB = re.compile(r'https://untalent\.org/jobs/[\w%-]+/?')
+MTN_REPOST = re.compile(r'https://www\.job-rwanda\.com/jobs/[\w-]+/[\w-]+-job-at-mtn-rwanda-\d+/?')
 CLOSED = re.compile(r'>\s*The advert you are trying to view has expired\.\s*<', re.I)
 
 
 def check(url):
-    if not (JOB.fullmatch(url) or UN_JOB.fullmatch(url)):
+    if not (JOB.fullmatch(url) or UN_JOB.fullmatch(url) or MTN_REPOST.fullmatch(url)):
         return None
     try:
         response = requests.get(url, timeout=(4, 8), allow_redirects=False)
         if response.status_code in (200,403) and 'text/html' in response.headers.get('Content-Type', ''):
+            if MTN_REPOST.fullmatch(url):
+                if response.status_code != 200:
+                    return None
+                text = ' '.join(BeautifulSoup(response.content,'html.parser').stripped_strings)
+                # Related vacancies below the description have their own dates.
+                header = re.split(r'JOB DETAILS|Related Jobs',text,1,flags=re.I)[0]
+                match = re.search(r'Jobs at:\s*MTN Rwanda\s+Deadline of this Job:\s*(?:\w+, )?(\w+ \d{1,2},? \d{4})',header,re.I)
+                if not match:
+                    return None
+                try:
+                    end = datetime.strptime(match[1].replace(',',''),'%B %d %Y').date()
+                except ValueError:
+                    return None
+                return end < datetime.now(ZoneInfo('Africa/Kigali')).date()
             if UN_JOB.fullmatch(url):
                 if response.status_code!=200:
                     return None
@@ -54,12 +70,13 @@ def refresh():
     # Check closing-day adverts on every export and rotate through others.
     with database() as cur:
         cur.execute("""SELECT id, source_url, deadline, scraped_at FROM jobs
-            WHERE source IN ('jobinrwanda','untalent') AND is_active
+            WHERE source IN ('jobinrwanda','untalent','jobrwanda') AND is_active
             AND (deadline >= %s OR (deadline IS NULL AND scraped_at >= now()-interval '32 days'))
             ORDER BY deadline NULLS LAST""", (local.date(),))
-        candidates = [r for r in cur if JOB.fullmatch(r['source_url'] or '') or UN_JOB.fullmatch(r['source_url'] or '')]
+        candidates = [r for r in cur if JOB.fullmatch(r['source_url'] or '') or UN_JOB.fullmatch(r['source_url'] or '') or MTN_REPOST.fullmatch(r['source_url'] or '')]
     urls = list(dict.fromkeys(r['source_url'] for r in candidates))
     urgent = [r['source_url'] for r in candidates if str(r['deadline'])[:10] == local.date().isoformat()]
+    urgent.extend(u for u in urls if MTN_REPOST.fullmatch(u))
     batch = list(dict.fromkeys(urgent + urls[local.hour % 12::12]))[:36]
     manual = os.environ.get('FULL_ADVERT_CHECK') == '1'
     if manual:
@@ -96,7 +113,7 @@ def refresh():
     if closed:
         with database() as cur:
             for r in closed:
-                cur.execute("""UPDATE jobs SET is_active=FALSE WHERE source IN ('jobinrwanda','untalent')
+                cur.execute("""UPDATE jobs SET is_active=FALSE WHERE source IN ('jobinrwanda','untalent','jobrwanda')
                     AND is_active AND id=%(id)s AND source_url=%(source_url)s
                     AND scraped_at IS NOT DISTINCT FROM %(scraped_at)s
                     AND deadline IS NOT DISTINCT FROM %(deadline)s""", r)

@@ -9,8 +9,8 @@ unjobnet,UNjobnet,Portal,unjobnet,https://www.unjobnet.org/countries/rwanda
 jobrwanda,Job Rwanda,Portal,jobrwanda,https://www.job-rwanda.com/
 rssb,Rwanda Social Security Board,Employer,rssb,https://www.rssb.rw/career
 reg,Rwanda Energy Group,Employer,reg,https://www.reg.rw/jobs/current
-bk,Bank of Kigali,Employer,structured,https://www.bk.rw/careers
-mtn,MTN Rwanda,Employer,structured,https://careers.mtn.co.rw/career
+bk,Bank of Kigali,Employer,bk_roles,https://bk.rw/support-and-updates/careers
+mtn,MTN Rwanda,Employer,structured,https://careers.mtn.co.rw/
 wasac,WASAC,Employer,wasac,https://www.wasac.rw/en/public-information/jobs/vacancies
 bnr,National Bank of Rwanda,Employer,structured,https://www.bnr.rw/
 rra,Rwanda Revenue Authority,Employer,structured,https://www.rra.gov.rw/abo-turibo/amatangazo-y-akazi
