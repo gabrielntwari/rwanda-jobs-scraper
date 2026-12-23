@@ -131,6 +131,7 @@ export default function Home() {
     [limit, show] = useState(24),
     [refresh, retry] = useState(0),
     [sort, order] = useState("Closing soon");
+  const manualRefresh = useRef(false);
   const [expanded, expand] = useState(false);
   const {
     account,
@@ -278,13 +279,13 @@ export default function Home() {
     try {
       for (const k of ["insights", "sources", "archive"])
         localStorage.removeItem("rw2:feed4:" + k);
-      const old = page === "jobs" && localStorage.getItem(key);
-      if (old) {
-        setFeed(JSON.parse(old));
-        setStatus("Refreshing…");
-      }
     } catch {}
-    fetch("./api/" + page, { signal: ctrl.signal })
+    const force = page === "jobs" && manualRefresh.current;
+    manualRefresh.current = false;
+    fetch("./api/" + page + (force ? "?refresh=1" : ""), {
+      signal: ctrl.signal,
+      cache: "no-store",
+    })
       .then((r) => {
         if (!r.ok) {
           if (page !== "jobs") setFeed(undefined);
@@ -301,10 +302,26 @@ export default function Home() {
         } catch {}
       })
       .catch(() => {
-        if (!ctrl.signal.aborted) setStatus("Update unavailable");
+        if (ctrl.signal.aborted) return;
+        setStatus("Update unavailable");
+        if (page === "jobs") {
+          try {
+            const saved = JSON.parse(localStorage.getItem(key) || "null");
+            if (Array.isArray(saved?.rows) && saved.updated) {
+              setFeed(current => current && current.updated > saved.updated ? current : saved);
+              setStatus("Update unavailable · Showing saved listings");
+            }
+          } catch {}
+        }
       });
-    const timer = setInterval(() => retry((v) => v + 1), 300000);
+    const reload = () => {
+      if (page === "jobs" && document.visibilityState === "visible")
+        retry(v => v + 1);
+    };
+    document.addEventListener("visibilitychange", reload);
+    const timer = setInterval(() => retry((v) => v + 1), page === "jobs" ? 60000 : 300000);
     return () => {
+      document.removeEventListener("visibilitychange", reload);
       ctrl.abort();
       clearInterval(timer);
     };
@@ -995,7 +1012,7 @@ export default function Home() {
                       new Date(feed.updated * 1000).toLocaleString()
                     : "Refresh"
                 }
-                onClick={() => retry(refresh + 1)}
+                onClick={() => { manualRefresh.current = true; retry(v => v + 1); }}
               >
                 <RefreshCw />
               </button>

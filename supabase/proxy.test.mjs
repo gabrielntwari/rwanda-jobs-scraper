@@ -264,3 +264,23 @@ test("reports require a private account response and never use the shared cache"
   }
  }
 });
+
+test("manual jobs refresh replaces a stale edge copy and uses a bounded upstream URL", async t => {
+  const old = globalThis.caches;
+  t.after(() => { globalThis.caches = old; });
+  let cached = new Response("old");
+  globalThis.caches = { default: {
+    match: async () => cached.clone(),
+    put: async (_, value) => { cached = value; },
+  }};
+  const read = query => worker.fetch(new Request("https://rwandajobs.pages.dev/api/jobs"+query), {}, {waitUntil() {}});
+  t.mock.method(globalThis,"fetch",async url => {
+    assert.match(url,/jobs\.json\?minute=\d+$/);
+    return new Response("fresh");
+  });
+  assert.equal(await (await read("")).text(),"old");
+  const fresh = await read("?refresh=1&ignored=abc");
+  assert.equal(await fresh.text(),"fresh");
+  assert.match(fresh.headers.get("cache-control"),/max-age=0/);
+  assert.equal(await (await read("")).text(),"fresh");
+});

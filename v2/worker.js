@@ -712,11 +712,13 @@ export default {
       url.search = "?report=" + route[1];
       return account(request, url);
     }
-    const key = new URL(pathname + "?version=3", url).href;
+    // Keep upstream cache keys bounded and independent of user query strings.
+    const minute = Math.floor(Date.now() / 60000);
+    const key = new URL(pathname + "?feed=" + minute, url).href;
     const cache = caches.default;
-    const hit = await cache.match(key);
+    const hit = url.searchParams.get("refresh") === "1" ? null : await cache.match(key);
     if (hit) return hit;
-    const upstream = await fetch(feeds + route[1] + ".json", {
+    const upstream = await fetch(feeds + route[1] + ".json?minute=" + minute, {
       redirect: "manual",
     });
     if (
@@ -730,7 +732,7 @@ export default {
     const response = new Response(upstream.body, {
       headers: {
         "Content-Type": "application/json; charset=utf-8",
-        "Cache-Control": "public, max-age=300",
+        "Cache-Control": "public, max-age=0, s-maxage=60, must-revalidate",
         "X-RwandaJobs-Backend": "cloudflare-feeds-v2",
         "X-Content-Type-Options": "nosniff",
       },
