@@ -148,6 +148,8 @@ def standardize(frame):
     df.loc[mistaken,'category'] = 'Employment'
     df.loc[df.title.str.fullmatch('principal examiners',case=False) &
            df.company.str.match(r'(?i)^icpar\b'),'category'] = 'Employment'
+    if 'source' in df:
+        df.loc[df.source.eq('mifotra') & df.category.isin(['Tender','Other / review']),'category'] = 'Employment'
     tenders = df.category.eq('Tender')
     df.loc[tenders, 'education_level'] = ''
     df.loc[tenders, "employment_type"] = ""
@@ -763,6 +765,10 @@ def consolidate(frame, direct, *, reconcile=True):
 def reviewed(frame, employers):
     """Build the public view from newest-first records without editing raw data."""
     df = standardize(frame)
+    if 'source_job_id' in df:
+        from scrapers.mifotra_profiles import profile_url
+        portal = df.source.eq('mifotra') & df.source_job_id.astype(str).str.fullmatch(r'[0-9]{10}')
+        df.loc[portal,'source_url'] = df.loc[portal,'source_job_id'].map(profile_url)
     urls = df.source_url.map(identity)
     # Only borrow evidence from a matching listing. Never infer a company from a portal name.
     for field, other in [('company','title'), ('title','company')]:

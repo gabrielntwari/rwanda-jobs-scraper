@@ -24,3 +24,20 @@ class PublicProfiles(unittest.TestCase):
         self.assertEqual(public_service_function('Documentation and Archieves officer'),'Records & Archives')
         self.assertEqual(public_service_function('Land Registration Officer'),'Land administration')
         self.assertEqual(public_service_function('Veterinary Laboratory Technician'),'Veterinary services')
+
+    def test_profile_links_for_existing_cards(self):
+        import base64,json,pandas as pd
+        from urllib.parse import parse_qs,urlsplit
+        from quality import reviewed
+        from scrapers.mifotra_profiles import profile_url
+        root='https://recruitment.mifotra.gov.rw'
+        base=dict(title='Storekeepers',company='RAB',source_url=root,source='mifotra',
+                  employment_type='',sector='',district='',education_level='',deadline='2026-12-24',
+                  posted_date='2026-12-16',is_active=True,experience_years='0')
+        ids=['2612000181','2612000041']
+        out=reviewed(pd.DataFrame([dict(base,source_job_id=i) for i in ids]),{})
+        self.assertEqual(out.category.tolist(),['Employment','Employment'])
+        for url,i in zip(out.source_url,ids):
+            self.assertEqual(json.loads(base64.b64decode(parse_qs(urlsplit(url).query)['q'][0])),{'id':i})
+        self.assertEqual(profile_url('3.VI'),root)
+        self.assertEqual(profile_url(None),root)

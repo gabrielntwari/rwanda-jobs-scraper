@@ -14,7 +14,7 @@ from typing import List, Dict
 
 import pandas as pd
 from schema import enforce
-from mifotra_profiles import required_years, unpack
+from mifotra_profiles import required_years, unpack, profile_url
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
@@ -214,7 +214,7 @@ class MifotraScraper:
                 'deadline': job.get('deadline', ''),
                 'scraped_at': datetime.now(timezone.utc).isoformat(),
                 'source': self.SOURCE,
-                'source_url': BASE_URL,
+                'source_url': profile_url(job.get('advert_id')),
                 'source_job_id': job.get('advert_id', job.get('level', '')),
                 'job_level': job.get('level', ''),
                 'is_active': True,

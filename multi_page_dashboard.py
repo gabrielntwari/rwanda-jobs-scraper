@@ -80,7 +80,7 @@ def _load_jobs_from_db():
         id, title, company, source, sector, district, location_raw,
         employment_type, job_level, experience_years, education_level,
         salary_disclosed, salary_min, salary_max, currency,
-        posted_date, deadline, scraped_at, is_active, source_url, left(description,1200) || ' ' || right(description,5000) AS evidence,
+        posted_date, deadline, scraped_at, is_active, source_url, source_job_id, left(description,1200) || ' ' || right(description,5000) AS evidence,
         ARRAY(SELECT DISTINCT lower(m[1]) FROM regexp_matches(
             concat_ws(' ', title, description),
             '\m(python|sql|excel|power bi|tableau|java|javascript|stata|spss|quickbooks|autocad|gis|machine learning|data analysis|project management|financial reporting|monitoring and evaluation)\M',

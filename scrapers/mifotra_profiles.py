@@ -32,3 +32,15 @@ def required_years(statement, qualifications):
     if len(years)==1:
         return str(years[0])
     return ' or '.join(map(str,years))+' years by qualification'
+
+
+def profile_url(advert_id):
+    """MIFOTRA's public profile selector expects a string advertisement ID."""
+    import base64
+    from urllib.parse import urlencode
+    root = 'https://recruitment.mifotra.gov.rw'
+    value = str(advert_id).strip()
+    if not re.fullmatch(r'[0-9]{10}', value):
+        return root
+    payload = json.dumps({'id':value}, separators=(',',':')).encode()
+    return root+'/?'+urlencode({'q':base64.b64encode(payload).decode('ascii')})
