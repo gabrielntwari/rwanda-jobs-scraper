@@ -572,3 +572,18 @@ class RepostEvidence(unittest.TestCase):
         self.assertEqual(len(self.merge(a,b|dict(evidence='unrelated'))),2)
         self.assertEqual(len(self.merge(dict(title='People and Culture Manager'),
             dict(title='People and Culture Admin & HRIS Officer'))),2)
+
+    def test_shortened_and_dual_grade_board_titles(self):
+        official=dict(source='official',title='Rwanda Investigations Specialist [Fixed-Term]')
+        copies=[dict(source='jobrwanda',title='Investigations Specialist',deadline=None),
+                dict(source='jobrwanda',title=official['title'],deadline=None),
+                dict(source='news',title='Rwanda Investigations Specialist',deadline=None),
+                dict(source='network',title='Rwanda Investigations Specialist/Senior Specialist [Fixed-Term]',district='')]
+        for items in ([official,*copies],[*copies[::-1],official]):
+            result=self.merge(*items)
+            self.assertEqual(result.source.tolist(),['official'])
+            self.assertEqual(len(result.iloc[0].also_listed),4)
+        for change in (dict(title='Senior Investigations Specialist'),dict(district='Huye'),
+                       dict(company='Another Company'),dict(deadline='2027-01-30')):
+            self.assertEqual(len(self.merge(official,copies[0]|change)),2)
+        self.assertEqual(len(self.merge(official,official,copies[0])),3)

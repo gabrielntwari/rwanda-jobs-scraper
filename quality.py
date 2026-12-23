@@ -382,6 +382,50 @@ def resolve_reposts(records,info,direct):
             info[i]=(*next(iter(options)),city,end,start)
 
 
+def match_title_variants(records, info, direct):
+    """Resolve shortened board titles only against a unique dated vacancy."""
+    from collections import defaultdict
+    def core(title):
+        title = title.removeprefix('rwanda ').removesuffix(' fixed term')
+        # A dual-grade advert may repeat the role after a slash.
+        return re.sub(r'\b(specialist|associate|analyst|officer|manager) senior \1$',r'\1',title)
+
+    def active(i):
+        return pd.notna(records[i].is_active) and records[i].is_active
+
+    groups = defaultdict(list)
+    for i,(firm,title,_,_,_) in enumerate(info):
+        role = core(title)
+        if active(i) and len(firm)>=5 and len(role)>=15 and len(role.split())>=2:
+            groups[firm,role,records[i].category].append(i)
+    resolved = {}
+    for ids in groups.values():
+        dated = [i for i in ids if info[i][3]]
+        official = [i for i in ids if records[i].source in direct]
+        anchors = official or dated
+        if len(anchors)!=1 or anchors[0] not in dated:
+            continue
+        anchor = anchors[0]
+        firm,title,place,due,posted = info[anchor]
+        for i in ids:
+            _,variant,city,end,start = info[i]
+            if i==anchor or (city and place and city!=place) or not start or start>due:
+                continue
+            if end and end!=due:
+                continue
+            if not end and (not posted or abs((start-posted).days)>14 or not city or city!=place):
+                continue
+            if variant!=title:
+                if not official and records[i].source==records[anchor].source:
+                    continue
+                if ' senior ' in ' '+variant+' ' and ' senior ' not in ' '+title+' ':
+                    if not (official and end==due and '/' in records[i].title):
+                        continue
+                info[i]=(firm,title,city,end,start)
+                resolved[i]=anchor
+    return resolved
+
+
 def vacancy_groups(records, direct, reconcile):
     """Index role signatures, seed official requisitions, then attach unique copies."""
     from collections import defaultdict
@@ -403,6 +447,7 @@ def vacancy_groups(records, direct, reconcile):
 
     info = [signature(r) for r in records]
     resolve_reposts(records,info,direct)
+    resolved = match_title_variants(records,info,direct)
     # A repost can extend the deadline. Require independent confirmation
     # of the later date and a second notice from the original board.
     rounds = defaultdict(lambda: defaultdict(set))
@@ -450,6 +495,8 @@ def vacancy_groups(records, direct, reconcile):
         cats = {a.category,b.category}
         # Every member has to match the official row first. Once that
         # succeeds, board copies can differ in host label and metadata.
+        if anchored and same and not official and close and local and (i in resolved or j in resolved):
+            return firm==other and not (dated and end!=due) and key(a.title)!=key(b.title)
         if anchored and not official and not same:
             return close and (not dated or abs((end-due).days)<=1)
         if firm!=other:
