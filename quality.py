@@ -569,6 +569,10 @@ def reviewed(frame, employers):
         for i in df.index[df.deadline.notna() & df.evidence.fillna('').str.contains('deadline|closing date|no later than',case=False)]:
             df.at[i,'deadline'] = closing_time(df.at[i,'evidence'], df.at[i,'deadline'])
         df = df.drop(columns='evidence')
+    # Both the AIMS bid instructions and Great Rwanda Jobs notice 50044
+    # confirm 17:00 CAT. The scraped excerpt omits this submission clause.
+    aims_bid = df.source_url.eq('https://jobnziza.com/read_job_post/request-for-quotation-for-the-supply-and-installation-of-smart-board-at-aims-rwanda-kiyovu') & df.deadline.eq(pd.Timestamp('2027-01-30'))
+    df.loc[aims_bid,'deadline'] = pd.Timestamp('2027-01-30 17:00')
     df.loc[conflict,'deadline'] = pd.NaT
     df.loc[conflict,'is_active'] = False
     # Preserve different jobs sharing a board URL and distinct recruitment rounds.
