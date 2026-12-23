@@ -11,5 +11,7 @@ for a in s.select('script[src]'):
  print('script',code,len(b))
  text=b.decode(errors='replace')
  print('public links',sorted(set(re.findall(r'https://[a-zA-Z0-9.-]*mtn\.co\.rw[/\w.-]*',text)))[:20])
- for m in list(re.finditer(r'(?i)job details|/vacanc|/job[s/]|/career|/published|/openings|joblist|jobposting',text))[:32]:
-  print('match',text[m.start()-52:m.end()+66])
+ for key in ['B=(0,','B=','static/js/','F=(0,','F=']:
+  for m in list(re.finditer(re.escape(key),text)):
+   t=text[m.start():m.start()+150]
+   if 'lazy' in t or key=='static/js/':print('chunk',t)
