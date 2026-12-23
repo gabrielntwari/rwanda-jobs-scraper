@@ -215,3 +215,13 @@ class MtnOfficial(unittest.TestCase):
             read(dict(job,jobId='../bad'))
         with self.assertRaises(ValueError):
             parse(feeds['mtn'],'{}')
+
+    def test_mtn_requirements(self):
+        from collect import mtn_experience
+        from quality import industry,job_function
+        self.assertEqual(industry('Mobile Money Rwanda LTD'),'Financial services')
+        self.assertEqual(job_function('Engineer, Software Development'),'Software Engineering')
+        self.assertEqual(job_function('Manager, IT Service Management'),'IT')
+        self.assertEqual(mtn_experience("7+ years' IT operations or infrastructure experience, with 3+ years in a leadership role."),'7+')
+        self.assertEqual(mtn_experience("5+ years’ professional software development experience."),'5+')
+        self.assertEqual(mtn_experience('Experience in 24/7 operations.'),'')

@@ -177,7 +177,7 @@ _INDUSTRIES = {
     'Research & consulting': ['Laterite'],
     'Financial services': ['Mobile Money Rwanda LTD','Coinbase','OKX','RSSB'],
 }
-_INDUSTRY = {key(name):label for label,names in _INDUSTRIES.items() for name in names}
+
 
 
 def employer_key(company):
@@ -185,6 +185,9 @@ def employer_key(company):
     text = re.sub(r'^(?:WVI|WRI|CHAI|UNICEF|UNHCR|WCS)\s*[-–]\s*','',text)
     text = re.sub(r'\s+(?:ltd\.?|plc|limited)$','',text,flags=re.I)
     return key(EMP.get(key(text),text))
+
+
+_INDUSTRY = {employer_key(name):label for label,names in _INDUSTRIES.items() for name in names}
 
 
 def industry(company):
@@ -208,8 +211,8 @@ def job_function(title):
         ('Cybersecurity',r'(?:data|information|cyber|network|cloud|application) security|cybersecurity'),
         ('Data Engineering',r'data (?:and )?integration|data engineer(?:s|ing)?|analytics engineering|data platform'),
         ('Data Science & Analytics',r'data (?:audit|science|scientist|analyst|analytics|steward|governance|and reporting|quality|officer|management)|machine learning|statistician|business intelligence'),
-        ('Software Engineering',r'(?:software|frontend|backend|full.stack) (?:engineer(?:ing)?|developer)|web developer'),
-        ('IT',r'networks? technician|systems administrator|IT support'),
+        ('Software Engineering',r'software development|(?:software|frontend|backend|full.stack) (?:engineer(?:ing)?|developer)|web developer'),
+        ('IT',r'IT service management|networks? technician|systems administrator|IT support'),
         ('Risk & Compliance',r'compliance|investigations specialist|risk manager'),
         ('Finance',r'accounts receivable[s]?|accountancy|bookkeeper'),
         ('Administration',r'administration|administrative|office assistant'),
@@ -806,6 +809,10 @@ def reviewed(frame, employers):
     enrich_details(df)
     df['industry'] = df.company.map(industry)
     df['job_function'] = df.title.map(job_function).where(df.category.ne('Tender'),'')
+    mtn_it = df.source.eq('mtn') & df.category.ne('Tender')
+    df.loc[mtn_it & df.title.str.contains(r'(?i)\btesting and quality assurance\b',na=False),'job_function'] = 'Software Testing & QA'
+    if 'sector' in df:
+        df.loc[mtn_it & df.sector.eq('IT') & df.job_function.eq(''),'job_function'] = 'IT'
     public = df.source.eq('mifotra')
     df.loc[public,'job_function'] = df.loc[public,'title'].map(public_service_function)
     conflict = df.deadline.dt.normalize() < df.posted_date.dt.normalize()

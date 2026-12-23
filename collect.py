@@ -45,6 +45,14 @@ def postings(value):
             yield from postings(value.get(k))
 
 
+def mtn_experience(text):
+    # The opening requirement is the total. Later clauses can specify leadership.
+    match = re.match(r"^\s*(\d{1,2})\s*\+\s*years?['’]?\s+(?:[\w/-]+\s+){0,12}experience\b",text,re.I)
+    if match and 0 < int(match[1]) <= 50:
+        return match[1]+'+'
+    return experience(text)
+
+
 def parse(feed, data):
     url, kind = feed['url'], feed['parser']
     host = urlsplit(url).hostname
@@ -116,7 +124,7 @@ def parse(feed, data):
                 posted=start.astimezone(kigali).date().isoformat(),
                 deadline=end.astimezone(kigali).date().isoformat(),description='\n'.join(parts))
             row = rows[hashlib.sha256(link.encode()).hexdigest()[:32]]
-            row.update(source_job_id=ident,experience_years=experience(parts[1]),
+            row.update(source_job_id=ident,experience_years=mtn_experience(parts[1]),
                        job_level=job.get('jobLevel') or '',employment_type=job.get('jobType') or '',
                        sector='IT' if parts[0]=='IT Department' else '')
     elif kind=='bk_roles':
