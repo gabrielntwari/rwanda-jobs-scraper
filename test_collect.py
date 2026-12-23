@@ -210,10 +210,20 @@ class MtnReposts(unittest.TestCase):
         self.assertEqual(run(2099,direct)[0]['source_url'],direct)
         self.assertEqual(run(2099,'https://careers.mtn.co.rw/')[0]['source_url'],url)
 
-    def test_mtn_cards(self):
-        data=dict(company='Mobile Money Rwanda LTD',department='IT Department',
-                  deadline='2026-12-30',roles=[['Engineer','2H','JOB123'],['Manager','3M','']])
-        direct,board=parse(dict(feeds['mtn'],parser='mtn_cards'),data)
-        self.assertEqual(direct['source_url'],'https://careers.mtn.co.rw/jobs/JOB123')
-        self.assertTrue(board['source_url'].endswith('#:~:text=Manager'))
-        self.assertEqual(board['deadline'],'2026-12-30')
+    def test_mtn_live(self):
+        job=dict(jobId='JOB123',positionTitle='Engineer',organisationName='Example',
+                 applicationStartDate='2020-01-01T22:00:00Z',applicationDeadline='2099-01-03T21:59:59Z',
+                 audience='public',isActive=True,experience='<p>3 years of experience</p>')
+        def read(*jobs):
+            return parse(feeds['mtn'],json.dumps(dict(data=jobs)))
+        row,=read(job,job)
+        self.assertEqual(row['posted_date'],'2020-01-02')
+        self.assertEqual(row['source_url'],'https://careers.mtn.co.rw/jobs/JOB123')
+        self.assertEqual(row['experience_years'],'3')
+        for change in [dict(audience='internal'),dict(isActive=False),dict(acceptingApplications=False),
+                       dict(applicationDeadline='2021-02-01'),dict(applicationStartDate='2099-01-01')]:
+            self.assertEqual(read(dict(job,**change)),[])
+        with self.assertRaises(ValueError):
+            read(dict(job,jobId='../bad'))
+        with self.assertRaises(ValueError):
+            parse(feeds['mtn'],'{}')

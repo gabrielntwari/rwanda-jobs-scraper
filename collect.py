@@ -87,14 +87,40 @@ def parse(feed, data):
         if remote:
             rows[key].update(is_remote=True,country='',eligibility_reason=location)
 
-    if kind=='mtn_cards':
-        for title,level,job in data['roles']:
-            if job and not re.fullmatch(r'JOB[0-9]+',job):
-                raise ValueError('Invalid MTN job number')
-            href = '/jobs/'+job if job else '#:~:text='+quote(title,safe='')
-            add(title,href,data['company'],deadline=data['deadline'],
-                description=f"{data['department']} · Permanent · Level {level}. "+(
-                    '' if job else f"Select Job Details beside {title} on the MTN vacancy list."))
+    if kind=='mtn':
+        from zoneinfo import ZoneInfo
+        kigali = ZoneInfo('Africa/Kigali')
+        now = datetime.now(kigali)
+        payload = json.loads(data)
+        jobs = payload.get('data') if isinstance(payload,dict) else None
+        if not isinstance(jobs,list):
+            raise ValueError('Unexpected MTN board')
+        empty = True
+        for job in jobs:
+            if job.get('audience') != 'public' or job.get('isActive') is not True or job.get('acceptingApplications') is False:
+                continue
+            ident = job.get('jobId') or ''
+            title = (job.get('positionTitle') or '').strip()
+            if not re.fullmatch(r'JOB[0-9]+',ident) or not title:
+                raise ValueError('Invalid MTN vacancy')
+            start, end = (pd.to_datetime(job.get(k),utc=True,errors='coerce')
+                          for k in ('applicationStartDate','applicationDeadline'))
+            if pd.isna(start) or pd.isna(end):
+                raise ValueError('Missing MTN application dates')
+            if not start <= now <= end:
+                continue
+            empty = False
+            parts = [BeautifulSoup(str(job.get(k) or ''),'html.parser').get_text(' ',strip=True)
+                     for k in ('department','experience','educationBackground','mission',
+                               'keyPerformanceAreas','applyInstructions')]
+            link = urljoin(url,'/jobs/'+ident)
+            add(title,link,job.get('organisationName') or feed['name'],
+                posted=start.astimezone(kigali).date().isoformat(),
+                deadline=end.astimezone(kigali).date().isoformat(),description='\n'.join(parts))
+            row = rows[hashlib.sha256(link.encode()).hexdigest()[:32]]
+            row.update(source_job_id=ident,experience_years=experience(parts[1]),
+                       job_level=job.get('jobLevel') or '',employment_type=job.get('jobType') or '',
+                       sector='IT' if parts[0]=='IT Department' else '')
     elif kind=='mtn_reposts':
         empty = not data
         for title, link, deadline, description in data:
@@ -722,7 +748,7 @@ def collect(feed, saving=False, policy_cache=None):
             raise PermissionError(f'HTTP {status}')
         return parse(feed,data)
     try:
-        final, status, data, headers = read_page(url,cache)
+        final, status, data, headers = read_page(urljoin(url,'/api/jobs') if feed['parser']=='mtn' else url,cache)
     except PermissionError as exc:
         if feed['parser']=='workday_sitemap' and str(exc)=='robots 429':
             from workday_sitemap import cached_postings
@@ -883,14 +909,18 @@ def save(feed, rows, error, direct):
                     """,(row['description'],row['posted_date'] or None,row['deadline'] or None,
                          key,row['source_url'],row['deadline'] or None))
         if key == 'mtn':
+            # Upgrade old board links in place and refresh direct records by job ID.
             for row in rows:
-                if re.fullmatch(r'https://careers[.]mtn[.]co[.]rw/jobs/JOB[0-9]+',row['source_url']):
-                    db.cursor.execute("""UPDATE jobs SET source_url=%s, description=%s
-                        WHERE source='mtn' AND title=%s AND company=%s AND deadline=%s::date
-                        AND source_url LIKE 'https://careers.mtn.co.rw/#:~:text=%%'
-                        AND NOT EXISTS (SELECT 1 FROM jobs WHERE source_url=%s)""",
-                        (row['source_url'],row['description'],row['title'],row['company'],
-                         row['deadline'] or None,row['source_url']))
+                db.cursor.execute("""UPDATE jobs SET source_url=%(source_url)s,
+                    source_job_id=%(source_job_id)s, description=%(description)s,
+                    posted_date=%(posted_date)s::date, deadline=%(deadline)s::date,
+                    experience_years=%(experience_years)s, sector=%(sector)s,
+                    job_level=%(job_level)s, employment_type=%(employment_type)s,
+                    title=%(title)s, company=%(company)s
+                    WHERE source='mtn' AND (source_url=%(source_url)s OR
+                     (title=%(title)s AND company=%(company)s AND deadline=%(deadline)s::date
+                      AND source_url LIKE 'https://careers.mtn.co.rw/#:~:text=%%'
+                      AND NOT EXISTS (SELECT 1 FROM jobs WHERE source_url=%(source_url)s)))""",row)
         # Direct feeds run before aggregators. Prefer an exact employer match
         # observed in this batch over the portal copy, even without a deadline.
         db.cursor.execute("""SELECT source_url, lower(title), lower(company), deadline
@@ -948,15 +978,6 @@ def main():
             error = str(e) if isinstance(e,PermissionError) else 'Review page layout or access'
         except Exception as e:
             error = type(e).__name__
-        if error and feed['key']=='mtn' and not rows:
-            from pathlib import Path
-            from zoneinfo import ZoneInfo
-            snapshot = json.loads(Path('registry/mtn_cards.json').read_text())
-            today = datetime.now(ZoneInfo('Africa/Kigali')).date().isoformat()
-            if snapshot['observed'] <= today <= snapshot['deadline']:
-                print('::warning::MTN live feed unavailable:',error,'Using dated vacancy cards from',snapshot['observed'])
-                rows = parse(dict(feed,parser='mtn_cards'),snapshot)
-                error = ''
         try:
             new = save(feed,rows,error,direct) if args.save else 0
             if feed['kind']=='Employer':
