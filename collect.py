@@ -12,6 +12,7 @@ import pandas as pd
 from bs4 import BeautifulSoup
 from discover import read_page, records
 import public_portals
+from untalent_board import sections
 from quality import stated_deadline, experience
 
 LOCAL = re.compile(r'\b(Rwanda|Kigali)\b', re.I)
@@ -422,15 +423,15 @@ def parse(feed, data):
                     add(title, card.a.get('href'),deadline=end.isoformat(),description=summary)
             empty = bool(notices and soup.select_one('tr.job td a[href]') and 'Deadline' in text)
         elif kind == 'untalent':
-            cards = soup.select('.job-card-meta')
-            for card in cards:
+            current, expired, boundary = sections(soup)
+            for card in current.values():
                 a = card.select_one('.job-title a[href]')
                 org = card.select_one('.organisation')
                 loc = card.select_one('.locations')
-                if a and org and loc and 'deadline passed' not in card.parent.get_text(' ',strip=True).lower():
+                if org and loc:
                     add(a.get_text(' ',strip=True),a['href'],org.get_text(' ',strip=True),
                         loc.get_text(' ',strip=True))
-            empty = bool(cards and all('deadline passed' in c.parent.get_text(' ',strip=True).lower() for c in cards))
+            empty = not current and bool(expired or boundary)
         elif kind == 'ngo':
             for card in soup.select('article.noo_job.job_location-rwanda'):
                 a = card.select_one('.loop-item-title a[href]')
@@ -735,6 +736,8 @@ def collect(feed, saving=False, policy_cache=None):
             break
         for row in page:
             combined[row['source_url']] = row
+        if feed['parser']=='untalent' and sections(BeautifulSoup(data,'html.parser'))[2]:
+            break
         if number==10:
             break
         path = f"page/{number+1}/" if feed['parser']=='ngo' else f"?page={number+1}"

@@ -587,3 +587,23 @@ class RepostEvidence(unittest.TestCase):
                        dict(company='Another Company'),dict(deadline='2027-01-30')):
             self.assertEqual(len(self.merge(official,copies[0]|change)),2)
         self.assertEqual(len(self.merge(official,official,copies[0])),3)
+
+class UntalentArchiveTests(unittest.TestCase):
+    def test_archive_marker_overrides_apply_button(self):
+        from untalent_board import board_status
+        from unittest.mock import patch
+        from collect import collect
+        feed=next(f for f in records('feeds') if f['key']=='untalent')
+        card="""<div class="job-card card"><div class="job-card-meta">
+        <div class="job-title"><a href="/jobs/open">Officer</a></div>
+        <div class="organisation">Org</div><div class="locations">Kigali</div>
+        </div><div class="deadline"></div><a>Apply now</a></div>"""
+        boundary='<div class="card"><b>After this post, you will find only expired jobs.</b></div>'
+        archive=boundary+card.replace('/open','/closed')
+        page=card+archive+'<a href="?page=2">Next</a>'
+        self.assertEqual(parse(feed,archive),[])
+        self.assertEqual(board_status(page),({'https://untalent.org/jobs/open'},{'https://untalent.org/jobs/closed'}))
+        with patch('collect.read_page',return_value=(feed['url'],200,page,{})) as read:
+            self.assertEqual([r['source_url'] for r in collect(feed)],['https://untalent.org/jobs/open'])
+            self.assertEqual(read.call_count,1)
+        self.assertEqual(parse(feed,card.replace('deadline">','deadline">Deadline passed')),[])

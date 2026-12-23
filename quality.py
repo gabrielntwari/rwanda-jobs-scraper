@@ -490,6 +490,8 @@ def vacancy_groups(records, direct, reconcile):
             return firm==other or (len(title)>=40 and any(
                 re.search(r'(?i)\b(?:services company|confidential|undisclosed)$',x.company) for x in (a,b)))
         dated = bool(end and due)
+        if shared and firm==other and start==posted and end==due and a.category==b.category:
+            return True
         if gap is not None and (end or due) and max(start,posted)>min(d for d in (end,due) if d):
             return False
         cats = {a.category,b.category}

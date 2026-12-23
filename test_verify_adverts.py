@@ -35,6 +35,8 @@ class AdvertTests(unittest.TestCase):
         page.text='This opening is not available anymore.  Do not try to apply for this job.'
         self.assertTrue(check(url))
         page.text='Similar jobs'
+        self.assertIsNone(check(url))
+        page.text='Open application form'
         self.assertFalse(check(url))
         page.status_code=403
         self.assertIsNone(check(url))

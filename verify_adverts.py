@@ -10,6 +10,7 @@ import time
 import requests
 
 from mail_db import database
+from untalent_board import BOARD, board_status
 
 JOB = re.compile(r'https://(?:www\.)?jobinrwanda\.com/(?:index\.php/)?job/[\w%-]+/?')
 UN_JOB = re.compile(r'https://untalent\.org/jobs/[\w%-]+/?')
@@ -25,7 +26,9 @@ def check(url):
             if UN_JOB.fullmatch(url):
                 if response.status_code!=200:
                     return None
-                return bool(re.search(r'This opening is not available anymore\.\s*Do not try to apply for this job\.', response.text,re.I))
+                if re.search(r'This opening is not available anymore\.', response.text,re.I):
+                    return True
+                return False if 'Open application form' in response.text else None
             if CLOSED.search(response.text):
                 return True
             if response.status_code == 200:
@@ -69,6 +72,19 @@ def refresh():
         return check(url)
     with ThreadPoolExecutor(max_workers=3) as pool:
         results = dict(zip(batch, pool.map(probe, batch)))
+    # The board labels expired cards even when individual pages still
+    # display an Apply button. Absence from this page proves nothing.
+    if any(UN_JOB.fullmatch(u) for u in urls):
+        try:
+            page = requests.get(BOARD,timeout=(4,10),allow_redirects=False)
+            if page.status_code==200:
+                current, expired = board_status(page.content)
+                for url in expired:
+                    results[url] = True
+                for url in current:
+                    results.setdefault(url,False)
+        except requests.RequestException:
+            pass
     # Public-page checks from a separate run can cover boards unreachable
     # by the hosted runner. A newer live response takes precedence.
     with Path('registry/closure_checks.csv').open() as stream:
