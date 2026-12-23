@@ -68,7 +68,7 @@ const fmt = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Africa/Kigali",
 });
 function savedKey(r: Row) {
-  return JSON.stringify([r.source_url, r.title, r.company]);
+  return JSON.stringify([listingIdentity(r), r.title, r.company]);
 }
 function cardValue(value?: string) {
   const text = value?.trim();
@@ -1416,8 +1416,14 @@ const slug = (s: string) =>
     .replace(/[^a-z0-9]+/g, "-")
     .slice(0, 80)
     .replace(/^-|-$/g, "");
+// Preserve existing bookmarks and shared paths when adding MIFOTRA deep links.
+function listingIdentity(r: Row) {
+  return r.source_url.startsWith("https://recruitment.mifotra.gov.rw/?q=")
+    ? "https://recruitment.mifotra.gov.rw"
+    : r.source_url;
+}
 function jobPath(r: Row) {
   let id = 2166136261;
-  for (const c of r.source_url) id = Math.imul(id ^ c.charCodeAt(0), 16777619);
+  for (const c of listingIdentity(r)) id = Math.imul(id ^ c.charCodeAt(0), 16777619);
   return "/opportunity/" + slug(r.title) + "-" + (id >>> 0).toString(36) + "/";
 }

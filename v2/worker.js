@@ -367,9 +367,15 @@ const slug = (s) =>
     .replace(/[^a-z0-9]+/g, "-")
     .slice(0, 80)
     .replace(/^-|-$/g, "");
+// Preserve existing bookmarks and shared paths when adding MIFOTRA deep links.
+function listingIdentity(r) {
+  return r.source_url.startsWith("https://recruitment.mifotra.gov.rw/?q=")
+    ? "https://recruitment.mifotra.gov.rw"
+    : r.source_url;
+}
 function jobPath(r) {
   let id = 2166136261;
-  for (const c of r.source_url) id = Math.imul(id ^ c.charCodeAt(0), 16777619);
+  for (const c of listingIdentity(r)) id = Math.imul(id ^ c.charCodeAt(0), 16777619);
   return "/opportunity/" + slug(r.title) + "-" + (id >>> 0).toString(36) + "/";
 }
 
@@ -570,7 +576,7 @@ async function directory(request) {
     const share = encodeURIComponent(canonical);
     const exp = r.experience;
     content =
-      `<nav class="apply" data-job="${esc(JSON.stringify([r.source_url, r.title, r.company]))}">${link(r.source_url, "View & apply ↗")}<button disabled data-field="saved">Save</button><button disabled data-field="applied">Mark applied</button></nav><div role="status" id="planner-status"></div>` +
+      `<nav class="apply" data-job="${esc(JSON.stringify([listingIdentity(r), r.title, r.company]))}">${link(r.source_url, "View & apply ↗")}<button disabled data-field="saved">Save</button><button disabled data-field="applied">Mark applied</button></nav><div role="status" id="planner-status"></div>` +
       "<section><h2>Listing details</h2>" +
       Object.entries({
         "Listing type": r.category,
