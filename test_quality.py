@@ -460,3 +460,34 @@ class BoardAttributionTests(unittest.TestCase):
             self.assertEqual(result.iloc[0].district,'Kigali')
         other=dict(board,scraped_at='2026-11-18')
         self.assertEqual(len(consolidate(pd.DataFrame([base,other]),{'official'})),2)
+
+class RepostedTitles(unittest.TestCase):
+    def merge(self, *changes):
+        from quality import reviewed
+        base = dict(title='Senior Data Engineer',company='Water and Sanitation Corporation ( WASAC )',
+                    district='Kigali',source='grj',posted_date='2026-12-21',deadline='2026-12-31',
+                    sector='',education_level='',employment_type='',is_active=True)
+        rows = [dict(base,source_url=f'https://www.greatrwandajobs.com/jobs/{i}') | change
+                for i,change in enumerate(changes)]
+        return consolidate(reviewed(pd.DataFrame(rows),{}),set())
+
+    def test_same_board_prefix(self):
+        view=self.merge({},dict(title='WASAC - Senior Data Engineer',posted_date='2026-12-11'),
+                        dict(title='Senior Data Centre Engineer'),dict(title='RAIA - Senior Data Engineer'))
+        self.assertEqual(len(view),3)
+        self.assertEqual(len(view.iloc[0].also_listed),1)
+        self.assertEqual(len(self.merge({},dict(title='WASAC - Senior Data Engineer',district='Huye'))),2)
+
+    def test_sales_copy(self):
+        from quality import named_employer
+        self.assertEqual(named_employer('About Kivu Choice: Kivu Choice is a company'),'Kivu Choice')
+        a=dict(company='Kivu Choice Ltd',title='Sales Manager')
+        self.assertEqual(len(self.merge(dict(a,source='jir'),dict(a,title='Sales Manager BuySales Leads'))),1)
+
+    def test_public_employer(self):
+        a=dict(title='Plant Pathology Technician',company='Rwanda Agriculture And Animal Resources Development Board')
+        b=dict(a,company='RWANDA AGRICULTURE AND ANIMAL RESOURCES DEVELOPEMENT BOARD (RAB)',
+               source='mifotra',source_url='https://recruitment.mifotra.gov.rw',district='')
+        view=self.merge(a,b)
+        self.assertEqual(view.source.tolist(),['mifotra'])
+        self.assertEqual(view.iloc[0].district,'Kigali')

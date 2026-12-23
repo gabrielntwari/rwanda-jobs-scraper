@@ -27,6 +27,9 @@ EMPLOYERS = {
     'Bank of Kigali':['bk','bank of kigali','bank of kigali plc','bank of kigali (bk)'],
     'MTN Rwanda':['mtn rwanda','mtn rwandacell plc','mtn rwandacell'],
     'RSSB':['rssb','rwanda social security board','rwanda social security board (rssb)'],
+    'Rwanda Agriculture and Animal Resources Development Board (RAB)':[
+        'Rwanda Agriculture and Animal Resources Developement Board (RAB)',
+        'Rwanda Agriculture and Animal Resources Development Board'],
     'WASAC':['wasac','water and sanitation corporation','water and sanitation corporation (wasac)'],
     'Rwanda Energy Group':['reg','rwanda energy group','rwanda energy group (reg)'],
     'Rwanda Revenue Authority':['rra','rwanda revenue authority','rwanda revenue authority (rra)'],
@@ -126,6 +129,10 @@ def standardize(frame):
     for col,aliases in [('company',EMP),('education_level',EDU),('sector',SEC)]:
         df[col]=df[col].map(lambda v: aliases.get(key(v),clean(v)))
     df['district']=df.district.map(area)
+    if 'source_url' in df:
+        board = df.source_url.fillna('').str.match(r'https?://(?:www\.)?greatrwandajobs\.com/')
+        df.loc[board,'title'] = df.loc[board,'title'].str.replace(
+            r'(?i)\s+buy\s*sales\s+leads\s*$', '', regex=True)
     df['title']=[role(t,c) for t,c in zip(df.title,df.company)]
     mistaken = pd.Series(False, index=df.index)
     if 'source_url' in df:
@@ -283,9 +290,18 @@ _VERIFIED_UN_DATES = {
 }
 
 
+def without_employer_prefix(title, company):
+    text = clean(title)
+    m = re.match(r'^([A-Z0-9]{3,12})\s*[-–—:]\s*(.{6,})$', text)
+    if m and (key(m[1]) == employer_key(company) or
+              re.search(r'\(\s*'+m[1]+r'\s*\)$',clean(company),re.I)):
+        return m[2]
+    return text
+
+
 def listing_title(title, company):
     """Strip board attribution only when it identifies this employer."""
-    text = clean(title)
+    text = without_employer_prefix(title,company)
     name = clean(company)
     acronym = re.search(r'\(([A-Z]{3,12})\)$', name)
     for match in re.finditer(r'\s+(?:(?:job|tender|vacancy)\s+)?at\s+',text,re.I):
@@ -342,6 +358,15 @@ def consolidate(frame, direct, *, reconcile=True):
             if r.source in direct and old.source in direct and not same_link:
                 return False
             old_cat = 'Employment' if old.category=='Other / review' else old.category
+            # A board can repost the same role with the employer code added.
+            if (r.source == old.source and r.source not in direct and deadline and deadline == end
+                    and listed and start and abs((listed-start).days)<=14 and cat == old_cat
+                    and city and city == place and len(title)>=12
+                    and urlsplit(r.source_url).hostname in ('greatrwandajobs.com','www.greatrwandajobs.com')
+                    and key(r.title)!=key(old.title)
+                    and key(without_employer_prefix(r.title,r.company)) ==
+                        key(without_employer_prefix(old.title,old.company))):
+                return True
             # Short roles need corroboration when boards omit dates or
             # locations. An official anchor can supply a missing location.
             if (r.source != old.source and listed and listed == start
@@ -459,9 +484,14 @@ def consolidate(frame, direct, *, reconcile=True):
                 detail=sum(bool(clean(getattr(r,f,None))) for f in fields)
                 detail+=int(key(r.district) not in ('','rwanda'))
                 return (bool(r.is_active) if pd.notna(r.is_active) else False, r.source in direct,
+                        r.source == 'mifotra', r.source == 'rightseat',
                         bool(clean(r.deadline) and getattr(r,'notice_day',None)==pd.Timestamp(r.deadline).date()),
                         detail, getattr(r,'detail_size',0),-i)
             winner=max(ids,key=score) if len(ids)>1 else ids[0]
+            if len(ids)>1:
+                plain = without_employer_prefix(records[winner].title,records[winner].company)
+                if any(key(records[j].title)==key(plain) for j in ids) and plain!=records[winner].title:
+                    supplements.append((winner,'title',plain))
             categories={records[j].category for j in ids} - {'Other / review'}
             if len(categories)==1 and records[winner].category=='Other / review':
                 supplements.append((winner,'category',next(iter(categories))))
@@ -586,6 +616,9 @@ def reviewed(frame, employers):
 def named_employer(text):
     """Only use explicit labels or an employer's own standard introduction."""
     text = clean(text)
+    about = re.search(r'\bAbout ([A-Z][\w &-]{2,65}):\s*\1 is\b',text)
+    if about:
+        return about[1]
     label = re.search(
         r'\b(?:organi[sz]ation|employer|company)(?: name)?\s*:\s*(.{2,95}?)'
         r'(?=\s+(?:entity|department|job title|position|location|reports to|country|duty station|sector)\s*:|[|;]|$)',
