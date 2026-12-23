@@ -60,8 +60,6 @@ def parse(feed, data):
         link = urljoin(url, href)
         u = urlsplit(link)
         domains = {host,host.removeprefix('www.')}
-        if kind == 'mtn_reposts' and re.fullmatch(r'https://careers\.mtn\.co\.rw/jobs/JOB[0-9]+/?',link):
-            domains.add('careers.mtn.co.rw')
         if kind == 'lever':
             domains.add('jobs.lever.co')
         if feed['key']=='teachforall':
@@ -121,10 +119,6 @@ def parse(feed, data):
             row.update(source_job_id=ident,experience_years=experience(parts[1]),
                        job_level=job.get('jobLevel') or '',employment_type=job.get('jobType') or '',
                        sector='IT' if parts[0]=='IT Department' else '')
-    elif kind=='mtn_reposts':
-        empty = not data
-        for title, link, deadline, description in data:
-            add(title,link,'MTN Rwanda',deadline=deadline,description=description)
     elif kind=='bk_roles':
         from zoneinfo import ZoneInfo
         today = datetime.now(ZoneInfo('Africa/Kigali')).date()
@@ -689,43 +683,6 @@ def icims_details(rows, cache):
     return rows
 
 
-def mtn_ads(data, read, cache):
-    """Public reposts only. Never infer an MTN job ID or use related ads."""
-    from zoneinfo import ZoneInfo
-    today = datetime.now(ZoneInfo('Africa/Kigali')).date()
-    soup = BeautifulSoup(data,'html.parser')
-    links = {}
-    for a in soup.select('a[href]'):
-        title = ' '.join(a.stripped_strings)
-        if re.fullmatch(r'https://www\.job-rwanda\.com/jobs/[\w-]+/[\w-]+-job-at-mtn-rwanda-\d+/',a['href']) and title.lower().endswith(' job at mtn rwanda'):
-            links[a['href']] = title[:-len(' job at mtn rwanda')].strip()
-    if not links and not soup.select_one('article.js_result_row, .no-results'):
-        raise ValueError('Check MTN search layout')
-    rows = []
-    for url,title in list(links.items())[:10]:
-        final, status, body, _ = read(url,cache)
-        if final != url or status != 200:
-            raise PermissionError('MTN repost unavailable')
-        article = BeautifulSoup(body,'html.parser')
-        text = ' '.join(article.stripped_strings)
-        header, _, detail = text.partition('JOB DETAILS')
-        match = re.search(r'Jobs at:\s*MTN Rwanda\s+Deadline of this Job:\s*(?:\w+, )?(\w+ \d{1,2},? \d{4})',header,re.I)
-        if not match:
-            print('::warning::Missing MTN repost deadline',url)
-            continue
-        end = datetime.strptime(match[1].replace(',',''),'%B %d %Y').date()
-        if end < today:
-            continue
-        detail = re.split(r'Related Jobs|Similar Jobs|Jobs at:',detail,1,flags=re.I)[0]
-        direct = set(re.findall(r'https://careers\.mtn\.co\.rw/jobs/JOB[0-9]+(?=\s|$|[.,)])',detail))
-        direct.update(a['href'] for a in article.select('article .entry-content a.btn-apply-job[href]')
-                      if re.fullmatch(r'https://careers\.mtn\.co\.rw/jobs/JOB[0-9]+',a['href']))
-        link = next(iter(direct)) if len(direct)==1 else url
-        rows.append((title,link,end.isoformat(),detail))
-    print('MTN reposts checked:',len(links),'open:',len(rows))
-    return rows
-
-
 def collect(feed, saving=False, policy_cache=None):
     url = feed['url']
     if feed['parser']=='akazikose':
@@ -765,8 +722,6 @@ def collect(feed, saving=False, policy_cache=None):
     if status != 200:
         raise PermissionError(f'HTTP {status}')
     feed = dict(feed,url=final)
-    if feed['parser']=='mtn_reposts':
-        return parse(feed,mtn_ads(data,read_page,cache))
     if feed['parser']=='workday_sitemap':
         from workday_sitemap import postings
         return parse(feed,postings(feed,data,read_page,cache))

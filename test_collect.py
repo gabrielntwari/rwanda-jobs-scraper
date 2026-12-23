@@ -197,19 +197,7 @@ class BankRoles(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse(feeds['bk'],'{}')
 
-class MtnReposts(unittest.TestCase):
-    def test_links(self):
-        from collect import mtn_ads
-        url='https://www.job-rwanda.com/jobs/it/analyst-job-at-mtn-rwanda-123/'
-        search=f'<a href="{url}">Analyst job at MTN Rwanda</a>'
-        def run(year,link):
-            body=f'Jobs at: MTN Rwanda Deadline of this Job: Thursday, December 17 {year} JOB DETAILS: {link} Related Jobs https://careers.mtn.co.rw/jobs/JOB22'
-            return parse(feeds['mtn_reposts'],mtn_ads(search,lambda u,c:(u,200,body,{}),{}))
-        direct='https://careers.mtn.co.rw/jobs/JOB00071'
-        self.assertEqual(run(2020,direct),[])
-        self.assertEqual(run(2099,direct)[0]['source_url'],direct)
-        self.assertEqual(run(2099,'https://careers.mtn.co.rw/')[0]['source_url'],url)
-
+class MtnOfficial(unittest.TestCase):
     def test_mtn_live(self):
         job=dict(jobId='JOB123',positionTitle='Engineer',organisationName='Example',
                  applicationStartDate='2020-01-01T22:00:00Z',applicationDeadline='2099-01-03T21:59:59Z',
