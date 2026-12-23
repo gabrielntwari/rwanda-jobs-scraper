@@ -629,6 +629,7 @@ async function directory(request) {
           share,
         "Report this listing",
       ) +
+      " · " + link("/content-removal/", "Content Removal Policy") +
       "</section>" +
       "<h2>Share this opportunity</h2><nav>" +
       link(
