@@ -283,6 +283,24 @@ _VERIFIED_UN_DATES = {
 }
 
 
+def listing_title(title, company):
+    """Strip board attribution only when it identifies this employer."""
+    text = clean(title)
+    name = clean(company)
+    acronym = re.search(r'\(([A-Z]{3,12})\)$', name)
+    for match in re.finditer(r'\s+(?:(?:job|tender|vacancy)\s+)?at\s+',text,re.I):
+        suffix = text[match.end():].strip()
+        core = text[:match.start()].strip()
+        if len(core) >= 16 and name and (
+                key(suffix)==key(name) or (acronym and key(suffix)==key(acronym[1]))):
+            text = core
+            break
+    words = re.findall(r'[^\W_]+',key(text))
+    if len(' '.join(words)) >= 35:
+        words = [w for w in words if w not in ('and','the')]
+    return ' '.join(words)
+
+
 def consolidate(frame, direct, *, reconcile=True):
     """Group compatible postings without changing the stored source rows."""
     if frame.empty or 'title' not in frame or 'source' not in frame:
@@ -304,9 +322,7 @@ def consolidate(frame, direct, *, reconcile=True):
         r = records[i]
         options = aliases.get(board_spelling(r.company),set())
         firm = next(iter(options)) if len(options)==1 else listing_employer(r.company)
-        title = ' '.join(re.findall(r'\w+',key(r.title)))
-        if len(title) >= 35:
-            title = ' '.join(w for w in title.split() if w != 'and')
+        title = listing_title(r.title, r.company)
         if firm=='access' and title.startswith('request for expression of interest for provision of promotional corporate gifts'):
             firm='accessbankrwanda'
         city = key(r.district)
@@ -538,7 +554,7 @@ def reviewed(frame, employers):
             if pd.notna(stated) and stated >= df.at[i,'posted_date'].normalize():
                 df.at[i,'deadline'] = stated
                 conflict.at[i] = False
-        for i in df.index[df.deadline.notna() & df.evidence.fillna('').str.contains('deadline|closing date',case=False)]:
+        for i in df.index[df.deadline.notna() & df.evidence.fillna('').str.contains('deadline|closing date|no later than',case=False)]:
             df.at[i,'deadline'] = closing_time(df.at[i,'evidence'], df.at[i,'deadline'])
         df = df.drop(columns='evidence')
     df.loc[conflict,'deadline'] = pd.NaT
@@ -571,6 +587,13 @@ def closing_time(text, deadline):
     """Keep an explicit local time when the notice confirms the stored day."""
     if pd.isna(deadline) or deadline != deadline.normalize():
         return deadline
+    cutoff = re.search(
+        r'\bno later than\s+([01]?\d|2[0-3]):([0-5]\d)\s+CAT\s+on\s+'
+        r'(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]{3,9}),?\s+(\d{4})\b',clean(text),re.I)
+    if cutoff:
+        h,m,d,month,y = cutoff.groups()
+        if pd.to_datetime(f'{d} {month} {y}',errors='coerce') == deadline:
+            return deadline + pd.Timedelta(hours=int(h),minutes=int(m))
     match = re.search(
         r'\b(?:deadline(?: for (?:submission|applications))?|closing date)\s*(?:is\s*)?[:\-]?\s*'
         r'(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]{3,9}),?\s+(\d{4})\s*,?\s*(?:at\s*)?'

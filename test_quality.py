@@ -424,3 +424,26 @@ class ClosingTimeTests(unittest.TestCase):
             text='Deadline for submission: 17th December, 2026 at '+clock
             self.assertEqual(closing_time(text,day),day+pd.Timedelta(hours=hour))
         self.assertEqual(closing_time('Deadline: 18 December 2026 at 4:00 PM',day),day)
+
+class BoardAttributionTests(unittest.TestCase):
+    def test_missing_board_fields(self):
+        from quality import reviewed
+        firm = 'African Institute for Mathematical Sciences (AIMS)'
+        role = 'Communications Manager, Mastercard Foundation Scholars Program'
+        tender = 'Request for Quotation for Supply and Installation of Smart Board at AIMS Rwanda (Kiyovu)'
+        for title, other, end in [
+            (role+' at AIMS',role,'2027-01-15'),
+            (tender.replace('for Supply','for the Supply'),tender+' tender at '+firm,'2027-01-30 17:00')]:
+            base=dict(company=firm,title=title,source='jobnziza',source_url='https://jobnziza.com/a',
+                      district='Kigali',deadline=end[:10],posted_date='2026-12-17',is_active=True,
+                      sector='',employment_type='',education_level='',
+                      evidence='Sent no later than 17:00 CAT on 30th January 2027')
+            copy=dict(base,title=other,district='',source='grj',source_url='https://example.org/b',
+                      posted_date='2026-12-19',deadline=None)
+            for pair in ([base,copy],[copy,base]):
+                merged=consolidate(reviewed(pd.DataFrame(pair),{}),set())
+                self.assertEqual(len(merged),1)
+                self.assertEqual(merged.iloc[0].deadline,pd.Timestamp(end))
+                self.assertEqual(merged.iloc[0].district,'Kigali')
+            for change in (dict(title=other+' at Huye'),dict(district='Huye'),dict(company='Different Institute')):
+                self.assertEqual(len(consolidate(reviewed(pd.DataFrame([base,dict(copy,**change)]),{}),set())),2)
