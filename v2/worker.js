@@ -693,11 +693,12 @@ export default {
     const { pathname } = url;
     // Keep the exact Search Console URL despite Pages HTML redirects.
     if (
-      (url.hostname === "rwandajobs.pages.dev" || url.origin === site) &&
-      pathname === "/googlef7c740cf8c73e24f.html"
+      ((url.hostname === "rwandajobs.pages.dev" || url.origin === site) &&
+        pathname === "/googlef7c740cf8c73e24f.html") ||
+      (url.origin === site && pathname === "/googleec95ba1539df1097.html")
     ) {
       return new Response(
-        "google-site-verification: googlef7c740cf8c73e24f.html",
+        "google-site-verification: " + pathname.slice(1),
         {
           headers: { "Content-Type": "text/html; charset=utf-8" },
         },

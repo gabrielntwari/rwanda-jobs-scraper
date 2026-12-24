@@ -296,3 +296,9 @@ test("legacy links move to the same JobEntra page without redirect loops", async
   const res = await worker.fetch(new Request("https://jobentra.pages.dev/"), {ASSETS:{fetch:()=>new Response("ok")}});
   assert.equal(res.status, 200);
 });
+test("JobEntra serves the new Google ownership file directly", async () => {
+  const file = "googleec95ba1539df1097.html";
+  const response = await worker.fetch(new Request("https://jobentra.pages.dev/" + file));
+  assert.equal(response.status, 200);
+  assert.equal(await response.text(), "google-site-verification: " + file);
+});
