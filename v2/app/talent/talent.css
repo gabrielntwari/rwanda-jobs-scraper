@@ -675,3 +675,26 @@
     line-height: 1.9;
   }
 }
+
+@media screen {
+  .tp .tp-hero {
+    background:url('/kigali.svg') right bottom/40% auto no-repeat,linear-gradient(110deg,#081e47,#15418d);
+  }
+  .tp .tp-hero p {max-width:59%;color:#e6efff;line-height:1.6}
+  .tp .tp-hero small {color:#ffda75;letter-spacing:.08em;text-transform:uppercase}
+  .tp :is(.tp-tools,aside,.sheet,.paper) {box-shadow:0 4px 18px #0d295307}
+  .tp aside progress {accent-color:#007769;height:10px}
+  .tp aside nav button[aria-current=step] {background:#e7efff;color:#163fa6;box-shadow:inset 3px 0 #2354d2}
+  .tp .sheet :is(input,select,textarea):focus-visible {outline:3px solid #b8ceff;border-color:#204bcc}
+  .tp .sheet legend {letter-spacing:-.02em}
+}
+@media screen and (max-width:680px){
+  .tp .tp-hero {padding:20px;background-size:36% auto,cover}
+  .tp .tp-hero p {max-width:100%;padding-bottom:44px}
+  .tp .tp-hero h1 {font-size:27px}
+}
+.tp .paper:not(.classic) .resume .cv-heading {text-align:left;border-left:4px solid #11675e;border-bottom:0;padding:0 0 0 1em;margin:1.4em 0}
+.tp .paper:not(.classic) .resume .cv-heading strong {color:#11675e}
+.tp .paper:not(.classic) .resume h2 {letter-spacing:.12em;padding-bottom:.4em;border-color:#9dbab9}
+.tp .paper:not(.classic) .resume .cv-entry + .cv-entry {margin-top:.85em}
+@media screen {.tp .sheet > small {display:inline-block;background:transparent;padding:0;color:#194bbb}}

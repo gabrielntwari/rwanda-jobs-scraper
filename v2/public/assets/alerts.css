@@ -69,3 +69,11 @@
 #reviews .review-actions .decline{background:#fff;color:#ab2638;border:1px solid #edbbc2}
 #reviews .review-actions button:hover{filter:brightness(.94)}
 #reviews .review-source{font-size:14px;display:inline-block;margin-top:5px}
+.alerts main {max-width:760px;margin-top:28px}
+.alerts .banner {background:url('/kigali.svg') right bottom/35% auto no-repeat,linear-gradient(110deg,#081e47,#15418d)}
+.alerts .banner p {max-width:67%;line-height:1.55;color:#e8efff}
+.alerts .banner h1 {letter-spacing:-.045em}
+.alerts section {box-shadow:0 6px 24px #0d295308}
+.alerts .account-links {display:flex;flex-wrap:wrap;justify-content:center;gap:8px 24px}
+.alerts :is(input,select,button,a):focus-visible {outline:3px solid #6999ff;outline-offset:3px}
+@media(max-width:570px){.alerts .banner p{max-width:100%;padding-bottom:45px}.alerts main{margin-top:14px}}

@@ -163,3 +163,17 @@ nav.apply button[aria-pressed=true]{background:#173b70;color:#fff}
 .night :is(header,article,section)>a,.night article div,.night summary{color:#abd1ff!important}
 .night header span{color:#faca05}
 @media(max-width:720px){nav.apply{position:sticky;top:4px;z-index:1;padding:8px;gap:5px;box-shadow:0 4px 14px #101d3815}nav.apply>*{font-size:13px;padding:6px}header{gap:8px;font-size:14px}header a:first-child{font-size:18px}.hero h1{font-size:22px}}
+main:has(> .stats) {max-width:1350px}
+main:has(> .stats) .hero {background:url('/kigali.svg') right bottom/36% auto no-repeat,linear-gradient(110deg,#081e47,#15418d);padding-right:37%}
+main:has(> .stats) h1 {letter-spacing:-.04em}
+main:has(> .stats) nav {padding:10px}
+main:has(> .stats) nav a {flex:1 1 auto;background:transparent;color:inherit}
+main:has(> .stats) nav a:hover {background:#e7efff;color:#153f99;text-decoration:none}
+.stats section,.grid section {box-shadow:0 3px 14px #0d295307}
+.stats section {margin:0;border-top:3px solid #2251ce;font-weight:650}
+.stats section:nth-child(2){border-top-color:#007769}
+.stats section:nth-child(3){border-top-color:#e4aa24}
+.stats section:nth-child(4){border-top-color:#c76147}
+.stats section small{font-weight:400}
+.stats strong,.row b {font-variant-numeric:tabular-nums}
+@media(max-width:620px){main:has(> .stats) .hero{padding-right:14px;padding-bottom:58px}}

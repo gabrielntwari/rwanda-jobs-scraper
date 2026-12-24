@@ -1,0 +1,437 @@
+/* Job discovery */
+.wrap {
+  max-width: 1536px;
+}
+.finder.discovery {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 16px;
+  padding: clamp(22px, 2.3vw, 38px) 3% 18px;
+  background: linear-gradient(108deg, #081e47, #113476 68%, #2252ac);
+}
+.finder.discovery::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: auto 0 0 auto;
+  width: 46%;
+  height: 100%;
+  background: url("/kigali.svg") right bottom/100% auto no-repeat;
+}
+.discovery h1 {
+  font-size: clamp(30px, 3.05vw, 49px);
+  letter-spacing: -0.048em;
+  line-height: 1.14;
+  margin: 0;
+}
+.discovery p {
+  margin: 9px 0 0;
+  font-size: 15px;
+}
+.discovery .search {
+  width: min(57%, 760px);
+  border: 0;
+  border-radius: 12px;
+  box-shadow: 0 6px 24px #03122c40;
+}
+.discovery .search button {
+  padding: 0 26px;
+  font-size: 15px;
+  font-weight: 800;
+  border-radius: 9px;
+}
+.discovery .market-links {
+  margin: 0;
+  gap: 4px 16px;
+}
+.discovery .market-links :is(button, label) {
+  background: none;
+  border: 0;
+  padding: 4px 0;
+  min-height: 36px;
+  font-size: 13px;
+}
+.discovery .market-links :is(button, label):hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.discovery .search:focus-within,
+.market-links label:focus-within {
+  outline: 3px solid #82beff;
+}
+.quick {
+  gap: 5px;
+}
+.quick button {
+  border-radius: 7px;
+}
+.bar h2 {
+  letter-spacing: -0.035em;
+}
+.grid .job .line {
+  gap: 11px;
+  justify-content: flex-start;
+  align-items: flex-start;
+}
+.grid .job .line h3 {
+  height: auto;
+  max-height: none;
+  line-height: 1.3;
+  font-size: 18px;
+  margin: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+  -webkit-line-clamp: 3;
+}
+.grid .job .line .pin {
+  flex: none;
+  justify-content: center;
+  min-width: 36px;
+  min-height: 36px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  color: var(--muted);
+  background: none;
+}
+.grid .job .line .pin:hover,
+.grid .job .line .pin[aria-pressed="true"] {
+  color: var(--green);
+  border-color: currentColor;
+}
+.job .line .pin svg {
+  width: 17px;
+  height: 17px;
+}
+.company-mark {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
+  flex: none;
+  background: #e6efff;
+  color: #214eaa;
+  font-size: 16px;
+  font-weight: 850;
+  letter-spacing: -0.035em;
+}
+.company-mark[data-tone="1"] {
+  background: #d9f5ee;
+  color: #00675c;
+}
+.company-mark[data-tone="2"] {
+  background: #eee8ff;
+  color: #6141a3;
+}
+.company-mark[data-tone="3"] {
+  background: #ffefd9;
+  color: #935111;
+}
+.company-mark[data-tone="4"] {
+  background: #dff4ff;
+  color: #135785;
+}
+.grid:not(.compact) .job {
+  padding: 20px;
+  box-shadow: 0 3px 12px #112d5406;
+  border-radius: 18px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-rows: auto 1fr auto auto;
+  gap: 12px 8px;
+}
+.grid:not(.compact) .job:hover {
+  border-color: #8baadc;
+  box-shadow: 0 6px 20px #112d5410;
+}
+.grid:not(.compact) .job :is(.line, .meta, .detail) {
+  grid-column: 1/-1;
+  min-width: 0;
+}
+.grid:not(.compact) .job .meta {
+  align-content: start;
+  margin: 0;
+  gap: 7px 10px;
+}
+.grid .job .meta b {
+  color: var(--muted);
+  font-weight: 650;
+  font-size: 14px;
+}
+.job .meta small {
+  border-radius: 6px;
+}
+.grid:not(.compact) .job footer {
+  display: contents;
+}
+.grid:not(.compact) .job .detail {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.job .origin {
+  display: block;
+  max-width: 100%;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+}
+.grid .job footer a {
+  background: #194ed4;
+  color: white;
+  border-radius: 10px;
+  min-height: 42px;
+  padding: 8px 12px;
+  font-size: 14px;
+}
+.grid .job footer a:hover {
+  background: #103cae;
+}
+.grid .job .listing-actions {
+  display: flex;
+  gap: 5px;
+  margin: 0;
+}
+.grid .job .listing-actions :is(button, a) {
+  flex: auto;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink);
+  padding: 7px 10px;
+  min-height: 42px;
+  font-size: 13px;
+}
+.grid .job .listing-actions :is(button, a):hover {
+  background: color-mix(in srgb, var(--surface) 90%, #538eff);
+}
+.compact .company-mark {
+  display: none;
+}
+.compact .job .line .pin {
+  order: -1;
+}
+.grid.compact .job .line h3 {
+  font-size: 17px;
+  align-self: center;
+}
+@media (min-width: 1151px) {
+  .grid.compact .job {
+    grid-template-columns: minmax(0, 1fr) 215px 194px 142px;
+  }
+}
+@media (max-width: 1100px) {
+  .finder.discovery::after {
+    width: 38%;
+  }
+  .discovery .search {
+    width: 64%;
+  }
+  .discovery .market-links {
+    gap: 12px;
+  }
+}
+@media (max-width: 900px) {
+  .discovery .market-links {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .finder.discovery::after {
+    width: 34%;
+  }
+  .discovery p {
+    max-width: 65%;
+  }
+  .discovery .market-links :is(button, label) {
+    font-size: 12px;
+  }
+}
+@media (max-width: 760px) {
+  .finder.discovery {
+    padding: 22px 16px 10px;
+    gap: 14px;
+  }
+  .finder.discovery::after {
+    width: 38%;
+    top: 0;
+    height: 96px;
+    background-position: right bottom;
+    mask-image: linear-gradient(black 70%, transparent);
+  }
+  .discovery h1 {
+    font-size: clamp(23px, 5.4vw, 30px);
+    max-width: 68%;
+  }
+  .discovery p {
+    display: none;
+  }
+  .discovery .search {
+    width: 100%;
+    height: 50px;
+    padding-left: 10px;
+  }
+  .discovery .search button {
+    height: 40px;
+    padding: 0 14px;
+    font-size: 13px;
+  }
+  .discovery .search input {
+    font-size: 16px;
+  }
+  .discovery .search input::placeholder {
+    font-size: 12px;
+  }
+  .discovery .market-links {
+    display: grid;
+    width: 100%;
+    gap: 0 8px;
+    grid-template-columns: 1fr 1fr;
+  }
+  .discovery .market-links :is(button, label) {
+    gap: 5px;
+    text-align: left;
+    min-height: 34px;
+  }
+  .discovery .market-links svg:first-child {
+    display: none;
+  }
+  .grid:not(.compact) .job {
+    padding: 16px;
+  }
+}
+@media (max-width: 1100px) and (min-width: 961px), (max-width: 370px) {
+  .grid:not(.compact) .job :is(.listing-actions, footer a) {
+    grid-column: 1/-1;
+  }
+}
+@media (max-width: 440px) {
+  .grid .job .listing-actions :is(button, a) {
+    padding-inline: 8px;
+  }
+  .grid .job .line h3 {
+    font-size: 17px;
+  }
+  .company-mark {
+    width: 38px;
+    height: 38px;
+    font-size: 14px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .grid .job,
+  .job footer a {
+    transition:
+      border-color 0.15s,
+      box-shadow 0.15s,
+      background-color 0.15s;
+  }
+}
+.result-set {
+  min-width: 0;
+}
+@media (min-width: 1101px) {
+  .with-sidebar {
+    display: grid;
+    grid-template-columns: 248px minmax(0, 1fr);
+    gap: 22px;
+    align-items: start;
+  }
+  .with-sidebar .filters {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    padding: 16px;
+    gap: 12px;
+    border-radius: 0 0 15px 15px;
+  }
+  .with-sidebar .filters label {
+    flex: auto;
+    width: 100%;
+  }
+  .with-sidebar .filters .advanced {
+    order: -1;
+    justify-content: space-between;
+  }
+  .with-sidebar .filters .advanced:after {
+    content: "−";
+    font-size: 20px;
+  }
+  .with-sidebar .filters label .picklist {
+    left: 0;
+    right: auto;
+  }
+  .with-sidebar .grid {
+    grid-template-columns: repeat(auto-fit, minmax(334px, 1fr));
+  }
+}
+@media (max-width: 940px) {
+  .filters[data-expanded="false"] .advanced {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .finder.discovery::after {
+    height: 104px;
+    background-size: 100% auto;
+    top: -1px;
+    mask-image: linear-gradient(black 64%, transparent 95%);
+  }
+  .finder.discovery {
+    gap: 12px;
+  }
+}
+@media (min-width: 761px) and (max-width: 1040px) {
+  .finder.discovery::after {
+    mask-image: linear-gradient(90deg, transparent, #000 55%);
+  }
+  .discovery .market-links {
+    text-shadow: 0 1px 3px #081c40;
+  }
+}
+.grid .job .detail .origin {
+  font-weight: 500;
+}
+.grid .job .meta b {
+  line-height: 1.45;
+}
+@media (min-width: 1101px) {
+  main.with-sidebar {
+    row-gap: 0;
+  }
+  main.with-sidebar > * {
+    grid-column: 1/-1;
+  }
+  main.with-sidebar > .filters {
+    grid-column: 1;
+    grid-row: 3 / span 2;
+  }
+  main.with-sidebar > .tools,
+  main.with-sidebar > .result-set {
+    grid-column: 2;
+  }
+}
+.night .bar .density {
+  background: #213e6b;
+  color: #e9f2ff;
+}
+.night .job .line .pin[aria-pressed="true"] {
+  color: #ffda6d;
+}
+.night .job .line .pin[aria-pressed="true"] svg {
+  fill: currentColor;
+}
+@media (max-width: 520px) {
+  .finder.discovery::after {
+    top: 4px;
+    height: 80px;
+  }
+  .quick {
+    scroll-padding-inline: 12px;
+  }
+}

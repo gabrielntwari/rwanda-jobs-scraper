@@ -1,5 +1,6 @@
 import "@fontsource-variable/manrope";
 import "./style.css";
+import "./board.css";
 const site = "https://jobentra.pages.dev";
 const title = "JobEntra – Latest Jobs in Rwanda, Internships & Tenders";
 const description =

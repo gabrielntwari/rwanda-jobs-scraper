@@ -97,3 +97,14 @@
   }
 }
 .hiring .hire-intro small {display:inline-block;background:transparent;padding:0}
+.hiring .hire-intro {
+  background:url('/kigali.svg') right bottom/39% auto no-repeat,linear-gradient(110deg,#081e47,#15418d);
+  padding:clamp(20px,3vw,36px);border-radius:18px;flex-direction:column;align-items:flex-start;
+  margin:24px 0 16px;color:#fff;gap:4px
+}
+.hiring .hire-intro small {color:#ffdb76}
+.hiring .hire-intro p {color:#edf4ff}
+.hiring .hire-intro>div {max-width:61%}
+.hiring .hire-panel {box-shadow:0 4px 18px #0d295307}
+.hiring .hire-panel h2 svg {width:23px;height:23px}
+@media(max-width:670px){.hiring .hire-intro>div {max-width:100%}.hiring .hire-intro{background-size:32% auto,cover}}
