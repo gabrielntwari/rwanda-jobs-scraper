@@ -1,4 +1,6 @@
 "use client";
+import {prepareRows,dueSoon} from "./feed.mjs";
+import ReportBoundary from "./ReportBoundary";
 import { Reminders } from "./Reminders";
 import ShareListing from "./ShareListing";
 import Install from "./Install";
@@ -350,15 +352,11 @@ export default function Home() {
   const archive = page === "archive";
   const jobs = page === "jobs",
     sources = page === "sources";
-  const rows = (feed?.rows || []).filter(
-    (r) => !jobs || Date.parse(r.deadline || r.archive_at) > now,
-  );
+  const { rows }: {rows:Row[]} = prepareRows(page, feed?.rows || [], now, false);
+  const overview:Row[] = jobs ? prepareRows(page, rows, now, true).rows : [];
   const today = new Date(now + 7200000).toISOString().slice(0, 10);
-  const due = !jobs ? [] : rows.filter(
-    (r) =>
-      saved.includes(savedKey(r)) && Date.parse(r.deadline) - now <= 172800000,
-  );
-  const employers = jobs ? tally(rows, "company").sort(([a],[b]) => a.localeCompare(b)) : [];
+  const due = dueSoon(page,rows,now,(r:Row)=>saved.includes(savedKey(r)));
+  const employers = jobs ? tally(overview, "company").sort(([a],[b]) => a.localeCompare(b)) : [];
   function showResults() {
     const bar = document.querySelector<HTMLElement>(".bar");
     bar?.focus({preventScroll:true});
@@ -375,7 +373,7 @@ export default function Home() {
       rows.flatMap((r) => (r.skills_text || "").split(", ")).filter(Boolean),
     ),
   );
-  const results = rows.filter(
+  const filtered = rows.filter(
     (r) =>
       (!onlySaved || saved.includes(savedKey(r))) &&
       (view !== "applied" || applied.includes(savedKey(r))) &&
@@ -390,6 +388,8 @@ export default function Home() {
         .toLowerCase()
         .includes(q.trim().toLowerCase()),
   );
+  const {rows:results,alternatives}: {rows:Row[], alternatives:Map<Row,Row[]>} =
+    prepareRows(page,filtered,now,view==="all");
   if (jobs && sort === "Closing soon")
     results.sort((a, b) =>
       (a.deadline || "z").localeCompare(b.deadline || "z"),
@@ -757,9 +757,9 @@ export default function Home() {
                 {jobs && <button type="submit">Search</button>}
               </form>
               {jobs && feed && <div className="market-links">
-                <button onClick={() => browse({addedToday:"Today"})}><i aria-hidden="true"/><b>{rows.filter(r=>r.added===today).length}</b> New today</button>
-                <button onClick={() => browse({closing:"Today"})}><i aria-hidden="true"/><b>{rows.filter(r=>matches(r,{closing:"Today"},now)).length}</b> Closing today</button>
-                <button onClick={() => browse({})}><BriefcaseBusiness/><b>{rows.length}</b> Open opportunities</button>
+                <button onClick={() => browse({addedToday:"Today"})}><i aria-hidden="true"/><b>{prepareRows(page,rows.filter(r=>r.added===today),now,true).rows.length}</b> New today</button>
+                <button onClick={() => browse({closing:"Today"})}><i aria-hidden="true"/><b>{overview.filter(r=>matches(r,{closing:"Today"},now)).length}</b> Closing today</button>
+                <button onClick={() => browse({})}><BriefcaseBusiness/><b>{overview.length}</b> Open opportunities</button>
                 <label><Building2/><b>{employers.length}</b> Employers <ChevronDown/>
                   <select aria-label="Browse jobs by employer" value="" onChange={e=>browse(e.target.value ? {company:e.target.value} : {})}>
                     <option value="" disabled>Choose an employer</option>
@@ -1020,6 +1020,7 @@ export default function Home() {
                 <RefreshCw />
               </button>
             </div>
+            {jobs && feed && <div className="feed-stamp"><span>Updated {fmt.format(new Date(feed.updated*1000))} CAT</span>{now-feed.updated*1000>7200000 && <b>Updates delayed · Verify deadlines at the source</b>}</div>}
             {warning}
             {onlySaved && (
               <p>
@@ -1067,11 +1068,13 @@ export default function Home() {
                     ),
                   )}
                 </div>
+                <ReportBoundary key={feed!.updated}>
                 <Insights
                   rows={results}
                   updated={feed!.updated}
                   tally={tally}
                 />
+                </ReportBoundary>
               </>
             ) : (
               <>
@@ -1137,23 +1140,25 @@ export default function Home() {
                                 .toISOString()
                                 .slice(0, 10),
                             ) && <small>Closing tomorrow</small>}
+                          {alternatives.has(r) && <details className="other-sources"><summary>Also listed on {alternatives.get(r).length} other {alternatives.get(r).length===1?"site":"sites"}</summary>
+                           {alternatives.get(r).map((alt:Row)=><a key={alt.source_url} href={alt.source_url} target="_blank" rel="noopener noreferrer">{alt.source} · {alt.category} ↗</a>)}</details>}
                           {r.district && (
                             <span>
                               <MapPin />
                               {r.district}
                             </span>
                           )}
-                          <span>
+                          {cardValue(r.industry)!=="-" && <span>
                             <Building2 />
                             Industry <em>{cardValue(r.industry)}</em>
-                          </span>
-                          {r.category !== "Tender" && (
+                          </span>}
+                          {r.category !== "Tender" && cardValue(r.job_function)!=="-" && (
                             <span>
                               <Tags />
                               Job function <em>{cardValue(r.job_function)}</em>
                             </span>
                           )}
-                          {r.category !== "Tender" && (
+                          {r.category !== "Tender" && cardValue(r.experience)!=="-" && (
                             <span>
                               <Clock />
                               Experience{" "}
@@ -1284,15 +1289,6 @@ export default function Home() {
           <a href="/talent/">Profile</a>
           <button onClick={() => openView("planner")}>Tracker</button>
         </div>
-      )}
-      {jobs && feed && (
-        <p className="updated">
-          Listings updated{" "}
-          {new Date(feed.updated * 1000).toLocaleString("en-GB", {
-            timeZone: "Africa/Kigali",
-          })}{" "}
-          CAT
-        </p>
       )}
       <Rating />
       <footer className="site-footer">

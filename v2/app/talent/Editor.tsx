@@ -1,4 +1,6 @@
 "use client";
+import Draft from "./Draft";
+import { cvChecks } from "./checks.mjs";
 import { useEffect, useState, useRef } from "react";
 import {
   GraduationCap,
@@ -271,7 +273,10 @@ function headlineFor(profile: Data) {
   return (
     profile.overview[0].headline?.trim() ||
     profile.experience
-      .find((r) => (r.status === "Current" || r.end === "Present") && r.title?.trim())
+      .find(
+        (r) =>
+          (r.status === "Current" || r.end === "Present") && r.title?.trim(),
+      )
       ?.title?.trim()
   );
 }
@@ -563,6 +568,13 @@ export default function Editor() {
       lock(false);
     }
   }
+  const checks = cvChecks(profile, headlineFor(profile));
+  const [classic, classicSet] = useState(false);
+  function moveEntry(i: number, dir: number) {
+    const rows = [...profile[key]];
+    [rows[i], rows[i + dir]] = [rows[i + dir], rows[i]];
+    change(rows);
+  }
   const [key, title] = sections[step];
   const person = profile.overview[0];
   const file = useRef<HTMLInputElement>(null);
@@ -621,7 +633,9 @@ export default function Editor() {
     go(i);
     show(false);
     msg("");
-    window.scrollTo(0, 0);
+    requestAnimationFrame(() =>
+      document.querySelector(".tp-layout")?.scrollIntoView({ block: "start" }),
+    );
   }
   function change(rows: Row[]) {
     set({ ...profile, [key]: rows });
@@ -923,13 +937,13 @@ export default function Editor() {
       <main>
         <div className="tp-hero">
           <small>
-            <ShieldCheck /> Talent profile
+            <ShieldCheck /> CV builder
           </small>
           <h1>Talent profile</h1>
           <p>
-            Build your CV at your own pace. You can browse and apply for jobs
-            without a profile. Authorized administrators can review all profiles
-            saved online, including private ones.
+            Build a CV, choose a design and save a PDF for free. No account
+            needed to browse jobs. Authorized administrators can review all
+            profiles saved online.
           </p>
         </div>
         {mode === "loading" ? (
@@ -948,7 +962,7 @@ export default function Editor() {
                   </strong>
                 ) : (
                   <>
-                    <strong>Private draft</strong> · Save a file before leaving.{" "}
+                    <strong>Private draft</strong> Save a file before leaving.{" "}
                     {mode === "guest" ? (
                       <a href="/alerts?next=talent&mode=login">
                         Sign in to save online
@@ -1007,6 +1021,22 @@ export default function Editor() {
                 </button>
               )}
             </div>
+            {(mode === "guest" || mode === "file") && (
+              <Draft
+                profile={profile}
+                restore={(data) => {
+                  const draft = clean(data as Data);
+                  if (
+                    dirty &&
+                    !confirm("Replace your edits with the draft from this tab?")
+                  )
+                    throw Error();
+                  set(draft);
+                  mark(true);
+                  open(0);
+                }}
+              />
+            )}
             {note && (
               <p role="status" className="tp-notice">
                 {note}
@@ -1121,6 +1151,24 @@ export default function Editor() {
                 )}
               </>
             )}
+            <details className="cv-checks">
+              <summary>
+                CV check{" "}
+                <span>
+                  {checks.count} of {checks.total} basics
+                </span>{" "}
+                · {checks.hints.length ? "See suggestions" : "Ready for review"}
+              </summary>
+              <p>
+                These suggestions are optional. Add only the sections that fit
+                your background.
+              </p>
+              {checks.hints.map((h) => (
+                <button key={h.label} onClick={() => open(h.step)}>
+                  {h.label} →
+                </button>
+              ))}
+            </details>
             <div className="tp-layout">
               <aside>
                 <div className="progress">
@@ -1129,6 +1177,18 @@ export default function Editor() {
                   </strong>
                   <progress max={sections.length} value={completed} />
                 </div>
+                <select
+                  aria-label="Go to CV section"
+                  className="cv-jump"
+                  value={step}
+                  onChange={(e) => open(Number(e.target.value))}
+                >
+                  {sections.map(([id, label], i) => (
+                    <option key={id} value={i}>
+                      {i + 1}. {label}
+                    </option>
+                  ))}
+                </select>
                 <nav aria-label="Profile sections">
                   {sections.map(([k, label, Icon], idx) => (
                     <button
@@ -1159,7 +1219,16 @@ export default function Editor() {
                 </button>
               </aside>
               {preview ? (
-                <div className="paper">
+                <div className={classic ? "paper classic" : "paper"}>
+                  <select
+                    className="cv-theme"
+                    aria-label="CV design"
+                    value={classic ? "classic" : "modern"}
+                    onChange={(e) => classicSet(e.target.value === "classic")}
+                  >
+                    <option value="modern">Modern · Teal</option>
+                    <option value="classic">Classic · Black</option>
+                  </select>
                   <button className="primary" onClick={() => window.print()}>
                     <Printer />
                     Print / Save PDF
@@ -1215,6 +1284,24 @@ export default function Editor() {
                             <strong>
                               {title} · {i + 1}
                             </strong>
+                            {profile[key].length > 1 && (
+                              <div className="move-entry">
+                                <button
+                                  disabled={!i}
+                                  onClick={() => moveEntry(i, -1)}
+                                  aria-label={"Move entry " + (i + 1) + " up"}
+                                >
+                                  ↑ Up
+                                </button>
+                                <button
+                                  disabled={i === profile[key].length - 1}
+                                  onClick={() => moveEntry(i, 1)}
+                                  aria-label={"Move entry " + (i + 1) + " down"}
+                                >
+                                  ↓ Down
+                                </button>
+                              </div>
+                            )}
                             <button
                               type="button"
                               onClick={() => {

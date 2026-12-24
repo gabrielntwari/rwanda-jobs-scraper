@@ -1942,3 +1942,9 @@ header .post-vacancy:hover {
 @media(max-width:940px){header nav .talent-tab{display:none}}
 @media(max-width:419px){.dock :is(button,a){font-size:11px;padding-inline:3px}}
 @media(min-width:941px) and (max-width:1460px){header .wrap{flex-wrap:wrap;height:auto;min-height:70px;gap:6px;padding-block:8px}header nav :is(a,button){padding-inline:7px}}
+.feed-stamp{display:flex;flex-wrap:wrap;gap:5px 18px;font-size:12px;margin:-4px 0 14px;color:var(--muted)}
+.feed-stamp b{color:#a55700}.night .feed-stamp b{color:#ffca75}
+.job .other-sources{width:100%;font-size:13px}
+.job .other-sources summary{cursor:pointer;color:var(--blue);font-weight:700}
+.job .other-sources a{display:block;padding:6px 0;text-decoration:underline}
+.report-error{padding:24px;border:1px solid var(--line);border-radius:15px;background:var(--surface)}

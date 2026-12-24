@@ -5,7 +5,8 @@
   "scripts": {
     "test": "node smoke.cjs",
     "build": "next build --webpack",
-    "edge": "EDGE=1 npm run build"
+    "edge": "EDGE=1 npm run build",
+    "prebuild": "node --test checks.test.mjs"
   },
   "keywords": [],
   "author": "",

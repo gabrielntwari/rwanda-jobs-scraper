@@ -526,3 +526,152 @@
   height: 18px;
   accent-color: #006e65;
 }
+.tp .cv-jump {
+  display: none;
+}
+.tp .cv-theme,
+.tp .cv-jump {
+  max-width: 100%;
+  font: inherit;
+  color: #173462;
+  border: 1px solid #b7c9e6;
+  padding: 10px;
+  border-radius: 9px;
+  background: white;
+  min-height: 42px;
+  margin-right: 8px;
+}
+.tp .cv-checks,
+.tp .draft-option {
+  background: #f0faf8;
+  border: 1px solid #bfe6dd;
+  padding: 13px 18px;
+  border-radius: 12px;
+  margin: 12px 0;
+  color: #104d4a;
+}
+.tp .cv-checks summary {
+  cursor: pointer;
+  font-weight: 750;
+}
+.tp .cv-checks span {
+  padding: 3px 8px;
+  background: #d6f1e9;
+  border-radius: 7px;
+  margin-left: 6px;
+  white-space: nowrap;
+}
+.tp .cv-checks button,
+.tp .draft-option button {
+  background: #fff;
+  color: #00695e;
+  margin: 4px;
+  border: 1px solid #bfe6dd;
+  text-align: left;
+}
+.tp .draft-option,
+.tp .draft-option label,
+.tp .move-entry {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.tp .draft-option label {
+  margin: 0;
+}
+.tp .draft-option input {
+  width: 17px;
+  height: 17px;
+  accent-color: #00766e;
+}
+.tp .draft-option span {
+  font-size: 13px;
+}
+.tp .move-entry button {
+  background: #eaf1ff;
+  color: #204694;
+  font-size: 13px;
+}
+.tp .move-entry button:disabled {
+  opacity: 0.45;
+}
+.tp .classic .resume,
+.tp .classic .resume :is(h1, h2, strong, .cv-meta, time, .cv-heading) {
+  color: #161616;
+  font-family: Georgia, "Times New Roman", serif;
+  border-color: #363636;
+}
+.tp .classic .cv-heading {
+  text-align: left;
+}
+.tp .classic .resume h2 {
+  text-transform: none;
+  font-size: 1.2em;
+  letter-spacing: 0;
+}
+@media screen and (max-width: 800px) {
+  .tp aside nav {
+    display: none;
+  }
+  .tp .cv-jump {
+    display: block;
+    width: 100%;
+    margin: 4px 0;
+  }
+  .tp .cv-theme {
+    margin-bottom: 8px;
+  }
+  .tp .tp-hero p {
+    max-width: 100%;
+  }
+  .tp .tp-hero {
+    background-image: none;
+  }
+}
+@media print {
+  .tp .cv-theme,
+  .tp .draft-option,
+  .tp .cv-checks {
+    display: none !important;
+  }
+}
+.tp .tp-hero small {
+  background: none;
+  padding: 0;
+  font-size: 11px;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+}
+.tp .tp-tools strong,
+.tp .entry-top strong,
+.tp .progress strong {
+  display: inline-block;
+  font-size: 15px;
+  letter-spacing: -0.01em;
+  margin-right: 6px;
+}
+.tp .tp-tools a {
+  display: inline-block;
+  padding: 3px 0;
+}
+.tp .entry-top {
+  gap: 6px;
+}
+.tp .entry-top button {
+  padding: 7px 9px;
+}
+@media screen and (max-width: 500px) {
+  .tp .entry-top strong {
+    width: 100%;
+  }
+  .tp .tp-tools > div {
+    width: 100%;
+  }
+  .tp .tp-tools a {
+    display: block;
+  }
+  .tp .cv-checks summary {
+    line-height: 1.9;
+  }
+}
