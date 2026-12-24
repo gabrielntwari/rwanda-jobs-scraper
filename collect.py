@@ -93,7 +93,22 @@ def parse(feed, data):
         if remote:
             rows[key].update(is_remote=True,country='',eligibility_reason=location)
 
-    if kind=='mtn':
+    if kind=='bnr':
+        payload=json.loads(data)
+        jobs=payload.get('data')
+        if payload.get('status')!=200 or not isinstance(jobs,list):
+            raise ValueError('Unexpected BNR response')
+        empty=not jobs
+        for job in jobs:
+            ident=str(job.get('id') or '')
+            deadline=day(job.get('application_deadline'))
+            if not re.fullmatch(r'[a-zA-Z0-9_-]+',ident) or not job.get('title') or not deadline:
+                raise ValueError('Unexpected BNR listing')
+            if deadline < datetime.now(timezone.utc).date().isoformat():
+                empty=True
+                continue
+            add(job['title'],'/job-description/'+ident,deadline=deadline)
+    elif kind=='mtn':
         from zoneinfo import ZoneInfo
         kigali = ZoneInfo('Africa/Kigali')
         now = datetime.now(kigali)
@@ -300,10 +315,46 @@ def parse(feed, data):
                 empty=True
         elif kind=='odoo':
             empty = 'There are currently no open job opportunities' in text
-            for link in soup.select('a[href*="/jobs/detail/"]'):
+            for link in soup.select('a[href^="/jobs/"]'):
+                if not re.fullmatch(r'/jobs/(?:detail/)?[\w-]+-\d+/?',link['href']):
+                    continue
                 heading = link.select_one('h2,h3,h4,h5')
-                if heading:
-                    add(heading.get_text(' ',strip=True),link['href'])
+                if not heading:
+                    continue
+                card = ' '.join(link.stripped_strings)
+                cutoff = re.search(r'Apply Before:\s*(\d+\s+\w+\s+\d{4})',card,re.I)
+                deadline = datetime.strptime(cutoff[1],'%d %B %Y').date().isoformat() if cutoff else ''
+                if deadline and deadline < date.today().isoformat():
+                    empty=True
+                    continue
+                add(heading.get_text(' ',strip=True),link['href'],deadline=deadline,
+                    location='Kigali, Rwanda' if 'Kigali' in card else 'Rwanda')
+        elif kind=='deel':
+            # Deel embeds the public board in Next flight data.
+            for script in soup.select('script'):
+                raw=script.get_text()
+                if 'jobPostings' not in raw or 'self.__next_f.push(' not in raw:
+                    continue
+                chunk=json.JSONDecoder().raw_decode(raw.split('self.__next_f.push(',1)[1])[0][1]
+                if '"jobPostings":' not in chunk or urlsplit(url).path.strip('/') not in chunk:
+                    continue
+                jobs=json.JSONDecoder().raw_decode(chunk.split('"jobPostings":',1)[1])[0]
+                if not isinstance(jobs,list):
+                    raise ValueError('Invalid Deel board')
+                empty=not jobs
+                for job in jobs:
+                    title=job.get('title') or job.get('name')
+                    link=job.get('url') or job.get('jobPostingUrl')
+                    area=json.dumps(job.get('locations') or job.get('location') or '')
+                    if not title or area=='""':
+                        raise ValueError('Review Deel fields')
+                    if not LOCAL.search(area):
+                        empty=True
+                        continue
+                    if not link or urlsplit(urljoin(url,link)).netloc!=host:
+                        raise ValueError('Review Deel links')
+                    add(title,link,location='Kigali, Rwanda' if 'Kigali' in area else 'Rwanda')
+                break
         elif kind=='inyange':
             for card in soup.select('tr'):
                 state=card.select_one('td[data-label="Status"]')
@@ -467,11 +518,24 @@ def parse(feed, data):
                     add(a.h3.get_text(strip=True),a['href'],description=a.p.get_text(' ',strip=True) if a.p else '')
         elif kind == 'reliefweb':
             for card in soup.select('article'):
-                a=card.select_one('h3 a[href*="/job/"],h2 a[href*="/job/"]')
+                a=card.select_one('a[href*="/job/"]')
                 place=card.select_one('a[href$="/country/rwa"]')
                 org=card.select_one('a[href*="/organization/"]')
-                if a and place and org:
-                    add(a.get_text(' ',strip=True),a['href'],org.get_text(' ',strip=True))
+                for anchor in card.select('a[href*="advanced-search="]'):
+                    filters=parse_qs(urlsplit(anchor['href']).query).get('advanced-search',[''])[0]
+                    if filters=='(C198)':
+                        place=anchor
+                    if re.fullmatch(r'\(S\d+\)',filters):
+                        org=anchor
+                if not (a and org and place and place.get_text(strip=True).casefold()=='rwanda'):
+                    continue
+                match=re.search(r'Closing date\s+(\d+ \w+ \d{4})',' '.join(card.stripped_strings),re.I)
+                end=datetime.strptime(match[1],'%d %b %Y').date() if match else None
+                if end and end < date.today():
+                    empty=True
+                    continue
+                add(a.get_text(' ',strip=True),a['href'],org.get_text(' ',strip=True),
+                    deadline=end.isoformat() if end else '')
         elif kind == 'wasac':
             notices = soup.select('tr.job')
             for card in notices:
@@ -707,6 +771,11 @@ def collect(feed, saving=False, policy_cache=None):
                 completed = {r[0] for r in db.cursor.fetchall()}
         return parse(feed,collect_board(url,completed))
     cache = {} if policy_cache is None else policy_cache
+    if feed['parser']=='bnr':
+        _,status,data,_=read_page(urljoin(url,'/backend/api/v1/public/publishedJob'),cache)
+        if status!=200:
+            raise PermissionError(f'HTTP {status}')
+        return parse(feed,data)
     if feed['parser']=='bk_roles':
         _, status, data, _ = read_page('https://bk.rw/api/about-careers-open-roles?locale=en&populate=*',cache)
         if status != 200:

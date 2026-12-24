@@ -12,11 +12,11 @@ reg,Rwanda Energy Group,Employer,reg,https://www.reg.rw/jobs/current
 bk,Bank of Kigali,Employer,bk_roles,https://bk.rw/support-and-updates/careers
 mtn,MTN Rwanda,Employer,mtn,https://careers.mtn.co.rw/
 wasac,WASAC,Employer,wasac,https://www.wasac.rw/en/public-information/jobs/vacancies
-bnr,National Bank of Rwanda,Employer,structured,https://www.bnr.rw/
+bnr,National Bank of Rwanda,Employer,bnr,https://e-recruitment.bnr.rw/
 rra,Rwanda Revenue Authority,Employer,structured,https://www.rra.gov.rw/abo-turibo/amatangazo-y-akazi
 rdb,Rwanda Development Board,Employer,structured,https://rdb.rw/
 ngojobsafrica,NGO Jobs in Africa,Portal,ngo,https://ngojobsinafrica.com/job-location/rwanda/
-girleffect,Girl Effect,Employer,greenhouse,https://boards-api.greenhouse.io/v1/boards/girleffect/jobs
+girleffect,Girl Effect,Employer,deel,https://jobs.deel.com/5f4232ed-1256-4aed-be48-898f55ea5c21
 awf,African Wildlife Foundation,Employer,bamboo,https://awf.bamboohr.com/careers/list
 worldreader,Worldreader,Employer,bamboo,https://worldreader.bamboohr.com/careers/list
 plan,Plan International,Employer,sap,https://jobs.plan-international.org/search/?q=&locationsearch=Rwanda
@@ -40,7 +40,7 @@ vivoenergy,Vivo Energy,Employer,workable,https://apply.workable.com/api/v1/widge
 essa,Education Sub Saharan Africa,Employer,bamboo,https://essa1.bamboohr.com/careers/list
 givewell,GiveWell,Employer,greenhouse,https://boards-api.greenhouse.io/v1/boards/givewell/jobs
 kgm,Kigali Genocide Memorial,Employer,memorial,https://kgm.rw/get-involved/vacancies/
-reliefweb,ReliefWeb,Portal,reliefweb,https://reliefweb.int/jobs?search=Rwanda
+reliefweb,ReliefWeb,Portal,reliefweb,https://reliefweb.int/jobs?list=Rwanda%20Jobs&advanced-search=%28C198%29
 skol,SKOL Brewery,Employer,structured,https://skolbrewery-careers.rw/
 laterite,Laterite,Employer,workable,https://apply.workable.com/api/v1/widget/accounts/laterite
 sparkmicrogrants,Spark MicroGrants,Employer,bamboo,https://sparkmicrogrants.bamboohr.com/careers/list
@@ -175,7 +175,7 @@ arbeitnow,Arbeitnow,Portal,arbeitnow,https://www.arbeitnow.com/api/job-board-api
 wwr,We Work Remotely,Portal,wwr,https://weworkremotely.com/remote-jobs.rss
 jobspresso,Jobspresso,Portal,jobspresso,https://jobspresso.co/feed/?post_type=job_listing
 oppafrica,Opportunities for Africans,Portal,opportunities,https://www.opportunitiesforafricans.com/wp-json/wp/v2/posts?search=Rwanda
-oppdesk,Opportunity Desk,Portal,opportunities,https://opportunitydesk.org/wp-json/wp/v2/posts?search=Rwanda
+oppdesk,Opportunity Desk,Portal,opportunities,https://opportunitydesk.org/wp-json/wp/v2/posts?search=Rwanda&_fields=title%2Clink%2Cdate
 oppyouth,Opportunities for Youth,Portal,opportunities,https://opportunitiesforyouth.org/wp-json/wp/v2/posts?search=Rwanda
 ngojobboard,NGO Job Board,Portal,ngojobboard,https://ngojobboard.org/
 joshswaterjobs,Josh's Water Jobs,Portal,waterjobs,https://www.joshswaterjobs.com/opportunities

@@ -31,7 +31,7 @@ class TestCollection(unittest.TestCase):
 
     def test_structured(self):
         page = '<script type="application/ld+json">{"@graph":[{"@type":"JobPosting","title":"Auditor","url":"/jobs/1","jobLocation":{"addressCountry":"RW"}}]}</script>'
-        self.assertEqual(parse(feeds['bnr'],page)[0]['title'],'Auditor')
+        self.assertEqual(parse(feeds['iskr'],page)[0]['title'],'Auditor')
 
     def test_portal(self):
         page = '<div class="job"><a href="/jobs/detail/1">Officer</a><a href="/organizations/A">Agency</a> Kigali Closes 2 Jan 2027</div>'
@@ -225,3 +225,29 @@ class MtnOfficial(unittest.TestCase):
         self.assertEqual(mtn_experience("7+ years' IT operations or infrastructure experience, with 3+ years in a leadership role."),'7+')
         self.assertEqual(mtn_experience("5+ years’ professional software development experience."),'5+')
         self.assertEqual(mtn_experience('Experience in 24/7 operations.'),'')
+
+class PublicBoardChanges(unittest.TestCase):
+    def test_bnr(self):
+        job=dict(id=325,title='Economist',application_deadline='2099-01-01')
+        self.assertEqual(parse(feeds['bnr'],json.dumps(dict(status=200,data=[job])))[0]['source_url'],
+                         'https://e-recruitment.bnr.rw/job-description/325')
+        self.assertEqual(parse(feeds['bnr'],'{"status":200,"data":[]}'),[])
+        with self.assertRaises(ValueError):
+            parse(feeds['bnr'],'{"status":403,"data":[]}')
+    def test_deel(self):
+        slug=feeds['girleffect']['url'].split('/')[-1]
+        def page(jobs):
+            value=json.dumps(dict(jobPostings=jobs,orgSlug=slug),separators=(',',':'))
+            return '<script>self.__next_f.push('+json.dumps([1,value])+')</script>'
+        self.assertEqual(parse(feeds['girleffect'],page([])),[])
+        with self.assertRaises(ValueError):
+            parse(feeds['girleffect'],'Loading')
+        self.assertEqual(parse(feeds['girleffect'],page([dict(title='Lead',location='Kigali',url='/job/123')]))[0]['title'],'Lead')
+    def test_odoo(self):
+        card='<a href="/jobs/brand-ambassador-55"><h3>Brand Ambassador</h3>Apply Before:&nbsp;27 December 2099 Kigali</a>'
+        self.assertEqual(parse(feeds['acgroup'],card)[0]['deadline'],'2099-12-27')
+        self.assertEqual(parse(feeds['acgroup'],card.replace('2099','2020')),[])
+    def test_reliefweb(self):
+        card='<article><a href="/jobs?advanced-search=%28C198%29">Rwanda</a><a href="/job/123/test">Lead</a><a href="/jobs?advanced-search=%28S4329%29">Org</a>Closing date 7 Jan 2099</article>'
+        rows=parse(feeds['reliefweb'],card+card.replace('C198','C099').replace('/123/','/124/'))
+        self.assertEqual([(r['title'],r['company'],r['deadline']) for r in rows],[('Lead','Org','2099-01-07')])
