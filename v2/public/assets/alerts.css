@@ -46,3 +46,13 @@
 .alerts :is(#employers,#reviews) summary{font-weight:750;cursor:pointer;color:#234b86}
 .alerts :is(#employers,#reviews) form{padding:14px 0;border-top:1px solid #dae3ef}
 .alerts #employers select{display:block;width:100%;font:inherit;padding:10px;border:1px solid #a8bfcc;border-radius:9px;margin:6px 0 18px}
+
+.alerts .account-links{padding:10px 6%;text-align:right;background:white;font-size:14px}
+.alerts .account-table{width:100%;table-layout:fixed;border-collapse:collapse;margin:18px 0;text-align:left;font-size:14px}
+.alerts .account-table caption{text-align:left;font-weight:700;margin-bottom:8px}
+.alerts .account-table :is(th,td){padding:12px 6px;vertical-align:top;overflow-wrap:anywhere;border-bottom:1px solid #ccdce5}
+.alerts .account-table th{background:#eaf1ff;color:#081c40}
+.alerts .account-table :is(p,form){margin:0;padding:0;border:0}
+.alerts .account-table button{font-size:13px;max-width:100%;padding:8px 4px;white-space:normal}
+.alerts .account-table small{display:block}
+@media(max-width:480px){.alerts .account-table{font-size:12px}.alerts .account-table :is(th,td){padding:9px 3px}}

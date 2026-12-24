@@ -142,7 +142,46 @@ const noStore = {
   "Referrer-Policy": "same-origin",
 };
 
+// The hosted account service returns one shared template. Split it before
+// sending HTML so hidden account data isn't shipped to the other view.
+function accountView(html, employer) {
+  if (!html.includes('class="banner"') || !html.includes('<section>')) return html;
+  const vacancy = /<details id="employers"[^>]*>[\s\S]*?<\/details>/;
+  const review = /<details id="reviews"[^>]*>[\s\S]*?<\/details>/;
+  if (!employer) {
+    return html.replace(vacancy, "").replace(review, "")
+      .replace('</header>', '</header><nav class="account-links"><a href="/vacancies">Submit a vacancy →</a></nav>');
+  }
+  html = html.replace(/<title>[^<]*<\/title>/, "<title>Submit a vacancy · JobEntra</title>")
+    .replace(/<div class="banner">[\s\S]*?<\/div>/,
+      '<div class="banner"><small>JOBENTRA / EMPLOYERS</small><h1>Submit a vacancy</h1><p>Provide the official application link and deadline. We review each vacancy before publication.</p></div>')
+    .replaceAll('href="/alerts?mode=login"', 'href="/vacancies?mode=login"')
+    .replaceAll('href="/alerts"', 'href="/vacancies"')
+    .replace("Create your account", "Register to post a vacancy")
+    .replace("Welcome back", "Employer sign in")
+    .replace("Save your preferred roles, locations and sectors in one place.", "Already have a JobEntra account? Sign in to submit and track vacancies.")
+    .replace("to save preferences.", "to submit a vacancy.")
+    .replace("We use your email for your account and alerts you choose.", "Your account email stays private.")
+    .replace('</header>', '</header><nav class="account-links"><a href="/alerts">My job alerts →</a></nav>');
+  if (!html.includes('value="logout"')) return html;
+  const end = html.indexOf("</form></div>", html.indexOf('value="logout"'));
+  if (end < 0) return "Please refresh your account page.";
+  const prefix = html.slice(0, end + "</form></div>".length)
+    .replace(/<p>(Alerts paused|Email alerts enabled)<\/p>/, "<p>Email verified</p>");
+  const rest = html.slice(end + "</form></div>".length);
+  const form = rest.match(vacancy)?.[0];
+  const content = form
+    ? form.replace(/<details id="employers"[^>]*>/, '<details id="employers" open>')
+        .replace("Employers · Submit a vacancy", "Vacancy details") + (rest.match(review)?.[0] || "")
+    : rest.split(/<div class="inbox"|<h2>Job preferences|<\/section>/)[0]
+        .replace("Verify this address, then save your preferences to enable alerts.", "Verify your email to submit a vacancy.");
+  return prefix + content + "</section></main></body></html>";
+}
+
 async function account(request, url) {
+  const employer = url.pathname === "/vacancies" ||
+    (url.pathname === "/alerts" && (url.searchParams.has("employers") || url.searchParams.has("reviews")));
+  if (url.pathname === "/vacancies") url.searchParams.set("employers", "");
   if (!["GET", "POST"].includes(request.method)) {
     return new Response(null, { status: 405 });
   }
@@ -205,8 +244,8 @@ async function account(request, url) {
         ? "/#rating"
         : res.headers.get("x-saved") === "1"
           ? "/alerts?saved=1"
-          : url.searchParams.has("employers") && res.headers.get("x-rj-session") !== "clear"
-            ? "/alerts?employers"
+          : employer
+            ? url.searchParams.has("reviews") ? "/vacancies?reviews#reviews" : "/vacancies"
             : "/alerts",
     );
   }
@@ -239,6 +278,7 @@ async function account(request, url) {
       .replaceAll("New to RwandaJobs?", "New to JobEntra?")
       .replaceAll("your RwandaJobs email", "your JobEntra email");
   }
+  if (body && (url.pathname === "/alerts" || url.pathname === "/vacancies")) body = accountView(body, employer);
   return new Response(body, {
     status: redirect ? 303 : res.status,
     headers: out,
@@ -734,7 +774,7 @@ export default {
       url.search = "?planner";
       return account(request, url);
     }
-    if (pathname === "/alerts") return account(request, url);
+    if (pathname === "/alerts" || pathname === "/vacancies") return account(request, url);
     if (!pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
     const route = /^\/api\/(jobs|insights|sources|archive)$/.exec(pathname);
     if (request.method !== "GET" || !route) {

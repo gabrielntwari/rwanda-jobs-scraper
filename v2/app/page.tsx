@@ -504,7 +504,7 @@ export default function Home() {
             <a className="alerts" href={origin + "/alerts"}>
               <Bell /> Job alerts
             </a>
-            <a className="post-vacancy" href="/alerts?employers#employers">
+            <a className="post-vacancy" href="/vacancies">
               <span>Employers · </span>Submit a vacancy
             </a>
           </div>

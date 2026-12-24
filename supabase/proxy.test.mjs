@@ -302,3 +302,14 @@ test("JobEntra serves the new Google ownership file directly", async () => {
   assert.equal(response.status, 200);
   assert.equal(await response.text(), "google-site-verification: " + file);
 });
+test("employer and seeker views return separate signed-in HTML", async t => {
+  const html = '<header></header><div class="banner"></div><section><div><form><button value="logout">Sign out</button></form></div><details id="employers" open><form>submit_job</form></details><details id="reviews">admin review</details><div class="inbox">Notifications</div><h2>Job preferences</h2></section>';
+  t.mock.method(globalThis, "fetch", async () => new Response(html));
+  for (const path of ["/vacancies", "/alerts?employers", "/alerts?reviews", "/alerts"]) {
+    const body = await (await worker.fetch(new Request("https://jobentra.pages.dev" + path))).text();
+    assert.equal(body.includes("submit_job"), path !== "/alerts");
+    assert.equal(body.includes("admin review"), path !== "/alerts");
+    assert.equal(body.includes("Notifications"), path === "/alerts");
+    assert.equal(body.includes("Job preferences"), path === "/alerts");
+  }
+});

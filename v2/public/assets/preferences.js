@@ -95,32 +95,48 @@ if (reveal) {
   field.focus();
  };
 })();
-if (new URLSearchParams(location.search).has('employers')) {
-  const form = document.getElementById('employers');
-  const tabs = document.querySelector('nav.switch');
-  const banner = document.querySelector('.banner');
-  if (banner) {
-    document.title = 'Submit a vacancy | JobEntra';
-    banner.querySelector('small').textContent = 'RWANDAJOBS / EMPLOYERS';
-    banner.querySelector('h1').textContent = 'Submit a vacancy';
-    banner.querySelector('p').textContent = form
-      ? 'Add your vacancy and official application link. We review each listing before publication.'
-      : 'Use a verified JobEntra account to post a vacancy. We review every submission before publication.';
+
+// Keep the original links and POST forms intact, including their CSRF tokens.
+function accountTable(rows, labels, caption, cells) {
+  if (!rows.length) return;
+  const table = document.createElement('table');
+  table.className = 'account-table';
+  table.createCaption().textContent = caption;
+  const header = table.createTHead().insertRow();
+  for (const label of labels) {
+    const th = document.createElement('th');
+    th.scope = 'col';
+    th.textContent = label;
+    header.append(th);
   }
-  if (tabs) {
-    for (const link of tabs.querySelectorAll('a')) {
-      const url = new URL(link.href);
-      url.searchParams.set('employers','');
-      link.href = url.href;
-    }
-    const login = !!document.querySelector('button[value="login"]');
-    const heading = document.querySelector('nav.switch + h2');
-    if (heading) {
-      heading.textContent = login ? 'Employer sign in' : 'Register to post a vacancy';
-      heading.nextElementSibling.textContent = login
-        ? 'Sign in with your existing JobEntra account to continue to the vacancy form.'
-        : 'Already have a JobEntra account? Choose Sign in above. New users will verify their email first.';
-    }
+  rows[0].before(table);
+  const body = table.createTBody();
+  for (const item of rows) {
+    const row = body.insertRow();
+    for (const group of cells(item)) row.insertCell().append(...group);
+    if (item.parentNode !== null && !table.contains(item)) item.remove();
   }
-  if (form) form.open = true;
+}
+const posting = document.querySelector('#employers');
+if (posting) {
+  const entries = Array.from(posting.querySelectorAll('input[name="submission_id"]'), input => input.form);
+  accountTable(entries, ['Vacancy', 'Status', 'Action'], 'Your submissions', form => {
+    const text = form.querySelector('p');
+    const [title, status] = text.textContent.split(/ · (?=[^·]+$)/);
+    text.remove();
+    return [[title], [status || ''], [form]];
+  });
+  if (!entries.length) {
+    const empty = document.createElement('p');
+    empty.textContent = 'No vacancies submitted yet.';
+    posting.append(empty);
+  }
+}
+for (const group of document.querySelectorAll('#matches, #matches details')) {
+  accountTable(Array.from(group.querySelectorAll(':scope > article')), ['Vacancy', 'Employer and location'],
+    group.id ? 'Matching jobs' : 'More matches', item => {
+      const info = item.querySelector('p');
+      info.remove();
+      return [[...item.childNodes], [info]];
+    });
 }
