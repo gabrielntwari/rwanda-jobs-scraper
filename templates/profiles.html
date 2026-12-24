@@ -2,38 +2,60 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow"><title>Talent profiles · JobEntra Admin</title>
-<link rel="stylesheet" href="/assets/operations.css"></head>
-<body><main>
-<header><a href="/admin">JobEntra Admin</a><a href="/vacancies?reviews#reviews">Review vacancies</a><a href="/alerts">My account</a></header>
-<div class="hero"><h1>Talent profiles</h1>Administrator access · Read only</div>
-{% macro state() %}
-<input type="hidden" name="csrf" value="{{csrf}}">
-<input type="hidden" name="q" value="{{q}}">
+<link rel="stylesheet" href="/assets/profile-review.css"></head>
+<body>
+<header><div><a href="/admin"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke-width="4" aria-hidden="true"><path stroke="white" d="M2 14q5 12 14 3"/><path stroke="#ffce4c" d="M8 15 20 3M8 3h12v12"/></svg> JobEntra Admin</a><nav><a href="/admin">Dashboard</a><a href="/vacancies?reviews#reviews">Vacancies</a><a href="/alerts">My account</a></nav></div></header>
+<main>
+{% macro state() %}<input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="q" value="{{q}}">{% endmacro %}
+{% macro badge(v) %}<span class="badge {% if v=='Employers' %}open{% elif v=='Link only' %}link{% endif %}">{{v}}</span>{% endmacro %}
+{% macro field(label,value) %}{% if value %}<div class="field"><small>{{label}}</small>{{value}}</div>{% endif %}{% endmacro %}
+{% macro identity(row,full=false) %}
+<div class="identity"><span class="initial" aria-hidden="true">{{row.name | first | upper}}</span>
+<div>{% if full %}<h1>{{row.name}}</h1>{% else %}<b>{{row.name}}</b>{% endif %}
+{% if row.headline %}<div class="meta">{{row.headline}}</div>{% endif %}{% if not full %}<small>{{row.email}}</small>{% endif %}</div></div>
 {% endmacro %}
 {% if person %}
-<nav><form method="post" action="/alerts?profiles">{{state()}}<button name="offset" value="{{offset}}">← Back to results</button></form></nav>
-<section><h2>{{person.name}}</h2><div class="row">{{person.email}} · {{person.visibility}} · Updated {{person.updated}} CAT</div>
-<p>Confidential information. This view is logged. Profile visibility and employer access are unchanged.</p></section>
+{% set p=person.profile %}{% set info=p.overview[0] %}
+<div class="bar"><form method="post" action="/alerts?profiles">{{state()}}<button name="offset" value="{{offset}}">← Back to results</button></form><small>Confidential · Read only · Access logged</small></div>
+<div class="bar box">{{identity(info,true)}}<div>{{badge(person.visibility)}}<small>Updated {{person.updated}} CAT</small></div></div>
+<div class="split"><aside><h2>Contact &amp; preferences</h2>
+{{field("Account email",person.email)}}{% if info.email!=person.email %}{{field("CV email",info.email)}}{% endif %}
+{{field("Phone",info.phone)}}{{field("Address",info.address)}}{{field("District",info.district)}}{{field("Portfolio",info.portfolio)}}{{field("Target role",info.role)}}{{field("Availability",info.availability)}}{{field("Work arrangement",info.work)}}
+</aside><div>
+{% if info.summary %}<section><h2>Professional summary</h2><p>{{info.summary}}</p></section>{% endif %}
 {% for group in groups %}
 <section><h2>{{group.title}}</h2>
-{% for entry in group.entries %}<article><div>
-{% for item in entry %}<div><b>{{item.label}}</b> · {% for line in item.lines %}{{line}}{% if not loop.last %}<br>{% endif %}{% endfor %}</div>{% endfor %}
-</div></article>{% endfor %}</section>
-{% endfor %}
+{% if group.key=='skills' or group.key=='languages' %}<div class="tags">{% for r in group.entries %}<span><b>{{r.skill or r.language}}</b>{% if r.proficiency or r.fluency %} · {{r.proficiency or r.fluency}}{% endif %}</span>{% endfor %}</div>
 {% else %}
-<section><h2>Saved profiles</h2>
-<p>Includes private, link-only and employer-visible profiles. Drafts kept only on a device are excluded. Opening a full profile is logged.</p>
-<form method="post" action="/alerts?profiles"><input type="hidden" name="csrf" value="{{csrf}}">
-<label>Find by name, email, headline or skill <input name="q" maxlength="100" value="{{q}}"></label>
-<button>Search</button> <a href="/alerts?profiles">Clear</a></form>
-<p>{{total}} matching profile{% if total != 1 %}s{% endif %}</p>
-{% for row in rows %}
-<article><div><b>{{row.name}}</b> · {{row.visibility}}<br>{{row.headline}}<br>{{row.email}} · Updated {{row.updated}} CAT</div>
-<form method="post" action="/alerts?profiles">{{state()}}<input type="hidden" name="offset" value="{{offset}}"><button name="profile" value="{{row.id}}">View full profile</button></form></article>
+{% for r in group.entries %}
+<div class="entry"><div class="role"><h3>{{r.title or r.level or r.name or r.award or r.publication or r.referee or r.position or r.organization}}{% if r.field %} · {{r.field}}{% endif %}</h3>
+<small>{{r.year or r.published or r.start}}{% if r.end or r.status=='Current' %}{% if r.start %} – {% endif %}{{r.end or "Present"}}{% endif %}</small></div>
+{% if r.institution %}<div class="meta">{{r.institution}} · {{r.country}}{% if r.status %} · {{r.status}}{% endif %}</div>{% endif %}
+{% if r.referee and r.position %}<div>{{r.position}}</div>{% endif %}
+<div class="meta">{{r.company or r.issuer or r.membership or r.authors or r.proficiency or r.fluency}}{% if r.position or r.referee %}{{r.organization}}{% endif %}</div>
+{% if r.publisher %}<div>{{r.publisher}}</div>{% endif %}
+{% if r.email or r.phone %}<div>{{r.email}}{% if r.email and r.phone %} · {% endif %}{{r.phone}}</div>{% endif %}
+{% if r.url or r.link %}<div class="meta">{{r.url or r.link}}</div>{% endif %}
+{% if r.description %}<p>{{r.description}}</p>{% endif %}</div>
 {% endfor %}
+{% endif %}</section>
+{% endfor %}
+</div></div>
+{% else %}
+<div class="bar"><div><h1>Talent profiles</h1><p class="sub">All profiles saved online · Opening a full profile is logged.</p></div><span class="badge">{{total}} matching profile{% if total != 1 %}s{% endif %}</span></div>
+<div class="box directory">
+<form class="search" method="post" action="/alerts?profiles"><input type="hidden" name="csrf" value="{{csrf}}">
+<input name="q" maxlength="100" value="{{q}}" type="search" aria-label="Search talent profiles" placeholder="Search name, email, role or skill">
+<button class="primary">Search</button> <a href="/alerts?profiles">Clear</a></form>
+<div class="grid labels"><span>Candidate</span><span>Visibility</span><span>Updated · CAT</span><span></span></div>
+{% for row in rows %}
+<div class="grid">{{identity(row)}}<div>{{badge(row.visibility)}}</div><small>{{row.updated}}</small>
+<form method="post" action="/alerts?profiles">{{state()}}<input type="hidden" name="offset" value="{{offset}}"><button name="profile" value="{{row.id}}">View full profile</button></form></div>
+{% else %}<div class="empty"><h2>No profiles found</h2>{% if q %}Try another name or skill.{% else %}Profiles appear here when saved online.{% endif %}</div>{% endfor %}
+<footer><span>Read only · Administrator access</span>
 <form method="post" action="/alerts?profiles">{{state()}}
 {% if offset > 0 %}<button name="offset" value="{{offset - 20}}">Previous</button>{% endif %}
 {% if offset + 20 < total %}<button name="offset" value="{{offset + 20}}">Next</button>{% endif %}
-</form></section>
+</form></footer></div>
 {% endif %}
 </main></body></html>

@@ -472,10 +472,9 @@ async function handle(req: Request) {
         FROM viewed JOIN job_alerts.talent_profiles t USING(owner_id) JOIN job_alerts.accounts a ON a.id=t.owner_id`;
       if (!person) return respond("Profile unavailable",400);
       const titles:Record<string,string>={overview:"Overview",experience:"Experience",education:"Education",skills:"Skills",languages:"Languages",certificates:"Certifications",projects:"Projects",awards:"Awards & honors",publications:"Publications & research",memberships:"Professional memberships",volunteering:"Volunteering & leadership",references:"References"};
-      const groups=Object.entries(titles).filter(([k])=>person.profile[k]?.length).map(([k,title])=>({
-        title,entries:person.profile[k].map((entry:Record<string,string>)=>Object.entries(entry)
-          .filter(([,v])=>v?.trim()).map(([key,v])=>({label:key[0].toUpperCase()+key.slice(1),lines:v.split(/\r?\n/)})))
-      }));
+      const groups=Object.entries(titles)
+        .filter(([k])=>k!=="overview" && person.profile[k]?.length)
+        .map(([key,title])=>({key,title,entries:person.profile[key]}));
       return respond(render.renderString(view.profiles,{...context,person,groups}));
     }
     const rows=await sql`SELECT t.owner_id::text AS id, a.email, t.profile#>>'{overview,0,name}' AS name,

@@ -50,12 +50,13 @@
 </details>
 {% if isAdmin %}<details id="reviews" {% if reviewOpen %}open{% endif %}><summary>Review employer vacancies ({{reviews|length}})</summary>
 <p><a href="/alerts?profiles">View all saved talent profiles ↗</a></p>
-<p>Verify the employer, destination and closing date independently. Approved listings appear after the next feed refresh. No paid placement is active.</p>
-{% for job in reviews %}<form method="post">{{token()}}<input type="hidden" name="submission_id" value="{{job.id}}">
-<strong>{{job.title}} · {{job.company}}</strong><p>{{job.district}} · {{job.closes}} · {{job.status}}</p>
-<p>{{job.url}}</p>
-{% if job.status=='Pending' %}<button name="action" value="approve_job">Approve for publication</button>{% endif %}
-<button name="action" value="decline_job">Decline or remove</button></form>{% endfor %}</details>{% endif %}
+<p class="review-intro">Check the employer, application link and deadline before approving. Approved jobs appear after the next refresh.</p>
+{% for job in reviews %}<form class="review-item" method="post">{{token()}}<input type="hidden" name="submission_id" value="{{job.id}}">
+<div class="review-top"><strong>{{job.title}}</strong><span class="review-status {% if job.status=='Approved' %}approved{% endif %}">{{job.status}}</span></div>
+<p><b>{{job.company}}</b></p><p>{{job.district}} · Closes {{job.closes}}</p>
+<a class="review-source" href="{{job.url}}" target="_blank" rel="noopener noreferrer">{{job.url}} ↗</a>
+<div class="review-actions">{% if job.status=='Pending' %}<button name="action" value="approve_job">Approve for publication</button>{% endif %}
+<button class="decline" name="action" value="decline_job">{{"Decline" if job.status=="Pending" else "Remove listing"}}</button></div></form>{% else %}<p>No active submissions.</p>{% endfor %}</details>{% endif %}
 {% endif %}
 {% if saved %}<p class="notice" role="status">Preferences saved. {{ 'Email alerts are enabled.' if account.enabled and ready else '' }}</p>{% endif %}
 {% if not account.verified %}
