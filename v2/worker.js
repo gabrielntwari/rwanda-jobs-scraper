@@ -755,13 +755,6 @@ export default {
     ) {
       return Response.redirect(site + pathname + url.search, 301);
     }
-    if (pathname === "/downloads/JobEntra-LinkedIn.png" && ["GET", "HEAD"].includes(request.method)) {
-      const icon = await env.ASSETS.fetch(new Request(new URL("/icon-512.png", url), { method: request.method }));
-      if (!icon.ok) return icon;
-      const download = new Response(icon.body, icon);
-      download.headers.set("Content-Disposition", 'attachment; filename="JobEntra-LinkedIn.png"');
-      return download;
-    }
     if (pathname === "/api/account-mail") return accountMail(request, env);
     if (pathname === "/api/rating") return rating(request, url, env);
     if (
