@@ -1319,9 +1319,10 @@ export default function Home() {
             <div>
               <h3>Connect</h3>
               {[
-                ["LinkedIn", "https://www.linkedin.com/in/gabriel-ntwari/"],
-                ["GitHub", "https://github.com/gabrielntwari"],
-                ["X", "https://x.com/ntwari_gabriel"],
+                ["LinkedIn", "https://www.linkedin.com/company/jobentrarw"],
+                ["Facebook", "https://www.facebook.com/profile.php?id=61598052688329"],
+                ["Instagram", "https://www.instagram.com/jobentrarw"],
+                ["X", "https://x.com/JobEntrarw"],
               ].map(([label, url]) => (
                 <a
                   key={label}
@@ -1352,7 +1353,7 @@ export default function Home() {
               © {new Date().getUTCFullYear()} JobEntra. All rights
               reserved.
             </span>
-            <span>Built by Gabriel Ntwari</span>
+            <span>Built by GN</span>
           </div>
         </div>
       </footer>
