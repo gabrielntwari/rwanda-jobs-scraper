@@ -93,7 +93,7 @@ def deliver(cur, account, rows, channel='email'):
     if not items:
         return 0
     count = len(items)
-    heading = f'RwandaJobs — {count} new match' + ('es' if count!=1 else '')
+    heading = f'JobEntra — {count} new match' + ('es' if count!=1 else '')
     if channel=='push':
         cur.execute('SELECT push_private FROM job_alerts.worker WHERE singleton')
         if not push(account['push_sub'],cur.fetchone()['push_private'],count,BASE):

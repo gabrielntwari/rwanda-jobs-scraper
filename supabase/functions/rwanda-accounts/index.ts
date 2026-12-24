@@ -284,7 +284,7 @@ async function handle(req: Request) {
       await sql`SELECT email FROM job_alerts.accounts WHERE session_hash=${sid} AND expires>now() AND verified`;
     if (!owner || !adminHashes.has(hash(owner.email))) {
       return respond(
-        '<!doctype html><html lang="en"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Admin sign in</title><link rel="stylesheet" href="/assets/operations.css"><main><section><h1>Admin access required</h1><p>Sign in with the verified administrator account, then open Admin dashboard from your account page.</p><a href="/alerts?mode=login">Sign in to RwandaJobs</a></section></main></html>',
+        '<!doctype html><html lang="en"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Admin sign in</title><link rel="stylesheet" href="/assets/operations.css"><main><section><h1>Admin access required</h1><p>Sign in with the verified administrator account, then open Admin dashboard from your account page.</p><a href="/alerts?mode=login">Sign in to JobEntra</a></section></main></html>',
         403,
       );
     }
@@ -528,7 +528,7 @@ async function handle(req: Request) {
       return true;
     });
     return success ? redirect(token) : page(
-      "We could not sign you in. Check your RwandaJobs email and password. If you haven’t registered here, choose Create account. After five failed attempts, wait 15 minutes.",
+      "We could not sign you in. Check your JobEntra email and password. If you haven’t registered here, choose Create account. After five failed attempts, wait 15 minutes.",
     );
   }
   if (!cookie("session")) return post ? respond("Sign in again.", 403) : page();

@@ -21,7 +21,7 @@ def connect():
 
 def deliver(smtp, address, subject, text):
     message = EmailMessage()
-    message['From'] = f'RwandaJobs <{SENDER}>'
+    message['From'] = f'JobEntra <{SENDER}>'
     message['To'] = address
     message['Subject'] = subject
     message.set_content(text)
@@ -45,8 +45,8 @@ def process(smtp):
                 break
             code = secrets.token_hex(5).upper()
             purpose = 'reset your password' if row['binding']=='reset' else 'verify your email'
-            deliver(smtp, row['email'], 'Your RwandaJobs confirmation code',
-                    f'Use {code} to {purpose} on RwandaJobs. It expires in 15 minutes. '
+            deliver(smtp, row['email'], 'Your JobEntra confirmation code',
+                    f'Use {code} to {purpose} on JobEntra. It expires in 15 minutes. '
                     'Never share this code. If you did not request it, ignore this email.')
             cur.execute("""UPDATE job_alerts.mail_codes SET issued=clock_timestamp(),digest=%s
                            WHERE account=%s""", (digest(row['binding']+code), row['id']))

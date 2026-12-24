@@ -1,4 +1,4 @@
-"""Email-verified RwandaJobs accounts. Only hashed browser sessions and codes persist."""
+"""Email-verified JobEntra accounts. Only hashed browser sessions and codes persist."""
 import hmac
 import json
 import time
@@ -103,8 +103,8 @@ def issue(email):
             (address,digest(email+code)))
         if not cur.fetchone():
             return False
-    send(email,'Your RwandaJobs confirmation code',
-         f'Use {code} to sign in or create your RwandaJobs account. This code expires in 15 minutes. '
+    send(email,'Your JobEntra confirmation code',
+         f'Use {code} to sign in or create your JobEntra account. This code expires in 15 minutes. '
          'Never share it. If you did not request this code, ignore this email.',secrets.token_hex(24))
     return True
 

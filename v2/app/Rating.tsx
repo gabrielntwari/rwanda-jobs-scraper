@@ -100,9 +100,9 @@ export default function Rating() {
     void load();
   }, []);
   return (
-    <aside className="wrap rating" aria-label="Rate RwandaJobs" id="rating">
+    <aside className="wrap rating" aria-label="Rate JobEntra" id="rating">
       <div>
-        <h3>How useful is RwandaJobs?</h3>
+        <h3>How useful is JobEntra?</h3>
         <div>
           {score?.votes
             ? score.average?.toFixed(1) +

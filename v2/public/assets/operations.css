@@ -3,7 +3,7 @@
 }
 body {
   background: #f3f7fa;
-  color: #102f48;
+  color: #081c40;
   margin: 0;
   font:
     16px/1.5 system-ui,
@@ -31,7 +31,7 @@ header a:first-child {
   font-size: 23px;
 }
 a {
-  color: #00756b;
+  color: #204ac7;
   font-weight: 650;
   text-decoration: none;
 }
@@ -39,7 +39,7 @@ a:hover {
   text-decoration: underline;
 }
 .hero {
-  background: linear-gradient(115deg, #102f48, #146a76);
+  background: linear-gradient(115deg, #081c40, #1843a7);
   color: #fff;
   padding: 28px;
   border-radius: 18px;
@@ -101,7 +101,7 @@ time {
 .stats strong {
   font-size: 30px;
   display: block;
-  color: #00756b;
+  color: #204ac7;
 }
 .bar {
   display: grid;

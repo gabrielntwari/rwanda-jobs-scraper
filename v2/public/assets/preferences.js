@@ -58,7 +58,7 @@
       if (!response.ok) throw Error('Subscription unavailable');
       location.assign('/alerts');
     } catch {
-      report.textContent = 'Could not connect this browser. Check permission and disconnect any other RwandaJobs account using this browser.';
+      report.textContent = 'Could not connect this browser. Check permission and disconnect any other JobEntra account using this browser.';
     } finally {
       button.disabled = false;
     }
@@ -100,12 +100,12 @@ if (new URLSearchParams(location.search).has('employers')) {
   const tabs = document.querySelector('nav.switch');
   const banner = document.querySelector('.banner');
   if (banner) {
-    document.title = 'Submit a vacancy | RwandaJobs';
+    document.title = 'Submit a vacancy | JobEntra';
     banner.querySelector('small').textContent = 'RWANDAJOBS / EMPLOYERS';
     banner.querySelector('h1').textContent = 'Submit a vacancy';
     banner.querySelector('p').textContent = form
       ? 'Add your vacancy and official application link. We review each listing before publication.'
-      : 'Use a verified RwandaJobs account to post a vacancy. We review every submission before publication.';
+      : 'Use a verified JobEntra account to post a vacancy. We review every submission before publication.';
   }
   if (tabs) {
     for (const link of tabs.querySelectorAll('a')) {
@@ -118,8 +118,8 @@ if (new URLSearchParams(location.search).has('employers')) {
     if (heading) {
       heading.textContent = login ? 'Employer sign in' : 'Register to post a vacancy';
       heading.nextElementSibling.textContent = login
-        ? 'Sign in with your existing RwandaJobs account to continue to the vacancy form.'
-        : 'Already have a RwandaJobs account? Choose Sign in above. New users will verify their email first.';
+        ? 'Sign in with your existing JobEntra account to continue to the vacancy form.'
+        : 'Already have a JobEntra account? Choose Sign in above. New users will verify their email first.';
     }
   }
   if (form) form.open = true;

@@ -1089,10 +1089,10 @@ button.showfilters {
   color: #274861;
 }
 
-/* RwandaJobs dashboard palette */
+/* JobEntra dashboard palette */
 :root {
-  --navy: #101d38;
-  --gold: #faca05;
+  --navy: #081c40;
+  --gold: #ffcc40;
   --ink: #102342;
   --muted: #52647e;
   --green: #26568c;
@@ -1890,3 +1890,20 @@ header .post-vacancy:hover {
   .market-links :is(button,label) {padding:4px;gap:4px}
   .market-links svg:first-child {display:none}
 }
+
+.je-logo {display:inline-flex;align-items:center;flex-shrink:0}
+.je-logo img {display:block;width:158px;height:auto}
+.finder.discovery {
+  background:linear-gradient(115deg,#081c40 10%,#123682 100%);
+  isolation:isolate;position:relative;overflow:hidden;
+}
+.discovery h1 em {color:#ffcc40;font-style:normal}
+.discovery .search button {background:#ffcc40;color:#081c40}
+.discovery .search button:hover {background:#ffdc77}
+@media(min-width:1150px){
+  .finder.discovery::after {content:"";position:absolute;z-index:-1;right:0;bottom:0;width:29%;height:47%;background:url('/jobentra-hills.svg') right bottom/contain no-repeat}
+  .discovery .market-links {margin-right:27%}
+}
+@media(max-width:1060px){header .je-logo img{width:126px}}
+@media(max-width:620px){header .je-logo img{width:112px}}
+@media(max-width:370px){header .je-logo img{width:96px}}

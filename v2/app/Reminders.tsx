@@ -28,7 +28,7 @@ export function Reminders({
     navigator.serviceWorker.ready
       .then(async (reg) => {
         if (localStorage.getItem(key)) return;
-        await reg.showNotification("RwandaJobs · Closing soon", {
+        await reg.showNotification("JobEntra · Closing soon", {
           body:
             due.length +
             " saved listing(s) close within 48 hours. Open My jobs to review them.",
@@ -61,7 +61,7 @@ export function Reminders({
       </button>
       <p>
         {notice ||
-          "Once a day while RwandaJobs is open, for saved listings closing within 48 hours."}
+          "Once a day while JobEntra is open, for saved listings closing within 48 hours."}
       </p>
     </div>
   );

@@ -2,12 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Job alerts · RwandaJobs</title>
+<title>Job alerts · JobEntra</title>
 <link rel="stylesheet" href="/assets/alerts.css">
 <script defer src="/assets/preferences.js"></script>
 </head>
 <body class="alerts">
-<header><a href="/" class="logo">Rwanda<span>Jobs</span></a><a href="/">← Find jobs</a></header>
+<header><a href="/" class="logo"><img src="/jobentra-light.svg" alt="JobEntra" width="152" height="32"></a><a href="/">← Find jobs</a></header>
 <main>
 <div class="banner"><small>RWANDAJOBS &nbsp; / &nbsp; JOB ALERTS</small>
 <h1>{{ 'Stop job alerts?' if stop else ('Your job alerts' if account else 'Find your job matches') }}</h1>
@@ -36,7 +36,7 @@
 <form method="post">{{token()}}<button class="link" name="action" value="logout">Sign out</button></form></div>
 {% if employerTools and account.verified %}
 <details id="employers" {% if employerOpen %}open{% endif %}><summary>Employers · Submit a vacancy</summary>
-<p>Only submit jobs you are authorised to advertise. RwandaJobs checks each submission. Approved vacancy information becomes public. Your account email stays private.</p>
+<p>Only submit jobs you are authorised to advertise. JobEntra checks each submission. Approved vacancy information becomes public. Your account email stays private.</p>
 <form method="post">{{token()}}
 <label>Employer<input name="company" maxlength="120" required></label>
 <label>Job title<input name="title" maxlength="180" required></label>
@@ -137,7 +137,7 @@
 <a href="/alerts?mode=login" {% if login %}aria-current="page"{% endif %}>Sign in</a>
 </nav>
 <h2>{{ 'Welcome back' if login else 'Create your account' }}</h2>
-<p>{{ 'Use the email and password you registered with RwandaJobs.' if login else 'Save your preferred roles, locations and sectors in one place.' }}</p>
+<p>{{ 'Use the email and password you registered with JobEntra.' if login else 'Save your preferred roles, locations and sectors in one place.' }}</p>
 <form method="post">{{token()}}
 <label>Email address<input type="email" name="email" autocomplete="email" placeholder="you@example.com" maxlength="254" required value="{{email}}"></label>
 <label>Password<input type="password" name="password" autocomplete="{{'current-password' if login else 'new-password'}}" placeholder="At least 12 characters" minlength="12" maxlength="128" required></label>
@@ -145,7 +145,7 @@
 <label class="show-password" hidden><input type="checkbox" id="show-password">Show password</label>
 <button class="primary" name="action" value="{{'login' if login else 'signup'}}">{{'Sign in' if login else 'Create account'}}</button>
 </form>
-{% if login %}<p>New to RwandaJobs? <a href="/alerts">Create an account</a> to save preferences.</p>{% endif %}
+{% if login %}<p>New to JobEntra? <a href="/alerts">Create an account</a> to save preferences.</p>{% endif %}
 {% if login and ready %}
 {% if queued %}
 <details><summary>Forgot password?</summary>

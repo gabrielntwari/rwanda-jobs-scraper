@@ -425,12 +425,7 @@ export default function Home() {
     <>
       <header className={jobs ? "applicant" : ""}>
         <div className="wrap">
-          <strong>
-            <i>
-              <BriefcaseBusiness size={22} />
-            </i>
-            Rwanda<span>Jobs</span>
-          </strong>
+          <a className="je-logo" href="./" aria-label="JobEntra home"><img alt="JobEntra" src="./jobentra-dark.svg" width="171" height="36" /></a>
           <nav>
             {(!account.admin || jobs) && (
               <>
@@ -721,8 +716,8 @@ export default function Home() {
             )}
             <section className={jobs ? "finder discovery" : "finder"}>
               <div>
-                <h1>{jobs ? <>Find your next opportunity in <em>Rwanda</em></> : pages[page]}</h1>
-                {jobs && <p>Discover jobs, internships, consultancies and tenders across Rwanda.</p>}
+                <h1>{jobs ? <>Your next move <em>starts here.</em></> : pages[page]}</h1>
+                {jobs && <p>Find jobs, internships, consultancies and tenders across Rwanda.</p>}
                 {!jobs && (
                   <p>
                     {archive
@@ -1295,12 +1290,7 @@ export default function Home() {
         <div className="wrap">
           <div className="foot-grid">
             <div>
-              <strong>
-                <i>
-                  <BriefcaseBusiness />
-                </i>
-                Rwanda<span>Jobs</span>
-              </strong>
+              <a className="je-logo" href="./" aria-label="JobEntra home"><img alt="JobEntra" src="./jobentra-dark.svg" width="171" height="36" /></a>
 
               <p>
                 Check deadlines and application instructions on the original
@@ -1321,7 +1311,7 @@ export default function Home() {
                 <MessageCircle />
                 WhatsApp
               </a>
-              <a href="mailto:rwandajobsalerts@gmail.com?subject=Report%20a%20RwandaJobs%20listing">
+              <a href="mailto:rwandajobsalerts@gmail.com?subject=Report%20a%20JobEntra%20listing">
                 Report a listing <ArrowUpRight />
               </a>
               <a href="/content-removal/">Content Removal Policy</a>
@@ -1345,7 +1335,7 @@ export default function Home() {
               ))}
             </div>
             <div>
-              <h3>RwandaJobs</h3>
+              <h3>JobEntra</h3>
               <Install />
               <button onClick={() => showHelp(true)}>
                 Help, privacy & terms
@@ -1359,7 +1349,7 @@ export default function Home() {
           </div>
           <div className="rights">
             <span>
-              © {new Date().getUTCFullYear()} Rwanda Jobs Portal. All rights
+              © {new Date().getUTCFullYear()} JobEntra. All rights
               reserved.
             </span>
             <span>Built by Gabriel Ntwari</span>
@@ -1369,13 +1359,14 @@ export default function Home() {
       {help && (
         <dialog
           className="share-listing"
-          aria-label="RwandaJobs help"
+          aria-label="JobEntra help"
           ref={(el) => {
             if (el && !el.open) el.showModal();
           }}
           onClose={() => showHelp(false)}
         >
-          <h2>About RwandaJobs</h2>
+          <h2>About JobEntra</h2>
+          <p>RwandaJobs is now JobEntra. Your existing account and saved jobs still work here.</p>
           <p>
             We collect public vacancies and tenders from employers and job
             boards, group matching listings and link to the original source.
@@ -1401,7 +1392,7 @@ export default function Home() {
             employer, role, location and deadline for review. Publication is
             subject to verification.
           </p>
-          <a href="mailto:rwandajobsalerts@gmail.com">Contact RwandaJobs</a>
+          <a href="mailto:rwandajobsalerts@gmail.com">Contact JobEntra</a>
           <button className="copy-listing" onClick={() => showHelp(false)}>
             Close
           </button>

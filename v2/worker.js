@@ -47,9 +47,9 @@ async function smtp(key, address, code, reset, probe, jobs, stop) {
         binary += String.fromCharCode(byte);
       await command(
         [
-          "From: RwandaJobs <" + sender + ">",
+          "From: JobEntra <" + sender + ">",
           "To: " + address,
-          "Subject: RwandaJobs - " +
+          "Subject: JobEntra - " +
             jobs.length +
             " new match" +
             (jobs.length === 1 ? "" : "es"),
@@ -66,15 +66,15 @@ async function smtp(key, address, code, reset, probe, jobs, stop) {
     }
     await command(
       [
-        "From: RwandaJobs <" + sender + ">",
+        "From: JobEntra <" + sender + ">",
         "To: " + address,
-        "Subject: Your RwandaJobs confirmation code",
+        "Subject: Your JobEntra confirmation code",
         "",
         "Use " +
           code +
           " to " +
           (reset ? "reset your password" : "verify your email") +
-          " on RwandaJobs.",
+          " on JobEntra.",
         "It expires in 15 minutes. Never share this code.",
         "If you did not request this, ignore this email.",
         ".",
@@ -226,7 +226,19 @@ async function account(request, url) {
         age,
     );
   }
-  return new Response(redirect ? null : res.body, {
+  // Keep the hosted account forms consistent during the branding rollout.
+  let body = redirect ? null : res.body;
+  if (body && res.headers.get("content-type")?.includes("text/html")) {
+    body = (await res.text())
+      .replace("Rwanda<span>Jobs</span>", '<img src="/jobentra-light.svg" alt="JobEntra" width="152" height="32">')
+      .replace('<a href="/">RwandaJobs</a>', '<a href="/">JobEntra</a>')
+      .replaceAll(" · RwandaJobs</title>", " · JobEntra</title>")
+      .replaceAll("RwandaJobs checks each submission", "JobEntra checks each submission")
+      .replaceAll("registered with RwandaJobs.", "registered with JobEntra.")
+      .replaceAll("New to RwandaJobs?", "New to JobEntra?")
+      .replaceAll("your RwandaJobs email", "your JobEntra email");
+  }
+  return new Response(body, {
     status: redirect ? 303 : res.status,
     headers: out,
   });
@@ -667,10 +679,10 @@ async function directory(request) {
         "</section>";
   }
   const label = esc(
-    title + (r?.company ? " at " + r.company : "") + " | RwandaJobs",
+    title + (r?.company ? " at " + r.company : "") + " | JobEntra",
   );
   return reply(
-    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${label}</title><link rel="canonical" href="${canonical}"><meta name="description" content="${esc(title + " — " + summary)}"><meta property="og:title" content="${label}"><meta property="og:url" content="${canonical}"><meta property="og:description" content="${esc(summary)}"><meta property="og:image" content="${site}/icon-512.png"><link rel="stylesheet" href="/assets/operations.css"><style>main{max-width:940px;overflow-wrap:anywhere}summary{cursor:pointer;padding:8px;color:#006b60;font-weight:650}</style></head><body><script defer src="/assets/listing.js"></script><main><header><a href="/">Rwanda<span>Jobs</span></a><a id="return" href="/">← Back to results</a><a href="/alerts">Job alerts</a></header><div class="hero"><h1>${esc(title)}</h1>${esc(summary)}</div>${content}</main></body></html>`,
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${label}</title><link rel="canonical" href="${canonical}"><meta name="description" content="${esc(title + " — " + summary)}"><meta property="og:title" content="${label}"><meta property="og:url" content="${canonical}"><meta property="og:description" content="${esc(summary)}"><meta property="og:image" content="${site}/jobentra-share.png"><link rel="stylesheet" href="/assets/operations.css"><style>main{max-width:940px;overflow-wrap:anywhere}summary{cursor:pointer;padding:8px;color:#006b60;font-weight:650}</style></head><body><script defer src="/assets/listing.js"></script><main><header><a href="/"><img src="/jobentra-light.svg" alt="JobEntra" width="152" height="32"></a><a id="return" href="/">← Back to results</a><a href="/alerts">Job alerts</a></header><div class="hero"><h1>${esc(title)}</h1>${esc(summary)}</div>${content}</main></body></html>`,
   );
 }
 

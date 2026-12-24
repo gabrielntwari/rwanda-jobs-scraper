@@ -1,6 +1,6 @@
 self.addEventListener('push',event=>{
   const count = event.data.json().count;
-  event.waitUntil(self.registration.showNotification('RwandaJobs', {
+  event.waitUntil(self.registration.showNotification('JobEntra', {
     body: count + (count===1 ? ' new job matches' : ' new jobs match') + ' your preferences.',
     tag:'rwandajobs'
   }));

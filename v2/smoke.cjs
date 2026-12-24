@@ -61,7 +61,7 @@ const { chromium } = require("playwright"),
         await page.evaluate(() => document.body.scrollWidth <= innerWidth),
       );
       const footer = page.getByRole("contentinfo");
-      assert.match(await footer.innerText(), /© [0-9]{4} Rwanda Jobs Portal/);
+      assert.match(await footer.innerText(), /© [0-9]{4} JobEntra/);
       if (process.env.SITE) {
         for (const kind of ["insights", "sources", "archive"]) {
           assert.equal(

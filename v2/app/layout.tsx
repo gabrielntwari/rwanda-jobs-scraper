@@ -1,7 +1,7 @@
 import "@fontsource-variable/manrope";
 import "./style.css";
 const site = "https://rwandajobs.pages.dev";
-const title = "Rwanda Jobs – Latest Jobs in Rwanda, Internships & Tenders";
+const title = "JobEntra – Latest Jobs in Rwanda, Internships & Tenders";
 const description =
   "Find jobs, internships, consultancies and tenders in Kigali and across Rwanda. Compare deadlines, track applications and get free job alerts.";
 export const metadata = {
@@ -11,18 +11,18 @@ export const metadata = {
   description,
   alternates: { canonical: site + "/" },
   icons: { apple: "./apple-touch-icon.png", icon: "./icon.svg" },
-  appleWebApp: { capable: true, title: "RwandaJobs" },
+  appleWebApp: { capable: true, title: "JobEntra" },
   openGraph: {
     title,
     description,
     url: site + "/",
-    siteName: "RwandaJobs",
+    siteName: "JobEntra",
     type: "website",
-    images: ["/icon-512.png"],
+    images: ["/jobentra-share.png"],
   },
-  twitter: { card: "summary", title, description, images: ["/icon-512.png"] },
+  twitter: { card: "summary_large_image", title, description, images: ["/jobentra-share.png"] },
 };
-export const viewport = { themeColor: "#101d38" };
+export const viewport = { themeColor: "#081C40" };
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
@@ -33,7 +33,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             __html: JSON.stringify({
               "@context": "https://schema.org",
               "@type": "WebSite",
-              name: "RwandaJobs",
+              name: "JobEntra",
               url: site + "/",
               description,
               inLanguage: "en",

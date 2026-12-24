@@ -38,10 +38,10 @@ export default function Install() {
           dialog.current?.showModal();
         }}
       >
-        Install RwandaJobs
+        Install JobEntra
       </button>
       <dialog className="install" ref={dialog} aria-labelledby="install-title">
-        <h2 id="install-title">Install RwandaJobs</h2>
+        <h2 id="install-title">Install JobEntra</h2>
         <p>
           <b>Android</b> · Open this page in Chrome, tap ⋮ and select Install
           app or Add to Home screen.
