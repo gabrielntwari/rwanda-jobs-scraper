@@ -304,12 +304,12 @@ async function handle(req: Request) {
       const list=await sql`SELECT shared_cv AS cv FROM job_alerts.talent_profiles WHERE discoverable AND shared_cv IS NOT NULL AND strpos(lower(shared_cv::text),lower(${q}))>0 ORDER BY updated_at DESC,owner_id LIMIT 11 OFFSET ${offset}`;
       return reply({list:list.slice(0,10),more:list.length>10});
     }
-    if(data.action==="review" && user.profile)return reply({cv:sharedProfile(user.profile),revision:user.revision});
+    if(data.action==="review" && user.profile)return reply({cv:sharedProfile(user.profile,data),revision:user.revision});
     if(data.action==="visibility" && user.profile && ["private","link","employers"].includes(data.visibility)){
       if(data.revision!==user.revision)return reply({},409);
       const token=data.visibility==="link"?crypto.randomUUID().replaceAll("-","")+crypto.randomUUID().replaceAll("-",""):null;
       const [row]=await sql`UPDATE job_alerts.talent_profiles SET
-        shared_cv=${data.visibility==="private"?null:sql.json(sharedProfile(user.profile))},
+        shared_cv=${data.visibility==="private"?null:sql.json(sharedProfile(user.profile,data))},
         link_hash=${token?hash(token):null},discoverable=${data.visibility==="employers"},revision=gen_random_uuid()
         WHERE owner_id=${user.id} AND revision::text=${data.revision||""} RETURNING revision`;
       return row?reply({revision:row.revision,token}):reply({},409);

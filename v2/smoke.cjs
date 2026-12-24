@@ -90,6 +90,13 @@ const { chromium } = require("playwright"),
             },
           }),
         );
+        await page.route("**/api/sources", (r) =>
+          r.fulfill({ json: { updated: Date.now()/1000, rows: [
+            {Source:"Example board",Channel:"Jobs",Visible:4,"Latest record":"Success","Run (Kigali)":"10:30"}
+          ] } }),
+        );
+        await page.goto(new URL("/?report=sources",process.env.SITE).href);
+        await page.locator(".board").getByText("Example board").waitFor();
         await page.goto(new URL("/?report=insights", process.env.SITE).href);
         await page.waitForSelector(".charts svg");
         assert.equal(

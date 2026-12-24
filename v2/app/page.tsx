@@ -145,7 +145,8 @@ export default function Home() {
     searches,
     toggle,
   } = usePlanner();
-  const [view, chooseView] = useState("all");
+  const [jobView, chooseView] = useState("all");
+  const view = page === "jobs" ? jobView : "all";
   const onlySaved = view === "saved";
   const [hydrated, hydrate] = useState(false);
   const [compact, compactMode] = useState(false);
@@ -288,13 +289,18 @@ export default function Home() {
     })
       .then((r) => {
         if (!r.ok) {
-          if (page !== "jobs") setFeed(undefined);
+          if (ctrl.signal.aborted) return;
           throw Error();
         }
         return r.json();
       })
       .then((data) => {
         if (ctrl.signal.aborted) return;
+        if (!Array.isArray(data?.rows) || !Number.isFinite(data.updated) ||
+            data.rows.some((r: Row) => !r || typeof r !== "object" ||
+              ((page === "jobs" || page === "archive") && typeof r.source_url !== "string"))) {
+          throw Error("Invalid feed");
+        }
         setFeed(data);
         setStatus("");
         try {
@@ -303,7 +309,8 @@ export default function Home() {
       })
       .catch(() => {
         if (ctrl.signal.aborted) return;
-        setStatus("Update unavailable");
+        if (page !== "jobs") setFeed(undefined);
+        setStatus(page === "jobs" ? "Update unavailable" : "Report unavailable. Check your admin session and refresh.");
         if (page === "jobs") {
           try {
             const saved = JSON.parse(localStorage.getItem(key) || "null");
@@ -347,7 +354,7 @@ export default function Home() {
     (r) => !jobs || Date.parse(r.deadline || r.archive_at) > now,
   );
   const today = new Date(now + 7200000).toISOString().slice(0, 10);
-  const due = rows.filter(
+  const due = !jobs ? [] : rows.filter(
     (r) =>
       saved.includes(savedKey(r)) && Date.parse(r.deadline) - now <= 172800000,
   );
@@ -362,7 +369,7 @@ export default function Home() {
     set(next);
     requestAnimationFrame(showResults);
   }
-  const matchesCount = rows.filter((r) => recommended(r, account.prefs)).length;
+  const matchesCount = !jobs ? 0 : rows.filter((r) => recommended(r, account.prefs)).length;
   const skills = Array.from(
     new Set(
       rows.flatMap((r) => (r.skills_text || "").split(", ")).filter(Boolean),
@@ -1382,6 +1389,7 @@ export default function Home() {
             recruitment.
           </p>
           <h3>Privacy and terms</h3>
+          <p>Authorized administrators can review profiles saved online. Sharing is optional. Check your CV preview before sharing contact details. Saving a new version revokes previous access, but cannot recall downloaded copies.</p>
           <p>
             Guest saves and recent views stay on this device. Verified accounts
             sync saved searches, applications and bookmarks. Your email and

@@ -267,6 +267,14 @@ function clean(input: Data) {
   }
   return d;
 }
+function headlineFor(profile: Data) {
+  return (
+    profile.overview[0].headline?.trim() ||
+    profile.experience
+      .find((r) => (r.status === "Current" || r.end === "Present") && r.title?.trim())
+      ?.title?.trim()
+  );
+}
 function CV({ profile }: { profile: Data }) {
   const person = profile.overview[0];
   const order: Key[] = [
@@ -286,7 +294,7 @@ function CV({ profile }: { profile: Data }) {
     <div className="resume">
       <div className="cv-heading">
         <h1>{person.name || "Your name"}</h1>
-        {person.headline && <strong>{person.headline}</strong>}
+        {headlineFor(profile) && <strong>{headlineFor(profile)}</strong>}
         <div>
           {[person.phone, person.email, person.address, person.portfolio]
             .filter(Boolean)
@@ -506,6 +514,9 @@ export default function Editor() {
     [shared, sharedSet] = useState<Data | null>(null),
     [admin, adminSet] = useState(false),
     [recruiter, recruiterSet] = useState(false);
+  const [includeEmail, setEmail] = useState(false),
+    [includePhone, setPhone] = useState(false);
+  const contacts = { includeEmail, includePhone };
   async function share(target: string) {
     if (
       target !== "private" &&
@@ -522,7 +533,7 @@ export default function Editor() {
     msg("");
     try {
       if (target === "review") {
-        const a = await requestTalent("review");
+        const a = await requestTalent("review", contacts);
         if (a.revision !== rev) throw Error();
         reviewSet(clean(a.cv));
         return;
@@ -530,11 +541,14 @@ export default function Editor() {
       const a = await requestTalent("visibility", {
         revision: rev,
         visibility: target,
+        ...contacts,
       });
       if (!a.revision) throw Error();
       version(a.revision);
       visibilitySet(target);
       reviewSet(null);
+      setEmail(false);
+      setPhone(false);
       linkSet(a.token ? location.origin + "/talent/#cv=" + a.token : "");
       msg(
         target === "private"
@@ -550,6 +564,7 @@ export default function Editor() {
     }
   }
   const [key, title] = sections[step];
+  const person = profile.overview[0];
   const file = useRef<HTMLInputElement>(null);
   const completed = sections.filter(([k]) =>
     profile[k].some((r) => r[fields[k][0]]?.trim()),
@@ -665,7 +680,7 @@ export default function Editor() {
     a.download = "JobEntra-profile.json";
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 5000);
-    mark(false);
+    if (mode !== "account") mark(false);
     msg(
       "Profile file prepared. Keep it private and use Open file to edit it later.",
     );
@@ -702,6 +717,8 @@ export default function Editor() {
       if (!Object.hasOwn(data, "revision")) throw Error();
       version(data.revision);
       reviewSet(null);
+      setEmail(false);
+      setPhone(false);
       visibilitySet("private");
       linkSet("");
       mark(false);
@@ -963,6 +980,8 @@ export default function Editor() {
                     set(clean(JSON.parse(await f.text())));
                     open(0);
                     reviewSet(null);
+                    setEmail(false);
+                    setPhone(false);
                     mark(true);
                     msg("File opened. Review before saving.");
                   } catch {
@@ -1037,15 +1056,49 @@ export default function Editor() {
                   {!rev || dirty ? (
                     <p>Save your profile online to review sharing options.</p>
                   ) : !review ? (
-                    <button disabled={busy} onClick={() => share("review")}>
-                      Review CV for sharing
-                    </button>
+                    <div className="contact-choice">
+                      <p>
+                        Choose which contact details to include in the shared
+                        CV. Anyone with access can copy them.
+                      </p>
+                      {person.email?.trim() && (
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={includeEmail}
+                            disabled={busy}
+                            onChange={(e) => setEmail(e.target.checked)}
+                          />{" "}
+                          Include CV email
+                        </label>
+                      )}
+                      {person.phone?.trim() && (
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={includePhone}
+                            disabled={busy}
+                            onChange={(e) => setPhone(e.target.checked)}
+                          />{" "}
+                          Include phone number
+                        </label>
+                      )}
+                      {!person.email?.trim() && !person.phone?.trim() && (
+                        <p>
+                          Add a CV email or phone number in Overview to offer a
+                          contact method.
+                        </p>
+                      )}
+                      <button disabled={busy} onClick={() => share("review")}>
+                        Review CV for sharing
+                      </button>
+                    </div>
                   ) : (
                     <>
                       <p>
-                        Check every line below. Contact fields, references and
-                        link fields are excluded. Remove any private details you
-                        typed elsewhere before sharing.
+                        Check the contact details below before sharing. Address,
+                        references and link fields are excluded. Remove any
+                        private details you typed elsewhere before sharing.
                       </p>
                       <CV profile={review} />
                       <button
@@ -1111,6 +1164,20 @@ export default function Editor() {
                     <Printer />
                     Print / Save PDF
                   </button>
+                  {(!headlineFor(profile) ||
+                    !(person.email?.trim() || person.phone?.trim())) && (
+                    <button onClick={() => open(0)}>
+                      Add{" "}
+                      {[
+                        !headlineFor(profile) && "headline",
+                        !(person.email?.trim() || person.phone?.trim()) &&
+                          "email or phone",
+                      ]
+                        .filter(Boolean)
+                        .join(" and ")}{" "}
+                      in Overview
+                    </button>
+                  )}
                   <CV profile={profile} />
                 </div>
               ) : (

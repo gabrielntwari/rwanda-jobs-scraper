@@ -99,10 +99,19 @@ export function validProfile(p: any) {
 }
 
 // Copy known fields only. Never inherit new profile fields by default.
-export function sharedProfile(p: Record<string, Record<string, string>[]>) {
+export function sharedProfile(
+  p: Record<string, Record<string, string>[]>,
+  options: { includeEmail?: boolean; includePhone?: boolean } = {},
+) {
   const visible = {
     ...fields,
-    overview: ["name", "headline", "summary"],
+    overview: [
+      "name",
+      "headline",
+      "summary",
+      ...(options.includeEmail === true ? ["email"] : []),
+      ...(options.includePhone === true ? ["phone"] : []),
+    ],
     references: [] as string[],
     projects: ["name", "description"],
     publications: ["publication", "authors", "publisher", "published"],

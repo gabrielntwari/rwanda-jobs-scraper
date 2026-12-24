@@ -177,7 +177,7 @@ export default function Insights({
   const mix = tally(rows, "category");
   const missing = total - mix.reduce((s, d) => s + d[1], 0);
   if (missing) mix.push(["Unclassified", missing]);
-  const days = tally(rows, "added").sort(([a], [b]) => a.localeCompare(b));
+  const days = tally(rows, "added").filter(([date]) => Number.isFinite(Date.parse(date))).sort(([a], [b]) => a.localeCompare(b));
   const day = 86400000;
   const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
   const today = Date.parse(iso(updated * 1000 + 7200000));
