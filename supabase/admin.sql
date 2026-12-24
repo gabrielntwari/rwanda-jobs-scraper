@@ -19,3 +19,13 @@ CREATE TABLE IF NOT EXISTS job_alerts.submissions(
 );
 ALTER TABLE job_alerts.submissions ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON job_alerts.submissions FROM PUBLIC, anon, authenticated;
+
+-- Optional private profile. No row is created at signup or while browsing.
+CREATE TABLE IF NOT EXISTS job_alerts.talent_profiles (
+  owner_id bigint PRIMARY KEY REFERENCES job_alerts.accounts(id) ON DELETE CASCADE,
+  profile jsonb NOT NULL CHECK (jsonb_typeof(profile)='object'),
+  revision uuid NOT NULL DEFAULT gen_random_uuid(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE job_alerts.talent_profiles ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON job_alerts.talent_profiles FROM PUBLIC, anon, authenticated;

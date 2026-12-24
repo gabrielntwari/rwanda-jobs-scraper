@@ -9,6 +9,7 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 import { Buffer } from "node:buffer";
+import { validProfile } from "./talent.ts";
 import view from "./view.ts";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, {
@@ -260,6 +261,34 @@ async function handle(req: Request) {
       ),
     )?.[1];
   const sid = hash(cookie("session") || "");
+  if (url.search === "?talent") {
+    const reply = (body:unknown, status=200) => Response.json(body,{status,headers:{"cache-control":"private, no-store"}});
+    if (!cookie("session")) return reply({signedIn:false});
+    const [user] = await sql`SELECT a.id, a.verified, t.profile, t.revision
+      FROM job_alerts.accounts a LEFT JOIN job_alerts.talent_profiles t ON t.owner_id=a.id
+      WHERE a.session_hash=${sid} AND a.expires>now()`;
+    if (!user) return reply({signedIn:false});
+    if (!user.verified) return reply({signedIn:true,verified:false});
+    if (req.method==="GET") return reply({signedIn:true,verified:true,profile:user.profile,revision:user.revision});
+    if(req.method!=="POST" || req.headers.get("content-type")!=="application/json") return reply({},403);
+    const raw = await req.text();
+    if(raw.length>65000) return reply({},400);
+    let data;
+    try { data=JSON.parse(raw); } catch {return reply({},400);}
+    if (!data || !(data.revision===null || (typeof data.revision==="string" && /^[0-9a-f-]{36}$/.test(data.revision)))) return reply({},400);
+    const rev=data.revision;
+    if(data.action==="delete" && rev){
+      const rows=await sql`DELETE FROM job_alerts.talent_profiles WHERE owner_id=${user.id} AND revision::text=${rev} RETURNING owner_id`;
+      return rows.length ? reply({revision:null}) : reply({},409);
+    }
+    if(data.action!=="save" || !validProfile(data.profile)) return reply({},400);
+    const rows=rev
+      ? await sql`UPDATE job_alerts.talent_profiles SET profile=${sql.json(data.profile)},updated_at=now(),revision=gen_random_uuid()
+          WHERE owner_id=${user.id} AND revision::text=${rev} RETURNING revision`
+      : await sql`INSERT INTO job_alerts.talent_profiles(owner_id,profile) VALUES(${user.id},${sql.json(data.profile)})
+          ON CONFLICT(owner_id) DO NOTHING RETURNING revision`;
+    return rows.length ? reply({revision:rows[0].revision}) : reply({},409);
+  }
   if (url.search === "?planner") {
     const json = (data:unknown,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"private, no-store"}});
     if (!cookie("session")) return json({signedIn:false});

@@ -1,0 +1,73 @@
+import view from "./view.ts";
+
+const fields = {
+  overview: [
+    "name",
+    "headline",
+    "district",
+    "summary",
+    "availability",
+    "work",
+    "role",
+    "portfolio",
+  ],
+  education: [
+    "level",
+    "country",
+    "institution",
+    "field",
+    "start",
+    "end",
+    "status",
+  ],
+  experience: ["title", "company", "start", "end", "status", "description"],
+  skills: ["skill", "proficiency"],
+  languages: ["language", "fluency"],
+  certificates: ["name", "issuer", "year"],
+  projects: ["name", "url", "description"],
+};
+
+export function validProfile(p: any) {
+  if (
+    !p ||
+    typeof p !== "object" ||
+    Object.keys(p).some((k) => !Object.hasOwn(fields, k))
+  )
+    return false;
+  for (const [section, keys] of Object.entries(fields)) {
+    const list = p[section];
+    if (
+      !Array.isArray(list) ||
+      list.length > 40 ||
+      (section === "overview" && list.length !== 1)
+    )
+      return false;
+    for (const item of list) {
+      if (!item || typeof item !== "object" || Array.isArray(item))
+        return false;
+      for (const [key, value] of Object.entries(item)) {
+        if (
+          !keys.includes(key) ||
+          typeof value !== "string" ||
+          value.length >
+            (["summary", "description"].includes(key) ? 1500 : 200) ||
+          value.includes("\0")
+        )
+          return false;
+      }
+      if (!item[keys[0]]?.trim()) return false;
+      if (section === "education") {
+        if (!item.country || !item.institution?.trim()) return false;
+        if (
+          item.country === "Rwanda" &&
+          !["Primary", "Secondary", "TVET"].includes(item.level) &&
+          !view.hli.includes(item.institution)
+        )
+          return false;
+      }
+      if (item.start && item.end && Number(item.end) < Number(item.start))
+        return false;
+    }
+  }
+  return true;
+}
