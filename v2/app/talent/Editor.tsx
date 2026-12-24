@@ -64,11 +64,14 @@ const fields: Record<Key, string[]> = {
   overview: [
     "name",
     "headline",
-    "district",
+    "phone",
+    "email",
+    "address",
     "summary",
     "availability",
     "work",
     "role",
+    "district",
     "portfolio",
   ],
   education: [
@@ -89,7 +92,10 @@ const fields: Record<Key, string[]> = {
 const labels: Record<string, string> = {
   name: "Full name",
   headline: "Professional headline",
-  district: "District",
+  phone: "Phone number",
+  email: "CV email",
+  address: "Address (city, country)",
+  district: "District (private, excluded from CV)",
   summary: "Professional summary",
   availability: "Availability",
   work: "Work arrangement",
@@ -450,6 +456,7 @@ export default function Editor() {
         ) : (
           <input
             {...props}
+            type={k === "email" ? "email" : k === "phone" ? "tel" : "text"}
             maxLength={200}
             list={choices ? id + "-options" : undefined}
             placeholder={
@@ -642,13 +649,16 @@ export default function Editor() {
                     <Printer />
                     Print / Save PDF
                   </button>
-                  <h1>{person.name || "Your name"}</h1>
-                  <strong>{person.headline}</strong>
-                  <p>
-                    {[person.district, person.portfolio]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </p>
+                  <div className="cv-heading">
+                    <h1>{person.name || "Your name"}</h1>
+                    <strong>{person.headline}</strong>
+                    <p>
+                      {[person.phone, person.email, person.address]
+                        .filter(Boolean)
+                        .join(" | ")}
+                    </p>
+                    {person.portfolio && <p>{person.portfolio}</p>}
+                  </div>
                   <p>{person.summary}</p>
                   {sections.slice(1).map(
                     ([k, label]) =>

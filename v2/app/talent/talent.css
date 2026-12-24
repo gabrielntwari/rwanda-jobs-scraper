@@ -349,3 +349,12 @@
     padding: 0;
   }
 }
+.tp .cv-heading {
+  text-align: center;
+  overflow-wrap: anywhere;
+  break-inside: avoid;
+  margin-bottom: 20px;
+}
+.tp .cv-heading p {
+  margin: 5px 0;
+}

@@ -4,6 +4,9 @@ const fields = {
   overview: [
     "name",
     "headline",
+    "phone",
+    "email",
+    "address",
     "district",
     "summary",
     "availability",
