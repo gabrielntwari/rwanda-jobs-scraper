@@ -205,6 +205,7 @@ async function account(request, url) {
     body: request.body,
     redirect: "manual",
   });
+  if (url.search === "?talent" && res.status === 404) return new Response(null, { status: 404, headers: noStore });
   if (![200, 400, 403, 409, 429, 503].includes(res.status)) {
     return new Response("Account service unavailable", {
       status: 503,

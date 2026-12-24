@@ -508,6 +508,7 @@
   }
 }
 .tp .resume strong {
+  letter-spacing: normal;
   display: inline;
   color: inherit;
 }
