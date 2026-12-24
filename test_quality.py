@@ -386,6 +386,15 @@ class SourcePriorityTests(unittest.TestCase):
         from quality import reviewed
         return consolidate(reviewed(pd.DataFrame(rows),{}),{'official'})
 
+    def test_reliefweb_codes(self):
+        for short, company in [('OAF','One Acre Fund'),('IVI','International Vaccine Institute')]:
+            board=dict(self.base,source='reliefweb',company=short,title='Senior Training Lead')
+            direct=dict(board,source='official',source_url='https://employer.example/1',company=company)
+            rows=self.merge(board,direct)
+            self.assertEqual(len(rows),1)
+            self.assertEqual(rows.iloc[0].source,'official')
+        self.assertEqual(self.merge(dict(board,company='Spark')).iloc[0].company,'Spark')
+
     def test_corroborated_notice(self):
         for rows in [(self.base,self.copy),(self.copy,self.base)]:
             view=self.merge(*rows)

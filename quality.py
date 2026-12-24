@@ -785,6 +785,13 @@ def reviewed(frame, employers):
     if 'evidence' in df:
         missing = df.company.eq('')
         df.loc[missing,'company'] = df.loc[missing,'evidence'].map(named_employer)
+    # ReliefWeb displays organisation codes in search cards. Scope aliases to
+    # this publisher. Spark is ambiguous without a corresponding direct role.
+    relief = df.source.eq('reliefweb')
+    aliases = {'oaf':'One Acre Fund','ivi':'International Vaccine Institute',
+               'wcs':'Wildlife Conservation Society'}
+    names = df.loc[relief,'company'].map(key).map(aliases).dropna()
+    df.loc[names.index,'company'] = names
     # This board abbreviates several organizations. Only expand SPARK
     # with employer evidence or the verified repost linking to BambooHR 186.
     spark = df.company.map(key).eq('spark')
@@ -793,6 +800,9 @@ def reviewed(frame, employers):
     if 'evidence' in df:
         verified |= df.evidence.fillna('').str.contains(
             r'(?i)\bsparkmicrogrants\.bamboohr\.com/careers/|\babout spark microgrants\b')
+    if (spark & relief).any():
+        direct_titles = set(df.loc[df.source.eq('sparkmicrogrants'),'title'].map(key))
+        verified |= relief & df.title.map(key).isin(direct_titles)
     df.loc[spark & verified,'company'] = 'Spark MicroGrants'
     direct = df.source.map(employers)
     known = df.company.eq('') & direct.notna()
