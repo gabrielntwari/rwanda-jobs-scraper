@@ -228,9 +228,10 @@ async function account(request, url) {
   }
   // Keep the hosted account forms consistent during the branding rollout.
   let body = redirect ? null : res.body;
-  if (body && res.headers.get("content-type")?.includes("text/html")) {
+  if (body) {
     body = (await res.text())
-      .replace("Rwanda<span>Jobs</span>", '<img src="/jobentra-light.svg" alt="JobEntra" width="152" height="32">')
+      .replace("Rwanda<span>Jobs</span>", '<img src="/jobentra-dark.svg" alt="JobEntra" width="152" height="32">')
+      .replace("RWANDAJOBS &nbsp;", "JOBENTRA &nbsp;")
       .replace('<a href="/">RwandaJobs</a>', '<a href="/">JobEntra</a>')
       .replaceAll(" · RwandaJobs</title>", " · JobEntra</title>")
       .replaceAll("RwandaJobs checks each submission", "JobEntra checks each submission")
