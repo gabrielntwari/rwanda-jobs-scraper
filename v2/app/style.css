@@ -68,7 +68,7 @@ button {
   font-size: 14px;
 }
 button:hover,
-a:hover,
+a:not(:where(.je-logo)):hover,
 button[aria-pressed="true"] {
   color: var(--green);
   background: #e5f5f1;
