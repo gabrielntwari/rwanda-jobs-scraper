@@ -50,12 +50,12 @@
 </details>
 {% if isAdmin %}<details id="reviews" {% if reviewOpen %}open{% endif %}><summary>Review employer vacancies ({{reviews|length}})</summary>
 <p><a href="/alerts?profiles">View all saved talent profiles ↗</a></p>
-<p class="review-intro">Check the employer, application link and deadline before approving. Approved jobs appear after the next refresh.</p>
+<p class="review-intro">Check the employer, application link and deadline before approving. Refresh the job list after approval. Talent access requires a separate review in the <a href="/employers/">employer dashboard</a>.</p>
 {% for job in reviews %}<form class="review-item" method="post">{{token()}}<input type="hidden" name="submission_id" value="{{job.id}}">
 <div class="review-top"><strong>{{job.title}}</strong><span class="review-status {% if job.status=='Approved' %}approved{% endif %}">{{job.status}}</span></div>
 <p><b>{{job.company}}</b></p><p>{{job.district}} · Closes {{job.closes}}</p>
 <a class="review-source" href="{{job.url}}" target="_blank" rel="noopener noreferrer">{{job.url}} ↗</a>
-<div class="review-actions">{% if job.status=='Pending' %}<button name="action" value="approve_job">Approve for publication</button>{% endif %}
+<div class="review-actions">{% if job.status=='Pending' %}{% if job.own %}<strong>Another administrator must approve your submission.</strong>{% else %}<button name="action" value="approve_job">Approve for publication</button>{% endif %}{% endif %}
 <button class="decline" name="action" value="decline_job">{{"Decline" if job.status=="Pending" else "Remove listing"}}</button></div></form>{% else %}<p>No active submissions.</p>{% endfor %}</details>{% endif %}
 {% endif %}
 {% if saved %}<p class="notice" role="status">Preferences saved. {{ 'Email alerts are enabled.' if account.enabled and ready else '' }}</p>{% endif %}

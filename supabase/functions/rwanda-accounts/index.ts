@@ -253,6 +253,14 @@ async function handle(req: Request) {
     await sql`SELECT email,prefs,password_hash,expires FROM job_alerts.accounts LIMIT 0`;
     return respond("rwanda-accounts-v1");
   }
+  if (url.search === "?approved" && req.method === "GET") {
+    const approved = await sql`SELECT title,company,district,url AS source_url,
+      deadline::text || 'T23:59:59+02:00' AS deadline,
+      (created_at AT TIME ZONE 'Africa/Kigali')::date::text AS added
+      FROM job_alerts.submissions WHERE status='Approved' AND url LIKE 'https://%'
+      AND deadline >= (now() AT TIME ZONE 'Africa/Kigali')::date ORDER BY id DESC`;
+    return Response.json({approved},{headers:{"cache-control":"no-store"}});
+  }
   const cookies = req.headers.get("x-rj-cookies") || "";
   const cookie = (key: string) =>
     cookies.match(
@@ -285,6 +293,13 @@ async function handle(req: Request) {
     const admin=adminHashes.has(hash(user.email));
     if (req.method==="GET") return reply({signedIn:true,verified:true,profile:user.profile,revision:user.revision,admin,recruiter:user.recruiter,visibility:user.linked?"link":user.discoverable?"employers":"private"});
     if(!data)return reply({},400);
+    if(data.action==="employerStatus"){
+      const jobs=await sql`SELECT title,company,deadline::text AS deadline,
+        CASE WHEN status IN ('Pending','Approved') AND deadline < (now() AT TIME ZONE 'Africa/Kigali')::date
+        THEN 'Closed' ELSE status END AS status FROM job_alerts.submissions
+        WHERE owner_id=${user.id} ORDER BY id DESC LIMIT 50`;
+      return reply({signedIn:true,verified:true,admin,recruiter:user.recruiter,jobs});
+    }
     if(admin && data.action==="employers"){
       const list=await sql`SELECT a.id::text AS id,a.email,string_agg(DISTINCT s.company,', ') AS company,r.owner_id IS NOT NULL AS enabled
         FROM job_alerts.accounts a LEFT JOIN job_alerts.submissions s ON s.owner_id=a.id AND s.status='Approved'
@@ -647,7 +662,7 @@ async function handle(req: Request) {
   account = a;
   const canReview=a.verified && adminHashes.has(hash(a.email));
   const mine=async()=>await sql`SELECT id,title,status FROM job_alerts.submissions WHERE owner_id=${a.id} ORDER BY id DESC LIMIT 50`;
-  const queue=async()=>canReview?await sql`SELECT id,title,company,district,url,deadline::text AS closes,status FROM job_alerts.submissions WHERE status IN ('Pending','Approved') AND deadline>=(now() at time zone 'Africa/Kigali')::date ORDER BY (status='Pending') DESC,id DESC`:[];
+  const queue=async()=>canReview?await sql`SELECT id,owner_id=${a.id} AS own,title,company,district,url,deadline::text AS closes,status FROM job_alerts.submissions WHERE status IN ('Pending','Approved') AND deadline>=(now() at time zone 'Africa/Kigali')::date ORDER BY (status='Pending') DESC,id DESC`:[];
   if(!post && a.verified){
     submissions=await mine();
     reviews=await queue();
@@ -665,7 +680,15 @@ async function handle(req: Request) {
       const id=get("submission_id");
       if(!/^\d{1,18}$/.test(id))return respond("Invalid submission",400);
       if(action==="withdraw_job")await sql`UPDATE job_alerts.submissions SET status='Withdrawn' WHERE id=${id} AND owner_id=${a.id} AND status IN ('Approved','Pending')`;
-      else if(canReview&&action==="approve_job")await sql`UPDATE job_alerts.submissions SET status='Approved' WHERE id=${id} AND status='Pending' AND owner_id<>${a.id}`;
+      else if(canReview&&action==="approve_job"){
+        const changed=await sql`UPDATE job_alerts.submissions SET status='Approved' WHERE id=${id} AND status='Pending' AND owner_id<>${a.id}
+          AND deadline >= (now() AT TIME ZONE 'Africa/Kigali')::date RETURNING id`;
+        if(!changed.length){
+          submissions=await mine();
+          reviews=await queue();
+          return page("Approval failed. Another administrator must approve your own vacancy. Otherwise check whether the listing has closed or already been reviewed.");
+        }
+      }
       else if(canReview&&action==="decline_job")await sql`UPDATE job_alerts.submissions SET status='Declined' WHERE id=${id} AND status IN ('Pending','Approved')`;
       else return respond("Restricted",403);
     }

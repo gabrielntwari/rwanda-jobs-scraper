@@ -1,0 +1,99 @@
+.hiring {
+  background: #f4f7fb;
+  line-height: 1.55;
+  padding-bottom: 64px;
+  overflow-wrap: anywhere;
+}
+.hiring .tp-head a {
+  color: white;
+}
+.hiring .hire-intro,
+.hire-state,
+.hiring h2,
+.hire-action {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.hiring .hire-intro {
+  justify-content: space-between;
+  margin: 42px 0 22px;
+}
+.hiring h1 {
+  font-size: clamp(26px, 4vw, 40px);
+  letter-spacing: -0.04em;
+  line-height: 1.2;
+  margin: 8px 0;
+}
+.hiring h2 {
+  font-size: 21px;
+  margin: 0 0 18px;
+}
+.hiring h2 svg,
+.hiring small,
+.hiring main a {
+  color: #00675e;
+  font-weight: 800;
+}
+.hiring small {
+  letter-spacing: 0.09em;
+}
+.hiring p {
+  color: #485e79;
+  margin: 8px 0 14px;
+}
+.hiring main .hire-action {
+  background: #ffcf52;
+  color: #091f45;
+  border-radius: 10px;
+  padding: 13px 20px;
+  text-decoration: none;
+}
+.hire-state {
+  background: #e1f3ef;
+  color: #005c55;
+  padding: 15px 20px;
+  border-radius: 12px;
+  gap: 7px;
+}
+.hire-grid {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 18px;
+  margin: 20px 0;
+}
+.hire-panel {
+  min-width: 0;
+  background: white;
+  border: 1px solid #dae4f1;
+  border-radius: 16px;
+  padding: clamp(18px, 3vw, 30px);
+}
+.hire-job {
+  border-top: 1px solid #dae4f1;
+  padding: 18px 0;
+}
+.hire-job h3 {
+  margin: 6px 0;
+}
+.hire-job small {
+  display: inline-block;
+  background: #edf2fa;
+  color: #304567;
+  padding: 4px 9px;
+  border-radius: 6px;
+}
+.hire-job small[data-state="Approved"] {
+  background: #dcf6ec;
+  color: #006354;
+}
+@media (max-width: 760px) {
+  .hire-grid {
+    grid-template-columns: 1fr;
+  }
+  .hiring .hire-intro {
+    margin-top: 24px;
+  }
+}
+.hiring .hire-intro small {display:inline-block;background:transparent;padding:0}

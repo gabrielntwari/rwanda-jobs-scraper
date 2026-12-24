@@ -48,6 +48,10 @@ const pages = {
 type Page = keyof typeof pages;
 type Row = Record<string, string>;
 type Feed = { rows: Row[]; updated: number; boards: string[] };
+function destination(link:string) {
+  try { return new URL(link).hostname.replace(/^www\./,""); }
+  catch { return ""; }
+}
 function tally(rows: Row[], field: string) {
   const counts = new Map<string, number>();
   for (const r of rows)
@@ -304,7 +308,7 @@ export default function Home() {
           throw Error("Invalid feed");
         }
         setFeed(data);
-        setStatus("");
+        setStatus(data.employerFeedUnavailable ? "Employer listings temporarily unavailable" : "");
         try {
           if (page === "jobs") localStorage.setItem(key, JSON.stringify(data));
         } catch {}
@@ -512,8 +516,8 @@ export default function Home() {
             <a className="alerts" href={origin + "/alerts"}>
               <Bell /> Job alerts
             </a>
-            <a className="post-vacancy" href="/vacancies">
-              <span>Employers · </span>Submit a vacancy
+            <a className="post-vacancy" href="/employers/">
+              Employers
             </a>
           </div>
         </div>
@@ -1197,6 +1201,7 @@ export default function Home() {
                               {r.source === r.company
                                 ? "Employer website"
                                 : r.source}
+                              {destination(r.source_url) && <span style={{overflowWrap:"anywhere"}}> · {destination(r.source_url)}</span>}
                             </span>
                           </div>
                           {/^https?:\/\//i.test(r.source_url) && (
@@ -1342,6 +1347,7 @@ export default function Home() {
             </div>
             <div>
               <h3>JobEntra</h3>
+              <a href="/vacancies">Submit a vacancy</a>
               <Install />
               <button onClick={() => showHelp(true)}>
                 Help, privacy & terms

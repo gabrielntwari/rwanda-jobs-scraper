@@ -275,14 +275,15 @@ test("manual jobs refresh replaces a stale edge copy and uses a bounded upstream
   }};
   const read = query => worker.fetch(new Request("https://rwandajobs.pages.dev/api/jobs"+query), {}, {waitUntil() {}});
   t.mock.method(globalThis,"fetch",async url => {
+    if(url.endsWith("?approved")) return Response.json({approved:[]});
     assert.match(url,/jobs\.json\?minute=\d+$/);
-    return new Response("fresh");
+    return Response.json({rows:[],updated:1});
   });
   assert.equal(await (await read("")).text(),"old");
   const fresh = await read("?refresh=1&ignored=abc");
-  assert.equal(await fresh.text(),"fresh");
+  assert.equal((await fresh.json()).updated,1);
   assert.match(fresh.headers.get("cache-control"),/max-age=0/);
-  assert.equal(await (await read("")).text(),"fresh");
+  assert.equal((await (await read("")).json()).updated,1);
 });
 
 test("legacy links move to the same JobEntra page without redirect loops", async () => {
@@ -327,4 +328,23 @@ test("talent rejects foreign writes and form submissions", async () => {
     }));
     assert.equal(response.status, status);
   }
+});
+
+test("current approvals replace stale submissions without exposing account data", async t => {
+  const old = globalThis.caches;
+  t.after(() => {globalThis.caches=old});
+  globalThis.caches={default:{put:async()=>{}}};
+  const job={title:"Engineer",company:"Example",source_url:"https://example.org/jobs",deadline:"2099-01-01",owner_id:123,email:"private"};
+  let approved=[job,job,{...job,title:"Expired",deadline:"2001-01-01"}];
+  t.mock.method(globalThis,"fetch",async url=>url.endsWith("?approved")?
+    approved ? Response.json({approved}) : new Response("Unavailable",{status:503}) :
+    Response.json({rows:[{source:"Employer submission",title:"Withdrawn"},{source:"Board",title:"Analyst",company:job.company,source_url:job.source_url}]}));
+  const load=async()=> (await worker.fetch(new Request("https://jobentra.pages.dev/api/jobs?refresh=1"),{},{waitUntil(){}})).json();
+  const result=await load();
+  assert.deepEqual(result.rows.map(r=>r.title),["Analyst","Engineer"]);
+  assert.doesNotMatch(JSON.stringify(result),/private|owner_id/);
+  approved=[];
+  assert.equal((await load()).rows.length,1);
+  approved=null;
+  assert.equal((await load()).employerFeedUnavailable,true);
 });

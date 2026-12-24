@@ -401,12 +401,12 @@ type Employer = {
   company: string;
   enabled: boolean;
 };
-function Directory({
+export function Directory({
   admin,
-  recruiter,
+  recruiter, expanded = false,
 }: {
   admin: boolean;
-  recruiter: boolean;
+  recruiter: boolean; expanded?: boolean;
 }) {
   const [people, list] = useState<Data[]>([]),
     [employers, accounts] = useState<Employer[]>([]),
@@ -431,7 +431,7 @@ function Directory({
         list(a.list.map((v: { cv: Data }) => clean(v.cv)));
         page(start);
         next(a.more);
-        say(a.list.length ? "" : "No matching profiles.");
+        say(a.list.length ? "" : "No shared profiles match. Try a broader search or clear the search field.");
       }
     } catch {
       list([]);
@@ -440,7 +440,7 @@ function Directory({
     }
   }
   return (
-    <details className="sharing">
+    <details className="sharing" open={expanded || undefined}>
       <summary>{recruiter ? "Find talent" : "Employer access"}</summary>
       {admin && (
         <>
@@ -475,6 +475,7 @@ function Directory({
         <>
           <input
             aria-label="Search talent"
+            onKeyDown={(e) => { if(e.key==="Enter") run(0); }}
             placeholder="Search by skill or role"
             value={query}
             onChange={(e) => {

@@ -137,6 +137,39 @@ const accounts =
   "https://ecotfgnfglxnyoerwobm.supabase.co/functions/v1/rwanda-accounts";
 const feeds =
   "https://raw.githubusercontent.com/gabrielntwari/rwanda-jobs-scraper/public-feeds/feeds/";
+async function approvedJobs(directory = false) {
+  try {
+    const response = await fetch(accounts + "?approved", {
+      redirect: "manual", signal: AbortSignal.timeout(3500),
+      ...(directory ? {cf:{cacheEverything:true,cacheTtlByStatus:{"200":30,"400-599":0}}} : {}),
+    });
+    if (response.ok && response.headers.get("content-type")?.includes("application/json")) {
+      const {approved} = await response.json();
+      if (Array.isArray(approved)) return approved;
+    }
+  } catch {}
+  return null;
+}
+
+function combineJobs(feed, approved) {
+  const source = "Employer submission";
+  const key = r => JSON.stringify([r.source_url,r.company,r.title]);
+  const previous = new Map(feed.rows.filter(r=>r.source===source).map(r=>[key(r),r]));
+  const rows = feed.rows.filter(r=>r.source!==source);
+  const seen = new Set(rows.map(key));
+  for (const job of approved || []) {
+    const {title,company,district,source_url,deadline,added} = job;
+    const id = key(job);
+    if (!title || !company || !/^https:\/\//i.test(source_url) ||
+        !(Date.parse(deadline)>Date.now()) || seen.has(id)) continue;
+    seen.add(id);
+    const old = previous.get(id);
+    rows.push({title,company,district,source_url,deadline,added,listed:added,source,
+      category:"Employment",industry:old?.industry||"",job_function:old?.job_function||"",
+      experience:"",skills_text:"",education:"",pay:"",deadline_conflict:false,posted:null,archive_at:null});
+  }
+  return {...feed, rows, employerFeedUnavailable:approved===null};
+}
 const noStore = {
   "Cache-Control": "private, no-store",
   "Referrer-Policy": "same-origin",
@@ -150,7 +183,7 @@ function accountView(html, employer) {
   const review = /<details id="reviews"[^>]*>[\s\S]*?<\/details>/;
   if (!employer) {
     return html.replace(vacancy, "").replace(review, "")
-      .replace('</header>', '</header><nav class="account-links"><a href="/vacancies">Submit a vacancy →</a></nav>');
+      .replace('</header>', '</header><nav class="account-links"><a href="/employers/">Employer dashboard →</a> <a href="/vacancies">Submit a vacancy →</a></nav>');
   }
   html = html.replace(/<title>[^<]*<\/title>/, "<title>Submit a vacancy · JobEntra</title>")
     .replace(/<div class="banner">[\s\S]*?<\/div>/,
@@ -162,7 +195,7 @@ function accountView(html, employer) {
     .replace("Save your preferred roles, locations and sectors in one place.", "Already have a JobEntra account? Sign in to submit and track vacancies.")
     .replace("to save preferences.", "to submit a vacancy.")
     .replace("We use your email for your account and alerts you choose.", "Your account email stays private.")
-    .replace('</header>', '</header><nav class="account-links"><a href="/alerts">My job alerts →</a></nav>');
+    .replace('</header>', '</header><nav class="account-links"><a href="/employers/">Employer dashboard →</a> <a href="/alerts">My job alerts →</a></nav>');
   if (!html.includes('value="logout"')) return html;
   const end = html.indexOf("</form></div>", html.indexOf('value="logout"'));
   if (end < 0) return "Please refresh your account page.";
@@ -511,9 +544,9 @@ async function directory(request) {
   const path = new URL(request.url).pathname;
   let rows;
   try {
-    const feed = await fetch(feeds + "jobs.json", { cf: { cacheTtl: 300 } });
+    const [feed,approved] = await Promise.all([fetch(feeds + "jobs.json", { cf: { cacheTtl: 300 } }), approvedJobs(true)]);
     if (!feed.ok) throw Error();
-    rows = (await feed.json()).rows
+    rows = combineJobs(await feed.json(),approved).rows
       .filter(
         (r) =>
           r.title &&
@@ -806,9 +839,9 @@ export default {
     const cache = caches.default;
     const hit = url.searchParams.get("refresh") === "1" ? null : await cache.match(key);
     if (hit) return hit;
-    const upstream = await fetch(feeds + route[1] + ".json?minute=" + minute, {
+    const [upstream,approved] = await Promise.all([fetch(feeds + route[1] + ".json?minute=" + minute, {
       redirect: "manual",
-    });
+    }), approvedJobs()]);
     if (
       !upstream.ok ||
       !/^(text\/plain|application\/json)/i.test(
@@ -817,7 +850,7 @@ export default {
     ) {
       return new Response("Data temporarily unavailable", { status: 503 });
     }
-    const response = new Response(upstream.body, {
+    const response = new Response(JSON.stringify(combineJobs(await upstream.json(),approved)), {
       headers: {
         "Content-Type": "application/json; charset=utf-8",
         "Cache-Control": "public, max-age=0, s-maxage=60, must-revalidate",
@@ -825,7 +858,7 @@ export default {
         "X-Content-Type-Options": "nosniff",
       },
     });
-    ctx.waitUntil(cache.put(key, response.clone()));
+    if (approved !== null) ctx.waitUntil(cache.put(key, response.clone()));
     return response;
   },
 };
