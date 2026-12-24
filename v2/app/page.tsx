@@ -1299,9 +1299,9 @@ export default function Home() {
             </div>
             <div>
               <h3>Contact</h3>
-              <a href="mailto:ntwaridigabia@gmail.com">
+              <a href="mailto:rwandajobsalerts@gmail.com">
                 <Mail />
-                ntwaridigabia@gmail.com
+                rwandajobsalerts@gmail.com
               </a>
               <a
                 href="https://wa.me/250782765421"
