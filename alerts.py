@@ -16,7 +16,7 @@ from flask import Response, abort, make_response, redirect, render_template, req
 from quality import DISTRICTS, TYPES
 from mail_db import database, digest
 
-BASE = 'https://rwandajobs.pages.dev'
+BASE = 'https://jobentra.pages.dev'
 SESSION = '__Host-rj-session'
 CSRF = '__Host-rj-form'
 FIELDS = ['keywords','locations','sectors']

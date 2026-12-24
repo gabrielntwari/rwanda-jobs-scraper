@@ -194,7 +194,7 @@ test("admin requests cannot override the route or cache private content", async 
     return new Response("Restricted", { status: 403 });
   });
   const res = await worker.fetch(
-    new Request("https://rwandajobs.pages.dev/admin?rating"),
+    new Request("https://jobentra.pages.dev/admin?rating"),
   );
   assert.equal(res.status, 403);
   assert.match(res.headers.get("cache-control"), /no-store/);
@@ -219,7 +219,7 @@ test("directory renders safe current employment links", async (t) => {
     }),
   );
   const res = await worker.fetch(
-    new Request("https://rwandajobs.pages.dev/jobs-in-rwanda/"),
+    new Request("https://jobentra.pages.dev/jobs-in-rwanda/"),
   );
   const html = await res.text();
   assert.match(html, /Test &lt;role&gt;/);
@@ -232,7 +232,7 @@ test("Search Console verification is served directly on production", async () =>
   assert.equal(await res.text(), "google-site-verification: " + file);
 });
 test("sitemap and vacancy pages follow active listings and verified descriptions", async t => {
-  const origin = "https://rwandajobs.pages.dev";
+  const origin = "https://jobentra.pages.dev";
   const job = {title:"Health officer",company:"Example",category:"Employment",district:"Kigali",industry:"Healthcare",deadline:"2099-01-01T23:59:59+02:00",source_url:"https://jobnziza.com/read_job_post/officer"};
   const schema = {"@type":"JobPosting",title:job.title,url:job.source_url,hiringOrganization:{name:job.company},jobLocation:{address:{addressCountry:"RW",addressLocality:"Kigali"}},datePosted:"2026-01-01",validThrough:"2099-01-01"};
   t.mock.method(globalThis,"fetch",async url=>url.endsWith("postings.json") ?
@@ -283,4 +283,16 @@ test("manual jobs refresh replaces a stale edge copy and uses a bounded upstream
   assert.equal(await fresh.text(),"fresh");
   assert.match(fresh.headers.get("cache-control"),/max-age=0/);
   assert.equal(await (await read("")).text(),"fresh");
+});
+
+test("legacy links move to the same JobEntra page without redirect loops", async () => {
+  for (const path of ["/", "/alerts?mode=login", "/opportunity/example/?q=a%20b&x=2", "//example.org/"]) {
+    for (const method of ["GET", "HEAD"]) {
+      const res = await worker.fetch(new Request("https://rwandajobs.pages.dev" + path, {method}));
+      assert.equal(res.status, 301);
+      assert.equal(res.headers.get("location"), "https://jobentra.pages.dev" + path);
+    }
+  }
+  const res = await worker.fetch(new Request("https://jobentra.pages.dev/"), {ASSETS:{fetch:()=>new Response("ok")}});
+  assert.equal(res.status, 200);
 });

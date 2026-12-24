@@ -38,7 +38,7 @@ async function smtp(key, address, code, reset, probe, jobs, stop) {
     if (jobs) {
       const body =
         jobs.join("\n\n") +
-        "\n\nAll matches and preferences\nhttps://rwandajobs.pages.dev/alerts#matches\n\nUnsubscribe\nhttps://rwandajobs.pages.dev/alerts?unsubscribe=" +
+        "\n\nAll matches and preferences\nhttps://jobentra.pages.dev/alerts#matches\n\nUnsubscribe\nhttps://jobentra.pages.dev/alerts?unsubscribe=" +
         stop;
       let binary = "";
       for (const byte of new TextEncoder().encode(
@@ -367,7 +367,7 @@ async function rating(request, url, env = {}) {
     { headers: out },
   );
 }
-const site = "https://rwandajobs.pages.dev";
+const site = "https://jobentra.pages.dev";
 const esc = (s) =>
   String(s ?? "")
     .replaceAll("&", "&amp;")
@@ -693,7 +693,7 @@ export default {
     const { pathname } = url;
     // Keep the exact Search Console URL despite Pages HTML redirects.
     if (
-      url.hostname === "rwandajobs.pages.dev" &&
+      (url.hostname === "rwandajobs.pages.dev" || url.origin === site) &&
       pathname === "/googlef7c740cf8c73e24f.html"
     ) {
       return new Response(
@@ -702,6 +702,17 @@ export default {
           headers: { "Content-Type": "text/html; charset=utf-8" },
         },
       );
+    }
+    // Both Pages projects run this worker. Keep APIs, form posts and installed app assets local.
+    if (
+      url.hostname === "rwandajobs.pages.dev" &&
+      ["GET", "HEAD"].includes(request.method) &&
+      !pathname.startsWith("/api/") &&
+      !pathname.startsWith("/_next/") &&
+      !pathname.startsWith("/assets/") &&
+      !/\.(js|css|webmanifest|png|svg|ico|woff2?)$/i.test(pathname)
+    ) {
+      return Response.redirect(site + pathname + url.search, 301);
     }
     if (pathname === "/api/account-mail") return accountMail(request, env);
     if (pathname === "/api/rating") return rating(request, url, env);

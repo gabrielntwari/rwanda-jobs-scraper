@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 Disallow: /api/
-Sitemap: https://rwandajobs.pages.dev/sitemap.xml
+Sitemap: https://jobentra.pages.dev/sitemap.xml

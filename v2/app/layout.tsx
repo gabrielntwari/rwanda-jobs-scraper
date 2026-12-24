@@ -1,6 +1,6 @@
 import "@fontsource-variable/manrope";
 import "./style.css";
-const site = "https://rwandajobs.pages.dev";
+const site = "https://jobentra.pages.dev";
 const title = "JobEntra – Latest Jobs in Rwanda, Internships & Tenders";
 const description =
   "Find jobs, internships, consultancies and tenders in Kigali and across Rwanda. Compare deadlines, track applications and get free job alerts.";
