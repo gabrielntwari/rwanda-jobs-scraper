@@ -386,7 +386,15 @@ export default function Editor() {
             ? ["Completed", "In progress", "Incomplete"]
             : ["Current", "Previous"]
           : options[k];
-    const choices = institution && rw && school ? schools : suggestions[k];
+    const query = (r[k] || "").trim().toLowerCase().split(/\s+/);
+    const choices =
+      institution && rw && school
+        ? schools
+            .filter((name) =>
+              query.every((word) => name.toLowerCase().includes(word)),
+            )
+            .slice(0, 80)
+        : suggestions[k];
     const label =
       k === "name" && key !== "overview"
         ? key === "projects"
@@ -467,7 +475,7 @@ export default function Editor() {
         {institution && rw && (
           <small>
             {school
-              ? "Kigali City schools, 2026. Type your school if it is missing."
+              ? "Search by school name or district across Rwanda. If your school is missing, enter its name."
               : "Choose from the 2025 list of 36 institutions operating in Rwanda."}
           </small>
         )}
