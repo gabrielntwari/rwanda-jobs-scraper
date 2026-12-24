@@ -9,7 +9,7 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 import { Buffer } from "node:buffer";
-import { validProfile } from "./talent.ts";
+import { validProfile, sharedProfile } from "./talent.ts";
 import view from "./view.ts";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, {
@@ -263,18 +263,57 @@ async function handle(req: Request) {
   const sid = hash(cookie("session") || "");
   if (url.search === "?talent") {
     const reply = (body:unknown, status=200) => Response.json(body,{status,headers:{"cache-control":"private, no-store"}});
+    let data;
+    if(req.method==="POST"){
+      if(req.headers.get("content-type")!=="application/json")return reply({},403);
+      const raw=await req.text();
+      if(raw.length>65000)return reply({},400);
+      try{data=JSON.parse(raw)}catch{return reply({},400)}
+      if(data?.action==="readLink"){
+        if(typeof data.token!=="string" || !/^[a-f0-9]{64}$/.test(data.token))return reply({},404);
+        const [row]=await sql`SELECT shared_cv FROM job_alerts.talent_profiles WHERE link_hash=${hash(data.token)} AND NOT discoverable`;
+        return row?.shared_cv?reply({cv:row.shared_cv}):reply({},404);
+      }
+    }
     if (!cookie("session")) return reply({signedIn:false});
-    const [user] = await sql`SELECT a.id, a.verified, t.profile, t.revision
+    const [user] = await sql`SELECT a.id,a.email,a.verified,t.profile,t.revision,t.discoverable,t.link_hash IS NOT NULL AS linked,
+      EXISTS(SELECT 1 FROM job_alerts.recruiters r WHERE r.owner_id=a.id) AS recruiter
       FROM job_alerts.accounts a LEFT JOIN job_alerts.talent_profiles t ON t.owner_id=a.id
       WHERE a.session_hash=${sid} AND a.expires>now()`;
     if (!user) return reply({signedIn:false});
     if (!user.verified) return reply({signedIn:true,verified:false});
-    if (req.method==="GET") return reply({signedIn:true,verified:true,profile:user.profile,revision:user.revision});
-    if(req.method!=="POST" || req.headers.get("content-type")!=="application/json") return reply({},403);
-    const raw = await req.text();
-    if(raw.length>65000) return reply({},400);
-    let data;
-    try { data=JSON.parse(raw); } catch {return reply({},400);}
+    const admin=adminHashes.has(hash(user.email));
+    if (req.method==="GET") return reply({signedIn:true,verified:true,profile:user.profile,revision:user.revision,admin,recruiter:user.recruiter,visibility:user.linked?"link":user.discoverable?"employers":"private"});
+    if(!data)return reply({},400);
+    if(admin && data.action==="employers"){
+      const list=await sql`SELECT a.id::text AS id,a.email,string_agg(DISTINCT s.company,', ') AS company,r.owner_id IS NOT NULL AS enabled
+        FROM job_alerts.accounts a LEFT JOIN job_alerts.submissions s ON s.owner_id=a.id AND s.status='Approved'
+        LEFT JOIN job_alerts.recruiters r ON r.owner_id=a.id
+        WHERE (a.verified AND s.id IS NOT NULL) OR r.owner_id IS NOT NULL GROUP BY a.id,a.email,r.owner_id`;
+      return reply({list});
+    }
+    if(admin && data.action==="permission" && typeof data.enabled==="boolean" && /^\d{1,18}$/.test(data.id)){
+      if(data.enabled) await sql`INSERT INTO job_alerts.recruiters(owner_id) SELECT DISTINCT owner_id FROM job_alerts.submissions WHERE owner_id=${data.id} AND status='Approved' ON CONFLICT DO NOTHING`;
+      else await sql`DELETE FROM job_alerts.recruiters WHERE owner_id=${data.id}`;
+      return reply({ok:true});
+    }
+    if(data.action==="browse"){
+      if(!user.recruiter)return reply({},403);
+      const q=String(data.query||"").trim().slice(0,100);
+      const offset=Number.isSafeInteger(data.offset)&&data.offset>=0?data.offset:0;
+      const list=await sql`SELECT shared_cv AS cv FROM job_alerts.talent_profiles WHERE discoverable AND shared_cv IS NOT NULL AND strpos(lower(shared_cv::text),lower(${q}))>0 ORDER BY updated_at DESC,owner_id LIMIT 11 OFFSET ${offset}`;
+      return reply({list:list.slice(0,10),more:list.length>10});
+    }
+    if(data.action==="review" && user.profile)return reply({cv:sharedProfile(user.profile),revision:user.revision});
+    if(data.action==="visibility" && user.profile && ["private","link","employers"].includes(data.visibility)){
+      if(data.revision!==user.revision)return reply({},409);
+      const token=data.visibility==="link"?crypto.randomUUID().replaceAll("-","")+crypto.randomUUID().replaceAll("-",""):null;
+      const [row]=await sql`UPDATE job_alerts.talent_profiles SET
+        shared_cv=${data.visibility==="private"?null:sql.json(sharedProfile(user.profile))},
+        link_hash=${token?hash(token):null},discoverable=${data.visibility==="employers"},revision=gen_random_uuid()
+        WHERE owner_id=${user.id} AND revision::text=${data.revision||""} RETURNING revision`;
+      return row?reply({revision:row.revision,token}):reply({},409);
+    }
     if (!data || !(data.revision===null || (typeof data.revision==="string" && /^[0-9a-f-]{36}$/.test(data.revision)))) return reply({},400);
     const rev=data.revision;
     if(data.action==="delete" && rev){
@@ -283,7 +322,7 @@ async function handle(req: Request) {
     }
     if(data.action!=="save" || !validProfile(data.profile)) return reply({},400);
     const rows=rev
-      ? await sql`UPDATE job_alerts.talent_profiles SET profile=${sql.json(data.profile)},updated_at=now(),revision=gen_random_uuid()
+      ? await sql`UPDATE job_alerts.talent_profiles SET shared_cv=NULL,link_hash=NULL,discoverable=false,profile=${sql.json(data.profile)},updated_at=now(),revision=gen_random_uuid()
           WHERE owner_id=${user.id} AND revision::text=${rev} RETURNING revision`
       : await sql`INSERT INTO job_alerts.talent_profiles(owner_id,profile) VALUES(${user.id},${sql.json(data.profile)})
           ON CONFLICT(owner_id) DO NOTHING RETURNING revision`;

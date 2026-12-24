@@ -267,6 +267,230 @@ function clean(input: Data) {
   }
   return d;
 }
+function CV({ profile }: { profile: Data }) {
+  const person = profile.overview[0];
+  const order: Key[] = [
+    "experience",
+    "education",
+    "skills",
+    "languages",
+    "certificates",
+    "projects",
+    "awards",
+    "publications",
+    "memberships",
+    "volunteering",
+    "references",
+  ];
+  return (
+    <div className="resume">
+      <div className="cv-heading">
+        <h1>{person.name || "Your name"}</h1>
+        {person.headline && <strong>{person.headline}</strong>}
+        <div>
+          {[person.phone, person.email, person.address, person.portfolio]
+            .filter(Boolean)
+            .join("  |  ")}
+        </div>
+      </div>
+      {person.summary && (
+        <div>
+          <h2>Professional summary</h2>
+          <p>{person.summary}</p>
+        </div>
+      )}
+      {order.map((k) => {
+        const rows = profile[k].filter((r) => r[fields[k][0]]?.trim());
+        if (!rows.length) return null;
+        const compact = k === "skills" || k === "languages";
+        return (
+          <div key={k}>
+            <h2>{sections.find(([id]) => id === k)?.[1]}</h2>
+            <div className={compact ? "compact" : ""}>
+              {rows.map((r, i) => {
+                const dates =
+                  r.year ||
+                  r.published ||
+                  [r.start, r.end || (r.status === "Current" && "Present")]
+                    .filter(Boolean)
+                    .join(" – ");
+                const details = [
+                  r.institution,
+                  r.country,
+                  r.company,
+                  r.issuer,
+                  r.authors,
+                  r.publisher,
+                  r.link,
+                  k === "references" && r.position,
+                  k !== "memberships" && r.organization,
+                  r.membership,
+                  r.email,
+                  r.phone,
+                  r.proficiency,
+                  r.fluency,
+                  r.url,
+                  k === "education" && r.status === "In progress" && r.status,
+                ]
+                  .filter(Boolean)
+                  .join(" · ");
+                const lines =
+                  r.description
+                    ?.split(/\n+|[•●▪]/)
+                    .map((v) => v.replace(/^\s*[-–*]\s+/, "").trim())
+                    .filter(Boolean) || [];
+                return (
+                  <div key={i} className="cv-entry">
+                    <div className="cv-line">
+                      <strong>
+                        {[r[fields[k][0]], r.field].filter(Boolean).join(" · ")}
+                      </strong>
+                      {dates && <time>{dates}</time>}
+                    </div>
+                    {details && <div className="cv-meta">{details}</div>}
+                    {lines.length > 1 ? (
+                      <ul>
+                        {lines.map((l, j) => (
+                          <li key={j}>{l}</li>
+                        ))}
+                      </ul>
+                    ) : lines.length === 1 ? (
+                      <p>{lines[0]}</p>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+async function requestTalent(
+  action: string,
+  params: Record<string, unknown> = {},
+) {
+  const res = await fetch("/api/talent", {
+    method: "POST",
+    cache: "no-store",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action, ...params }),
+  });
+  if (!res.ok) throw Error();
+  const a = await res.json();
+  if (a.signedIn === false || a.verified === false) throw Error();
+  return a;
+}
+type Employer = {
+  id: string;
+  email: string;
+  company: string;
+  enabled: boolean;
+};
+function Directory({
+  admin,
+  recruiter,
+}: {
+  admin: boolean;
+  recruiter: boolean;
+}) {
+  const [people, list] = useState<Data[]>([]),
+    [employers, accounts] = useState<Employer[]>([]),
+    [query, search] = useState(""),
+    [offset, page] = useState(0),
+    [more, next] = useState(false),
+    [notice, say] = useState("");
+  async function run(start: number, employer?: Employer) {
+    try {
+      say("Loading…");
+      if (start < 0) {
+        if (employer)
+          await requestTalent("permission", {
+            id: employer.id,
+            enabled: !employer.enabled,
+          });
+        const a = await requestTalent("employers");
+        accounts(a.list);
+        say(a.list.length ? "" : "No eligible employers.");
+      } else {
+        const a = await requestTalent("browse", { query, offset: start });
+        list(a.list.map((v: { cv: Data }) => clean(v.cv)));
+        page(start);
+        next(a.more);
+        say(a.list.length ? "" : "No matching profiles.");
+      }
+    } catch {
+      list([]);
+      accounts([]);
+      say("Access unavailable. Sign in again and check your permissions.");
+    }
+  }
+  return (
+    <details className="sharing">
+      <summary>{recruiter ? "Find talent" : "Employer access"}</summary>
+      {admin && (
+        <>
+          <p>
+            Verify the employer’s identity and hiring authority before granting
+            directory access.
+          </p>
+          <button onClick={() => run(-1)}>Review employer access</button>
+          {employers.map((e) => (
+            <p key={e.id}>
+              {e.company} · {e.email}{" "}
+              <button
+                onClick={() => {
+                  if (
+                    confirm(
+                      (e.enabled ? "Revoke" : "Grant") +
+                        " access for " +
+                        e.email +
+                        "?",
+                    )
+                  )
+                    run(-1, e);
+                }}
+              >
+                {e.enabled ? "Revoke" : "Grant access"}
+              </button>
+            </p>
+          ))}
+        </>
+      )}
+      {recruiter && (
+        <>
+          <input
+            aria-label="Search talent"
+            placeholder="Search by skill or role"
+            value={query}
+            onChange={(e) => {
+              search(e.target.value);
+              list([]);
+              next(false);
+              page(0);
+            }}
+          />
+          <button onClick={() => run(0)}>Search talent</button>
+          {people.map((p, i) => (
+            <details key={i}>
+              <summary>
+                {p.overview[0].name} · {p.overview[0].headline}
+              </summary>
+              <CV profile={p} />
+            </details>
+          ))}
+          {offset > 0 && (
+            <button onClick={() => run(offset - 10)}>Previous</button>
+          )}
+          {more && <button onClick={() => run(offset + 10)}>Next</button>}
+        </>
+      )}
+      <p role="status">{notice}</p>
+    </details>
+  );
+}
+
 export default function Editor() {
   const [profile, set] = useState(empty),
     [step, go] = useState(0),
@@ -276,14 +500,76 @@ export default function Editor() {
     [mode, access] = useState("loading"),
     [busy, lock] = useState(false),
     [rev, version] = useState<string | null>(null);
-  const [key, title] = sections[step],
-    person = profile.overview[0];
+  const [visibility, visibilitySet] = useState("private"),
+    [review, reviewSet] = useState<Data | null>(null),
+    [link, linkSet] = useState(""),
+    [shared, sharedSet] = useState<Data | null>(null),
+    [admin, adminSet] = useState(false),
+    [recruiter, recruiterSet] = useState(false);
+  async function share(target: string) {
+    if (
+      target !== "private" &&
+      target !== "review" &&
+      (!review ||
+        !confirm(
+          target === "link"
+            ? "Anyone with this link can read and copy the reviewed CV. Replace previous access?"
+            : "Allow all approved employers to read and copy the reviewed CV? Previous links will stop working.",
+        ))
+    )
+      return;
+    lock(true);
+    msg("");
+    try {
+      if (target === "review") {
+        const a = await requestTalent("review");
+        if (a.revision !== rev) throw Error();
+        reviewSet(clean(a.cv));
+        return;
+      }
+      const a = await requestTalent("visibility", {
+        revision: rev,
+        visibility: target,
+      });
+      if (!a.revision) throw Error();
+      version(a.revision);
+      visibilitySet(target);
+      reviewSet(null);
+      linkSet(a.token ? location.origin + "/talent/#cv=" + a.token : "");
+      msg(
+        target === "private"
+          ? "Access revoked. Copies already downloaded cannot be recalled."
+          : "Sharing updated.",
+      );
+    } catch {
+      msg(
+        "Could not confirm sharing. Save a local draft and reload to check your settings.",
+      );
+    } finally {
+      lock(false);
+    }
+  }
+  const [key, title] = sections[step];
   const file = useRef<HTMLInputElement>(null);
   const completed = sections.filter(([k]) =>
     profile[k].some((r) => r[fields[k][0]]?.trim()),
   ).length;
   useEffect(() => {
     let active = true;
+    if (location.hash.startsWith("#cv=")) {
+      const token = location.hash.slice(4);
+      access("shared");
+      requestTalent("readLink", { token })
+        .then((a) => {
+          if (active) sharedSet(clean(a.cv));
+        })
+        .catch(() => {
+          if (active) access("expired");
+        });
+      return () => {
+        active = false;
+      };
+    }
     fetch("/api/talent", {
       cache: "no-store",
       signal: AbortSignal.timeout(9000),
@@ -294,6 +580,9 @@ export default function Editor() {
         if (!active) return;
         if (typeof a.signedIn !== "boolean") throw Error();
         if (a.profile) set(clean(a.profile));
+        visibilitySet(a.visibility || "private");
+        adminSet(!!a.admin);
+        recruiterSet(!!a.recruiter);
         version(a.revision || null);
         access(!a.signedIn ? "guest" : a.verified ? "account" : "verify");
       })
@@ -321,6 +610,7 @@ export default function Editor() {
   }
   function change(rows: Row[]) {
     set({ ...profile, [key]: rows });
+    reviewSet(null);
     mark(true);
     msg("");
   }
@@ -411,6 +701,9 @@ export default function Editor() {
       const data = await res.json();
       if (!Object.hasOwn(data, "revision")) throw Error();
       version(data.revision);
+      reviewSet(null);
+      visibilitySet("private");
+      linkSet("");
       mark(false);
       if (remove) {
         set(empty());
@@ -555,6 +848,25 @@ export default function Editor() {
       </div>
     );
   }
+  if (mode === "shared" || mode === "expired")
+    return (
+      <div className="tp">
+        <main className="public-cv">
+          {shared ? (
+            <div className="paper">
+              <button onClick={() => window.print()}>Print / Save PDF</button>
+              <CV profile={shared} />
+            </div>
+          ) : (
+            <p>
+              {mode === "expired"
+                ? "This CV link is unavailable or has been revoked."
+                : "Opening CV…"}
+            </p>
+          )}
+        </main>
+      </div>
+    );
   const noun = [
     "",
     "education entry",
@@ -594,7 +906,7 @@ export default function Editor() {
       <main>
         <div className="tp-hero">
           <small>
-            <ShieldCheck /> Private profile
+            <ShieldCheck /> Talent profile
           </small>
           <h1>Talent profile</h1>
           <p>
@@ -649,6 +961,7 @@ export default function Editor() {
                     if (f.size > 400000) throw Error();
                     set(clean(JSON.parse(await f.text())));
                     open(0);
+                    reviewSet(null);
                     mark(true);
                     msg("File opened. Review before saving.");
                   } catch {
@@ -678,6 +991,81 @@ export default function Editor() {
               <p role="status" className="tp-notice">
                 {note}
               </p>
+            )}
+            {mode === "account" && (
+              <>
+                <div className="sharing">
+                  <strong>
+                    Visibility ·{" "}
+                    {visibility === "private"
+                      ? "Private"
+                      : visibility === "link"
+                        ? "Anyone with the link"
+                        : "Open to approved employers"}
+                  </strong>{" "}
+                  {visibility !== "private" && (
+                    <button disabled={busy} onClick={() => share("private")}>
+                      Make private & revoke access
+                    </button>
+                  )}
+                  {link && (
+                    <p>
+                      Copy this link now. Creating another replaces it.
+                      <input
+                        aria-label="CV link"
+                        readOnly
+                        value={link}
+                        onFocus={(e) => e.target.select()}
+                      />
+                      <button
+                        onClick={() =>
+                          navigator.clipboard.writeText(link).then(
+                            () => msg("Link copied."),
+                            () => msg("Select the link and copy it manually."),
+                          )
+                        }
+                      >
+                        Copy link
+                      </button>
+                    </p>
+                  )}
+                  <p>
+                    Sharing uses your last online save. Saving again makes your
+                    profile private and revokes previous access.
+                  </p>
+                  {!rev || dirty ? (
+                    <p>Save your profile online to review sharing options.</p>
+                  ) : !review ? (
+                    <button disabled={busy} onClick={() => share("review")}>
+                      Review CV for sharing
+                    </button>
+                  ) : (
+                    <>
+                      <p>
+                        Check every line below. Contact fields, references and
+                        link fields are excluded. Remove any private details you
+                        typed elsewhere before sharing.
+                      </p>
+                      <CV profile={review} />
+                      <button
+                        disabled={busy}
+                        onClick={() => share("employers")}
+                      >
+                        Open to approved employers
+                      </button>{" "}
+                      <button disabled={busy} onClick={() => share("link")}>
+                        {visibility === "link"
+                          ? "Replace link"
+                          : "Create share link"}
+                      </button>{" "}
+                      <button onClick={() => reviewSet(null)}>Cancel</button>
+                    </>
+                  )}
+                </div>
+                {(admin || recruiter) && (
+                  <Directory admin={admin} recruiter={recruiter} />
+                )}
+              </>
             )}
             <div className="tp-layout">
               <aside>
@@ -722,68 +1110,7 @@ export default function Editor() {
                     <Printer />
                     Print / Save PDF
                   </button>
-                  <div className="cv-heading">
-                    <h1>{person.name || "Your name"}</h1>
-                    <strong>{person.headline}</strong>
-                    <p>
-                      {[person.phone, person.email, person.address]
-                        .filter(Boolean)
-                        .join(" | ")}
-                    </p>
-                    {person.portfolio && <p>{person.portfolio}</p>}
-                  </div>
-                  <p>{person.summary}</p>
-                  {sections.slice(1).map(
-                    ([k, label]) =>
-                      profile[k].some((r) => r[fields[k][0]]?.trim()) && (
-                        <div key={k}>
-                          <h2>{label}</h2>
-                          {profile[k]
-                            .filter((r) => r[fields[k][0]]?.trim())
-                            .map((r, i) => (
-                              <div className="cv-entry" key={i}>
-                                <strong>
-                                  {[r[fields[k][0]], r.field]
-                                    .filter(Boolean)
-                                    .join(" · ")}
-                                </strong>
-                                <div>
-                                  {[
-                                    r.institution,
-                                    r.country,
-                                    r.company,
-                                    r.issuer,
-                                    r.authors,
-                                    r.publisher,
-                                    r.published,
-                                    r.link,
-                                    k === "references" && r.position,
-                                    k !== "memberships" && r.organization,
-                                    r.membership,
-                                    r.email,
-                                    r.phone,
-                                    r.year,
-                                    r.proficiency,
-                                    r.fluency,
-                                    r.url,
-                                    [
-                                      r.start,
-                                      r.end ||
-                                        (r.status === "Current" && "Present"),
-                                    ]
-                                      .filter(Boolean)
-                                      .join(" – "),
-                                    k === "education" && r.status,
-                                  ]
-                                    .filter(Boolean)
-                                    .join(" · ")}
-                                </div>
-                                <p>{r.description}</p>
-                              </div>
-                            ))}
-                        </div>
-                      ),
-                  )}
+                  <CV profile={profile} />
                 </div>
               ) : (
                 <div className="sheet">
@@ -870,7 +1197,7 @@ export default function Editor() {
               )}
             </div>
             <div className="tp-bottom">
-              Only you can access your profile here. Keep downloaded files
+              Your editor stays private. Keep downloaded files
               private.{" "}
               {rev && (
                 <button disabled={busy} onClick={() => save(true)}>

@@ -97,3 +97,26 @@ export function validProfile(p: any) {
   }
   return true;
 }
+
+// Copy known fields only. Never inherit new profile fields by default.
+export function sharedProfile(p: Record<string, Record<string, string>[]>) {
+  const visible = {
+    ...fields,
+    overview: ["name", "headline", "summary"],
+    references: [] as string[],
+    projects: ["name", "description"],
+    publications: ["publication", "authors", "publisher", "published"],
+  };
+  return Object.fromEntries(
+    Object.entries(visible).map(([section, keys]) => [
+      section,
+      keys.length
+        ? (p[section] || []).map((row) =>
+            Object.fromEntries(
+              keys.filter((k) => row[k]).map((k) => [k, row[k]]),
+            ),
+          )
+        : [],
+    ]),
+  );
+}

@@ -29,3 +29,15 @@ CREATE TABLE IF NOT EXISTS job_alerts.talent_profiles (
 );
 ALTER TABLE job_alerts.talent_profiles ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON job_alerts.talent_profiles FROM PUBLIC, anon, authenticated;
+
+-- Only an explicit, reviewed snapshot may be shared.
+ALTER TABLE job_alerts.talent_profiles ADD COLUMN IF NOT EXISTS shared_cv jsonb;
+ALTER TABLE job_alerts.talent_profiles ADD COLUMN IF NOT EXISTS link_hash text;
+ALTER TABLE job_alerts.talent_profiles ADD COLUMN IF NOT EXISTS discoverable boolean NOT NULL DEFAULT false;
+CREATE UNIQUE INDEX IF NOT EXISTS talent_link ON job_alerts.talent_profiles(link_hash) WHERE link_hash IS NOT NULL;
+CREATE TABLE IF NOT EXISTS job_alerts.recruiters (
+  owner_id bigint PRIMARY KEY REFERENCES job_alerts.accounts(id) ON DELETE CASCADE,
+  granted_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE job_alerts.recruiters ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON job_alerts.recruiters FROM PUBLIC, anon, authenticated;

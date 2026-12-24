@@ -349,12 +349,168 @@
     padding: 0;
   }
 }
-.tp .cv-heading {
-  text-align: center;
+.tp .sharing {
+  background: white;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  padding: 16px;
+  margin: 12px 0;
   overflow-wrap: anywhere;
-  break-inside: avoid;
-  margin-bottom: 20px;
 }
-.tp .cv-heading p {
-  margin: 5px 0;
+.tp .sharing summary {
+  cursor: pointer;
+  font-weight: 700;
+  padding: 8px;
+}
+.tp .sharing input {
+  padding: 10px;
+  max-width: 100%;
+  width: min(100%, 460px);
+  border: 1px solid #97adc9;
+  border-radius: 6px;
+}
+.tp .sharing button {
+  margin: 4px;
+}
+.tp .public-cv,
+.tp .sharing .resume {
+  max-width: 830px;
+  margin: 20px auto;
+}
+.tp .resume {
+  font:
+    14px/1.43 Arial,
+    sans-serif;
+  color: #223446;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.tp .resume .cv-heading {
+  text-align: center;
+  color: #26435b;
+  border-bottom: 2px solid #176d68;
+  padding: 0 0 12px;
+  margin-top: 10px;
+  break-inside: avoid;
+}
+.tp .resume .cv-heading h1 {
+  font:
+    700 2em/1.15 Arial,
+    sans-serif;
+  color: #102b46;
+  margin: 0 0 5px;
+  letter-spacing: -0.025em;
+}
+.tp .resume .cv-heading strong {
+  font-size: 1.1em;
+}
+.tp .resume .cv-heading div {
+  font-size: 0.94em;
+  margin-top: 4px;
+}
+.tp .resume h2 {
+  font:
+    bold 0.94em/1.35 Arial,
+    sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  color: #115e59;
+  border-bottom: 1px solid #b0cac8;
+  padding-bottom: 3px;
+  margin: 1.05em 0 0.45em;
+  break-after: avoid;
+}
+.tp .resume p {
+  margin: 0.25em 0;
+  white-space: pre-line;
+}
+.tp .resume .cv-entry {
+  margin: 0 0 0.65em;
+}
+.tp .resume .cv-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+  break-after: avoid;
+}
+.tp .resume .cv-line strong {
+  font:
+    700 1.05em/1.32 Arial,
+    sans-serif;
+  color: #102b46;
+}
+.tp .resume time,
+.tp .resume .cv-meta {
+  font-size: 0.95em;
+  color: #39546c;
+}
+.tp .resume time {
+  font-weight: bold;
+}
+.tp .resume ul {
+  padding-left: 1.25em;
+  margin: 0.3em 0;
+}
+.tp .resume li {
+  margin: 0.12em 0;
+  orphans: 2;
+  widows: 2;
+}
+.tp .resume .compact {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 195px), 1fr));
+  gap: 4px 12px;
+}
+.tp .resume .compact .cv-entry {
+  margin: 0;
+}
+.tp .compact :is(.cv-line, .cv-meta) {
+  display: inline;
+}
+.tp .compact .cv-meta:before {
+  content: " · ";
+}
+@page {
+  size: A4;
+  margin: 15mm 16mm;
+}
+@media print {
+  .tp .sharing,
+  .tp .paper button {
+    display: none !important;
+  }
+  .tp main,
+  .tp .public-cv,
+  .tp .paper {
+    margin: 0;
+    width: 100%;
+    max-width: none;
+    box-shadow: none;
+  }
+  .tp .resume {
+    font:
+      10.5pt/1.32 Arial,
+      sans-serif;
+  }
+  .tp .resume .cv-heading {
+    margin: 0;
+    padding-bottom: 7pt;
+  }
+  .tp .resume h2 {
+    margin-top: 9pt;
+  }
+  .tp .resume .cv-entry:has(li:nth-child(5)) {
+    break-inside: auto;
+  }
+  .tp .resume .cv-meta:has(+ ul) {
+    break-after: avoid;
+  }
+}
+.tp .resume strong {
+  display: inline;
+  color: inherit;
+}
+.tp .resume .compact .cv-line {
+  display: inline;
 }
