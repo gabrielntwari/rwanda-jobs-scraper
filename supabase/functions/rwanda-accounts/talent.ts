@@ -28,6 +28,18 @@ const fields = {
   languages: ["language", "fluency"],
   certificates: ["name", "issuer", "year"],
   projects: ["name", "url", "description"],
+  awards: ["award", "issuer", "year", "description"],
+  publications: ["publication", "authors", "publisher", "published", "link"],
+  memberships: ["organization", "membership", "start", "status", "end"],
+  volunteering: [
+    "position",
+    "organization",
+    "start",
+    "status",
+    "end",
+    "description",
+  ],
+  references: ["referee", "position", "organization", "email", "phone"],
 };
 
 export function validProfile(p: any) {
@@ -38,6 +50,17 @@ export function validProfile(p: any) {
   )
     return false;
   for (const [section, keys] of Object.entries(fields)) {
+    if (
+      !Object.hasOwn(p, section) &&
+      [
+        "awards",
+        "publications",
+        "memberships",
+        "volunteering",
+        "references",
+      ].includes(section)
+    )
+      continue;
     const list = p[section];
     if (
       !Array.isArray(list) ||

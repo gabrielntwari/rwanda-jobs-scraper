@@ -6,6 +6,11 @@ import {
   BriefcaseBusiness,
   Languages,
   FolderOpen,
+  Trophy,
+  BookOpen,
+  Users,
+  HeartHandshake,
+  Contact,
   ShieldCheck,
   Award,
   Lightbulb,
@@ -30,6 +35,11 @@ const sections = [
   ["languages", "Languages", Languages],
   ["certificates", "Certifications", Award],
   ["projects", "Projects", FolderOpen],
+  ["awards", "Awards & Honors", Trophy],
+  ["publications", "Publications & Research", BookOpen],
+  ["memberships", "Professional Memberships", Users],
+  ["volunteering", "Volunteering & Leadership", HeartHandshake],
+  ["references", "References", Contact],
 ] as const;
 type Key = (typeof sections)[number][0];
 type Row = Record<string, string>;
@@ -42,6 +52,11 @@ const empty = (): Data => ({
   languages: [],
   certificates: [],
   projects: [],
+  awards: [],
+  publications: [],
+  memberships: [],
+  volunteering: [],
+  references: [],
 });
 const years = Array.from({ length: 100 }, (_, i) =>
   String(new Date().getFullYear() - i),
@@ -88,6 +103,18 @@ const fields: Record<Key, string[]> = {
   languages: ["language", "fluency"],
   certificates: ["name", "issuer", "year"],
   projects: ["name", "url", "description"],
+  awards: ["award", "issuer", "year", "description"],
+  publications: ["publication", "authors", "publisher", "published", "link"],
+  memberships: ["organization", "membership", "start", "status", "end"],
+  volunteering: [
+    "position",
+    "organization",
+    "start",
+    "status",
+    "end",
+    "description",
+  ],
+  references: ["referee", "position", "organization", "email", "phone"],
 };
 const labels: Record<string, string> = {
   name: "Full name",
@@ -117,6 +144,16 @@ const labels: Record<string, string> = {
   fluency: "Fluency",
   issuer: "Issued by",
   year: "Year awarded",
+  award: "Award title",
+  publication: "Publication title",
+  authors: "Authors",
+  publisher: "Journal or publisher",
+  published: "Publication date",
+  link: "DOI or URL",
+  organization: "Organization",
+  membership: "Membership level",
+  position: "Position or role",
+  referee: "Full name",
   url: "Project URL",
 };
 const options: Record<string, string[]> = {
@@ -190,6 +227,17 @@ const suggestions: Record<string, string[]> = {
 function clean(input: Data) {
   const d = empty();
   for (const [k] of sections) {
+    if (
+      !Object.hasOwn(input, k) &&
+      [
+        "awards",
+        "publications",
+        "memberships",
+        "volunteering",
+        "references",
+      ].includes(k)
+    )
+      continue;
     if (
       !Array.isArray(input[k]) ||
       input[k].length > 40 ||
@@ -402,19 +450,25 @@ export default function Editor() {
             .slice(0, 80)
         : suggestions[k];
     const label =
-      k === "name" && key !== "overview"
-        ? key === "projects"
-          ? "Project name"
-          : "Certificate name"
-        : institution
-          ? rw
-            ? school
-              ? "School"
-              : "Higher learning institution"
-            : "Institution name"
-          : k === "description" && key === "projects"
-            ? "Project description"
-            : labels[k];
+      k === "email" && key === "references"
+        ? "Email"
+        : k === "description" && key === "awards"
+          ? "Award description"
+          : k === "description" && key === "volunteering"
+            ? "Achievements"
+            : k === "name" && key !== "overview"
+              ? key === "projects"
+                ? "Project name"
+                : "Certificate name"
+              : institution
+                ? rw
+                  ? school
+                    ? "School"
+                    : "Higher learning institution"
+                  : "Institution name"
+                : k === "description" && key === "projects"
+                  ? "Project description"
+                  : labels[k];
     const id = key + i + k,
       required =
         k === fields[key][0] ||
@@ -451,12 +505,24 @@ export default function Editor() {
             {...props}
             rows={4}
             maxLength={1500}
-            placeholder="Summarise your strengths and achievements"
+            placeholder={
+              k === "summary"
+                ? "Summarise your strengths and achievements"
+                : "Describe the highlights"
+            }
           />
         ) : (
           <input
             {...props}
-            type={k === "email" ? "email" : k === "phone" ? "tel" : "text"}
+            type={
+              k === "published"
+                ? "date"
+                : k === "email"
+                  ? "email"
+                  : k === "phone"
+                    ? "tel"
+                    : "text"
+            }
             maxLength={200}
             list={choices ? id + "-options" : undefined}
             placeholder={
@@ -497,6 +563,11 @@ export default function Editor() {
     "language",
     "certificate",
     "project",
+    "award",
+    "publication",
+    "membership",
+    "volunteer role",
+    "reference",
   ][step];
   const add = () => {
     change([...profile[key], key === "education" ? { country: "Rwanda" } : {}]);
@@ -611,8 +682,10 @@ export default function Editor() {
             <div className="tp-layout">
               <aside>
                 <div className="progress">
-                  <strong>{completed} of 7 sections started</strong>
-                  <progress max="7" value={completed} />
+                  <strong>
+                    {completed} of {sections.length} sections started
+                  </strong>
+                  <progress max={sections.length} value={completed} />
                 </div>
                 <nav aria-label="Profile sections">
                   {sections.map(([k, label, Icon], idx) => (
@@ -662,59 +735,77 @@ export default function Editor() {
                   <p>{person.summary}</p>
                   {sections.slice(1).map(
                     ([k, label]) =>
-                      profile[k].length > 0 && (
+                      profile[k].some((r) => r[fields[k][0]]?.trim()) && (
                         <div key={k}>
                           <h2>{label}</h2>
-                          {profile[k].map((r, i) => (
-                            <div className="cv-entry" key={i}>
-                              <strong>
-                                {[r[fields[k][0]], r.field]
-                                  .filter(Boolean)
-                                  .join(" · ")}
-                              </strong>
-                              <div>
-                                {[
-                                  r.institution,
-                                  r.country,
-                                  r.company,
-                                  r.issuer,
-                                  r.year,
-                                  r.proficiency,
-                                  r.fluency,
-                                  r.url,
-                                  [
-                                    r.start,
-                                    r.end ||
-                                      (r.status === "Current" && "Present"),
+                          {profile[k]
+                            .filter((r) => r[fields[k][0]]?.trim())
+                            .map((r, i) => (
+                              <div className="cv-entry" key={i}>
+                                <strong>
+                                  {[r[fields[k][0]], r.field]
+                                    .filter(Boolean)
+                                    .join(" · ")}
+                                </strong>
+                                <div>
+                                  {[
+                                    r.institution,
+                                    r.country,
+                                    r.company,
+                                    r.issuer,
+                                    r.authors,
+                                    r.publisher,
+                                    r.published,
+                                    r.link,
+                                    k === "references" && r.position,
+                                    k !== "memberships" && r.organization,
+                                    r.membership,
+                                    r.email,
+                                    r.phone,
+                                    r.year,
+                                    r.proficiency,
+                                    r.fluency,
+                                    r.url,
+                                    [
+                                      r.start,
+                                      r.end ||
+                                        (r.status === "Current" && "Present"),
+                                    ]
+                                      .filter(Boolean)
+                                      .join(" – "),
+                                    k === "education" && r.status,
                                   ]
                                     .filter(Boolean)
-                                    .join(" – "),
-                                  k === "education" && r.status,
-                                ]
-                                  .filter(Boolean)
-                                  .join(" · ")}
+                                    .join(" · ")}
+                                </div>
+                                <p>{r.description}</p>
                               </div>
-                              <p>{r.description}</p>
-                            </div>
-                          ))}
+                            ))}
                         </div>
                       ),
                   )}
                 </div>
               ) : (
                 <div className="sheet">
-                  <small>SECTION {step + 1} / 7</small>
+                  <small>
+                    SECTION {step + 1} / {sections.length}
+                  </small>
                   <h2>{title}</h2>
                   <p>
                     {
                       [
                         "Introduce yourself and choose how you’d like to work.",
                         "Add each qualification separately, starting with your most recent.",
-                        "Include jobs, internships and volunteer work.",
+                        "Include jobs and internships.",
                         "Choose a skill or type your own, then select your proficiency.",
                         "Add the languages you use at work.",
                         "List your professional credentials.",
                         "Highlight work you’re proud of.",
+                        "Include the awarding organization and what the award recognized.",
+                        "List authors in publication order and include a DOI or link if available.",
+                        "Include your membership level and dates.",
+                        "Describe your responsibilities and the impact of your work.",
+                        "Ask permission before including someone\u2019s contact details in your CV.",
                       ][step]
                     }
                   </p>
@@ -766,7 +857,11 @@ export default function Editor() {
                     )}
                     <button
                       className="primary"
-                      onClick={() => (step === 6 ? show(true) : open(step + 1))}
+                      onClick={() =>
+                        step === sections.length - 1
+                          ? show(true)
+                          : open(step + 1)
+                      }
                     >
                       {sections[step + 1]?.[1] || "Preview CV"} <ArrowRight />
                     </button>
