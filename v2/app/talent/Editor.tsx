@@ -1,0 +1,773 @@
+"use client";
+import { useEffect, useState, useRef } from "react";
+import {
+  GraduationCap,
+  UserRound,
+  BriefcaseBusiness,
+  Languages,
+  FolderOpen,
+  ShieldCheck,
+  Award,
+  Lightbulb,
+  Plus,
+  Trash2,
+  ArrowRight,
+  Download,
+  Upload,
+  Printer,
+  Check,
+  ChevronLeft,
+} from "lucide-react";
+import institutions from "./institutions.json";
+import locations from "./locations.json";
+const { hli, schools } = institutions;
+const { countries, districts } = locations;
+const sections = [
+  ["overview", "Overview", UserRound],
+  ["education", "Education", GraduationCap],
+  ["experience", "Experience", BriefcaseBusiness],
+  ["skills", "Skills", Lightbulb],
+  ["languages", "Languages", Languages],
+  ["certificates", "Certifications", Award],
+  ["projects", "Projects", FolderOpen],
+] as const;
+type Key = (typeof sections)[number][0];
+type Row = Record<string, string>;
+type Data = Record<Key, Row[]>;
+const empty = (): Data => ({
+  overview: [{}],
+  education: [],
+  experience: [],
+  skills: [],
+  languages: [],
+  certificates: [],
+  projects: [],
+});
+const years = Array.from({ length: 100 }, (_, i) =>
+  String(new Date().getFullYear() - i),
+);
+const levels = [
+  "Primary",
+  "Secondary",
+  "TVET",
+  "Advanced diploma",
+  "Diploma",
+  "Bachelor’s degree",
+  "Postgraduate diploma",
+  "Master’s degree",
+  "Doctorate",
+  "Other higher education",
+];
+const isSchool = (r: Row) => levels.slice(0, 3).includes(r.level);
+const localCollege = (r: Row) => r.country === "Rwanda" && !isSchool(r);
+const fields: Record<Key, string[]> = {
+  overview: [
+    "name",
+    "headline",
+    "district",
+    "summary",
+    "availability",
+    "work",
+    "role",
+    "portfolio",
+  ],
+  education: [
+    "level",
+    "country",
+    "institution",
+    "field",
+    "start",
+    "end",
+    "status",
+  ],
+  experience: ["title", "company", "start", "end", "status", "description"],
+  skills: ["skill", "proficiency"],
+  languages: ["language", "fluency"],
+  certificates: ["name", "issuer", "year"],
+  projects: ["name", "url", "description"],
+};
+const labels: Record<string, string> = {
+  name: "Full name",
+  headline: "Professional headline",
+  district: "District",
+  summary: "Professional summary",
+  availability: "Availability",
+  work: "Work arrangement",
+  role: "Preferred role",
+  portfolio: "Portfolio or LinkedIn URL",
+  level: "Qualification",
+  country: "Country of study",
+  institution: "Institution",
+  field: "Field of study",
+  start: "Start year",
+  end: "End year",
+  status: "Status",
+  title: "Job title",
+  company: "Employer",
+  description: "Responsibilities and achievements",
+  skill: "Skill",
+  proficiency: "Proficiency",
+  language: "Language",
+  fluency: "Fluency",
+  issuer: "Issued by",
+  year: "Year awarded",
+  url: "Project URL",
+};
+const options: Record<string, string[]> = {
+  country: countries,
+  district: [...districts, "Outside Rwanda"],
+  level: levels,
+  start: years,
+  end: years,
+  year: years,
+  availability: [
+    "Available now",
+    "Within 2 weeks",
+    "Within 1 month",
+    "Within 3 months",
+    "Open to offers",
+    "Unavailable",
+  ],
+  work: ["On-site", "Hybrid", "Remote", "Flexible"],
+  proficiency: ["Beginner", "Intermediate", "Advanced", "Expert"],
+  fluency: ["Basic", "Conversational", "Professional", "Fluent", "Native"],
+};
+const suggestions: Record<string, string[]> = {
+  language: [
+    "Kinyarwanda",
+    "English",
+    "French",
+    "Kiswahili",
+    "Kirundi",
+    "Arabic",
+    "Chinese",
+    "German",
+    "Spanish",
+    "Rwandan Sign Language",
+  ],
+  skill: [
+    "Accounting",
+    "Communication",
+    "Customer service",
+    "Data analysis",
+    "Digital marketing",
+    "Excel",
+    "Financial reporting",
+    "Leadership",
+    "Monitoring and evaluation",
+    "Project management",
+    "Python",
+    "Research",
+    "SQL",
+    "Teaching",
+  ],
+  field: [
+    "Accounting",
+    "Agriculture",
+    "Business administration",
+    "Civil engineering",
+    "Computer science",
+    "Data science",
+    "Economics",
+    "Education",
+    "Engineering",
+    "Finance",
+    "Health sciences",
+    "Law",
+    "Management",
+    "Medicine",
+    "Nursing",
+    "Public health",
+    "Statistics",
+  ],
+};
+function clean(input: Data) {
+  const d = empty();
+  for (const [k] of sections) {
+    if (
+      !Array.isArray(input[k]) ||
+      input[k].length > 40 ||
+      (k === "overview" && input[k].length !== 1)
+    )
+      throw Error();
+    d[k] = input[k].map((row) => {
+      const r: Row = {};
+      for (const [key, v] of Object.entries(row)) {
+        if (
+          !fields[k].includes(key) ||
+          typeof v !== "string" ||
+          v.length > (["summary", "description"].includes(key) ? 1500 : 200)
+        )
+          throw Error();
+        r[key] = v;
+      }
+      if (
+        k === "education" &&
+        localCollege(r) &&
+        r.institution &&
+        !hli.includes(r.institution)
+      )
+        throw Error();
+      return r;
+    });
+  }
+  return d;
+}
+export default function Editor() {
+  const [profile, set] = useState(empty),
+    [step, go] = useState(0),
+    [preview, show] = useState(false),
+    [dirty, mark] = useState(false),
+    [note, msg] = useState(""),
+    [mode, access] = useState("loading"),
+    [busy, lock] = useState(false),
+    [rev, version] = useState<string | null>(null);
+  const [key, title] = sections[step],
+    person = profile.overview[0];
+  const file = useRef<HTMLInputElement>(null);
+  const completed = sections.filter(([k]) =>
+    profile[k].some((r) => r[fields[k][0]]?.trim()),
+  ).length;
+  useEffect(() => {
+    let active = true;
+    fetch("/api/talent", {
+      cache: "no-store",
+      signal: AbortSignal.timeout(9000),
+    })
+      .then(async (res) => {
+        if (!res.ok) throw Error();
+        const a = await res.json();
+        if (!active) return;
+        if (typeof a.signedIn !== "boolean") throw Error();
+        if (a.profile) set(clean(a.profile));
+        version(a.revision || null);
+        access(!a.signedIn ? "guest" : a.verified ? "account" : "verify");
+      })
+      .catch(() => {
+        if (active) access("file");
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+  useEffect(() => {
+    if (!dirty) return;
+    function warn(e: BeforeUnloadEvent) {
+      e.preventDefault();
+      e.returnValue = true;
+    }
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+  function open(i: number) {
+    go(i);
+    show(false);
+    msg("");
+    window.scrollTo(0, 0);
+  }
+  function change(rows: Row[]) {
+    set({ ...profile, [key]: rows });
+    mark(true);
+    msg("");
+  }
+  function update(i: number, k: string, v: string) {
+    const rows = [...profile[key]],
+      r = { ...rows[i], [k]: v };
+    if (
+      key === "education" &&
+      (k === "country" || (k === "level" && isSchool(r) !== isSchool(rows[i])))
+    )
+      delete r.institution;
+    if (k === "status" && ["Current", "In progress"].includes(v)) delete r.end;
+    rows[i] = r;
+    change(rows);
+  }
+  function issue() {
+    for (const [idx, [k, label]] of sections.entries()) {
+      for (const r of profile[k]) {
+        if (
+          !r[fields[k][0]]?.trim() ||
+          (k === "education" &&
+            (!r.country ||
+              !r.institution?.trim() ||
+              (localCollege(r) && !hli.includes(r.institution)))) ||
+          (k === "experience" && !r.company?.trim())
+        ) {
+          open(idx);
+          msg(
+            "Complete the required fields in " +
+              label +
+              " or remove the empty entry.",
+          );
+          return true;
+        }
+        if (r.end && r.start && +r.end < +r.start) {
+          open(idx);
+          msg("End year must be on or after the start year.");
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+  function download() {
+    const url = URL.createObjectURL(
+      new Blob([JSON.stringify(profile, null, 2)], {
+        type: "application/json",
+      }),
+    );
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "JobEntra-profile.json";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    mark(false);
+    msg(
+      "Profile file prepared. Keep it private and use Open file to edit it later.",
+    );
+  }
+  async function save(remove = false) {
+    if (remove) {
+      if (
+        !confirm(
+          "Delete your saved talent profile and this draft? Your account and job alerts will stay active.",
+        )
+      )
+        return;
+    } else if (issue()) return;
+    lock(true);
+    msg("");
+    try {
+      const res = await fetch("/api/talent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: remove ? "delete" : "save",
+          revision: rev,
+          profile: remove ? undefined : profile,
+        }),
+      });
+      if (res.status === 409) {
+        msg(
+          "This profile changed in another tab. Download your draft before reloading.",
+        );
+        return;
+      }
+      if (!res.ok) throw Error();
+      const data = await res.json();
+      if (!Object.hasOwn(data, "revision")) throw Error();
+      version(data.revision);
+      mark(false);
+      if (remove) {
+        set(empty());
+        open(0);
+      }
+      msg(remove ? "Profile deleted." : "Saved privately to your account.");
+    } catch {
+      msg(
+        "Account changes were not confirmed. Download your draft before reloading.",
+      );
+    } finally {
+      lock(false);
+    }
+  }
+  function field(r: Row, i: number, k: string) {
+    if (k === "end" && ["In progress", "Current"].includes(r.status))
+      return null;
+    const institution = k === "institution",
+      school = isSchool(r),
+      rw = r.country === "Rwanda",
+      long = k === "summary" || k === "description";
+    const opts =
+      institution && rw && !school
+        ? hli
+        : k === "status"
+          ? key === "education"
+            ? ["Completed", "In progress", "Incomplete"]
+            : ["Current", "Previous"]
+          : options[k];
+    const choices = institution && rw && school ? schools : suggestions[k];
+    const label =
+      k === "name" && key !== "overview"
+        ? key === "projects"
+          ? "Project name"
+          : "Certificate name"
+        : institution
+          ? rw
+            ? school
+              ? "School"
+              : "Higher learning institution"
+            : "Institution name"
+          : k === "description" && key === "projects"
+            ? "Project description"
+            : labels[k];
+    const id = key + i + k,
+      required =
+        k === fields[key][0] ||
+        ["institution", "country", "company"].includes(k);
+    const props = {
+      id,
+      required,
+      value: r[k] || "",
+      disabled: institution && (!r.level || !r.country),
+      onChange: (
+        e: React.ChangeEvent<
+          HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
+        >,
+      ) => update(i, k, e.target.value),
+    };
+    return (
+      <div
+        className={long || institution || k === "portfolio" ? "wide" : ""}
+        key={k}
+      >
+        <label htmlFor={id}>
+          {label}
+          {required ? " *" : ""}
+        </label>
+        {opts ? (
+          <select {...props}>
+            <option value="">Select {label.toLowerCase()}</option>
+            {opts.map((v) => (
+              <option key={v}>{v}</option>
+            ))}
+          </select>
+        ) : long ? (
+          <textarea
+            {...props}
+            rows={4}
+            maxLength={1500}
+            placeholder="Summarise your strengths and achievements"
+          />
+        ) : (
+          <input
+            {...props}
+            maxLength={200}
+            list={choices ? id + "-options" : undefined}
+            placeholder={
+              choices
+                ? "Choose or type your own"
+                : institution
+                  ? "Enter the institution’s full name"
+                  : k === "headline"
+                    ? "e.g. Finance officer"
+                    : k === "name" && key === "overview"
+                      ? "Your name"
+                      : ""
+            }
+          />
+        )}
+        {choices && (
+          <datalist id={id + "-options"}>
+            {choices.map((v) => (
+              <option key={v} value={v} />
+            ))}
+          </datalist>
+        )}
+        {institution && rw && (
+          <small>
+            {school
+              ? "Kigali City schools, 2026. Type your school if it is missing."
+              : "Choose from the 2025 list of 36 institutions operating in Rwanda."}
+          </small>
+        )}
+      </div>
+    );
+  }
+  const noun = [
+    "",
+    "education entry",
+    "position",
+    "skill",
+    "language",
+    "certificate",
+    "project",
+  ][step];
+  const add = () => {
+    change([...profile[key], key === "education" ? { country: "Rwanda" } : {}]);
+    requestAnimationFrame(() =>
+      document
+        .getElementById(key + profile[key].length + fields[key][0])
+        ?.focus(),
+    );
+  };
+  return (
+    <div className="tp">
+      <div className="tp-head">
+        <div>
+          <a href="/">
+            <img src="/jobentra-dark.svg" alt="JobEntra home" width="152" />
+          </a>
+          <a href="/">Find jobs</a>
+          <a aria-current="page" href="/talent/">
+            Talent profile
+          </a>
+          <a href="/alerts">Job alerts</a>
+        </div>
+      </div>
+      <main>
+        <div className="tp-hero">
+          <small>
+            <ShieldCheck /> Private profile
+          </small>
+          <h1>Talent profile</h1>
+          <p>
+            Build your CV at your own pace. You can browse and apply for jobs
+            without a profile.
+          </p>
+        </div>
+        {mode === "loading" ? (
+          <p role="status">Checking account…</p>
+        ) : (
+          <>
+            <div className="tp-tools">
+              <div>
+                {mode === "account" ? (
+                  <strong>
+                    {dirty
+                      ? "Unsaved changes"
+                      : rev
+                        ? "Saved to your account"
+                        : "New private profile"}
+                  </strong>
+                ) : (
+                  <>
+                    <strong>Private draft</strong> · Save a file before leaving.{" "}
+                    {mode === "guest" ? (
+                      <a href="/alerts?next=talent&mode=login">
+                        Sign in to save online
+                      </a>
+                    ) : mode === "verify" ? (
+                      <a href="/alerts">Verify your email</a>
+                    ) : (
+                      "Account saving unavailable."
+                    )}
+                  </>
+                )}
+              </div>
+              <input
+                hidden
+                type="file"
+                ref={file}
+                accept=".json"
+                onChange={async (e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = "";
+                  if (
+                    !f ||
+                    ((dirty || rev) &&
+                      !confirm("Replace the current draft with this file?"))
+                  )
+                    return;
+                  try {
+                    if (f.size > 400000) throw Error();
+                    set(clean(JSON.parse(await f.text())));
+                    open(0);
+                    mark(true);
+                    msg("File opened. Review before saving.");
+                  } catch {
+                    msg("Choose a valid JobEntra profile JSON file.");
+                  }
+                }}
+              />
+              <button disabled={busy} onClick={() => file.current?.click()}>
+                <Upload />
+                Open file
+              </button>
+              <button disabled={busy} onClick={download}>
+                <Download />
+                Save file
+              </button>
+              {mode === "account" && (
+                <button
+                  className="primary"
+                  disabled={busy}
+                  onClick={() => save()}
+                >
+                  {busy ? "Working…" : "Save profile"}
+                </button>
+              )}
+            </div>
+            {note && (
+              <p role="status" className="tp-notice">
+                {note}
+              </p>
+            )}
+            <div className="tp-layout">
+              <aside>
+                <div className="progress">
+                  <strong>{completed} of 7 sections started</strong>
+                  <progress max="7" value={completed} />
+                </div>
+                <nav aria-label="Profile sections">
+                  {sections.map(([k, label, Icon], idx) => (
+                    <button
+                      key={k}
+                      disabled={busy}
+                      aria-current={
+                        !preview && step === idx ? "step" : undefined
+                      }
+                      onClick={() => open(idx)}
+                    >
+                      <Icon />
+                      {label}
+                      {profile[k].some((r) => r[fields[k][0]]?.trim()) && (
+                        <Check />
+                      )}
+                    </button>
+                  ))}
+                </nav>
+                <button
+                  className="preview"
+                  onClick={() => {
+                    show(!preview);
+                    msg("");
+                  }}
+                >
+                  <Printer />
+                  {preview ? "Back to editor" : "Preview CV"}
+                </button>
+              </aside>
+              {preview ? (
+                <div className="paper">
+                  <button className="primary" onClick={() => window.print()}>
+                    <Printer />
+                    Print / Save PDF
+                  </button>
+                  <h1>{person.name || "Your name"}</h1>
+                  <strong>{person.headline}</strong>
+                  <p>
+                    {[person.district, person.portfolio]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </p>
+                  <p>{person.summary}</p>
+                  {sections.slice(1).map(
+                    ([k, label]) =>
+                      profile[k].length > 0 && (
+                        <div key={k}>
+                          <h2>{label}</h2>
+                          {profile[k].map((r, i) => (
+                            <div className="cv-entry" key={i}>
+                              <strong>
+                                {[r[fields[k][0]], r.field]
+                                  .filter(Boolean)
+                                  .join(" · ")}
+                              </strong>
+                              <div>
+                                {[
+                                  r.institution,
+                                  r.country,
+                                  r.company,
+                                  r.issuer,
+                                  r.year,
+                                  r.proficiency,
+                                  r.fluency,
+                                  r.url,
+                                  [
+                                    r.start,
+                                    r.end ||
+                                      (r.status === "Current" && "Present"),
+                                  ]
+                                    .filter(Boolean)
+                                    .join(" – "),
+                                  k === "education" && r.status,
+                                ]
+                                  .filter(Boolean)
+                                  .join(" · ")}
+                              </div>
+                              <p>{r.description}</p>
+                            </div>
+                          ))}
+                        </div>
+                      ),
+                  )}
+                </div>
+              ) : (
+                <div className="sheet">
+                  <small>SECTION {step + 1} / 7</small>
+                  <h2>{title}</h2>
+                  <p>
+                    {
+                      [
+                        "Introduce yourself and choose how you’d like to work.",
+                        "Add each qualification separately, starting with your most recent.",
+                        "Include jobs, internships and volunteer work.",
+                        "Choose a skill or type your own, then select your proficiency.",
+                        "Add the languages you use at work.",
+                        "List your professional credentials.",
+                        "Highlight work you’re proud of.",
+                      ][step]
+                    }
+                  </p>
+                  <fieldset disabled={busy}>
+                    <legend>
+                      Fields marked * are required for each entry.
+                    </legend>
+                    {profile[key].map((r, i) => (
+                      <div className="entry" key={i}>
+                        {step !== 0 && (
+                          <div className="entry-top">
+                            <strong>
+                              {title} · {i + 1}
+                            </strong>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (
+                                  !Object.values(r).some(Boolean) ||
+                                  confirm("Remove this entry?")
+                                )
+                                  change(
+                                    profile[key].filter((_, j) => j !== i),
+                                  );
+                              }}
+                            >
+                              <Trash2 /> Remove
+                            </button>
+                          </div>
+                        )}
+                        <div className="fields">
+                          {fields[key].map((k) => field(r, i, k))}
+                        </div>
+                      </div>
+                    ))}
+                    {step !== 0 && profile[key].length < 40 && (
+                      <button className="add" onClick={add}>
+                        <Plus />
+                        Add {noun}
+                      </button>
+                    )}
+                  </fieldset>
+                  <div className="stepper">
+                    {step > 0 && (
+                      <button onClick={() => open(step - 1)}>
+                        <ChevronLeft />
+                        Back
+                      </button>
+                    )}
+                    <button
+                      className="primary"
+                      onClick={() => (step === 6 ? show(true) : open(step + 1))}
+                    >
+                      {sections[step + 1]?.[1] || "Preview CV"} <ArrowRight />
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+            <div className="tp-bottom">
+              Only you can access your profile here. Keep downloaded files
+              private.{" "}
+              {rev && (
+                <button disabled={busy} onClick={() => save(true)}>
+                  Delete profile
+                </button>
+              )}
+            </div>
+          </>
+        )}
+      </main>
+    </div>
+  );
+}

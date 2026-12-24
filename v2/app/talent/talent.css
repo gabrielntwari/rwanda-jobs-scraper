@@ -1,0 +1,351 @@
+.tp {
+  --blue: #204bcc;
+  --edge: #d9e2f2;
+  color: #10264c;
+  min-height: 100vh;
+  font-size: 14px;
+}
+.tp main,
+.tp-head > div {
+  width: min(1120px, 94%);
+  margin: auto;
+}
+.tp-head {
+  background: #081c40;
+  color: white;
+}
+.tp-head > div,
+.tp-tools,
+.tp .entry-top,
+.tp .stepper {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.tp-head > div {
+  min-height: 68px;
+}
+.tp-head a:first-child {
+  margin-right: auto;
+  padding-left: 0;
+}
+.tp-head a:hover,
+.tp-head [aria-current] {
+  background: #203964;
+  color: #ffd668;
+}
+.tp .tp-hero {
+  background: #102958 url("/jobentra-hills.svg") right bottom/32% auto no-repeat;
+  color: white;
+  padding: 26px 32px;
+  border-radius: 18px;
+  margin: 24px 0 14px;
+}
+.tp small {
+  font-size: 12px;
+  font-weight: 700;
+  color: #53688b;
+}
+.tp-hero small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #81edd4;
+}
+.tp h1,
+.tp h2 {
+  margin: 6px 0;
+  font-weight: 850;
+  letter-spacing: -0.04em;
+}
+.tp h1 {
+  font-size: 32px;
+}
+.tp h2 {
+  font-size: 25px;
+}
+.tp p {
+  margin: 4px 0 16px;
+}
+.tp .tp-hero p {
+  max-width: 65%;
+  margin: 0;
+}
+.tp .tp-tools,
+.tp aside,
+.tp .sheet,
+.tp .paper {
+  background: white;
+  border: 1px solid var(--edge);
+  border-radius: 15px;
+  padding: 18px;
+}
+.tp .tp-tools {
+  padding: 12px 16px;
+  margin-bottom: 16px;
+}
+.tp-tools div {
+  margin-right: auto;
+}
+.tp-tools a {
+  padding: 0;
+  color: var(--blue);
+  text-decoration: underline;
+}
+.tp button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  color: #194883;
+  background: #eef4ff;
+  min-height: 42px;
+  font-weight: 750;
+}
+.tp button:hover {
+  background: #dce9ff;
+}
+.tp :focus-visible {
+  outline: 3px solid #4984fc;
+  outline-offset: 2px;
+}
+.tp button.primary {
+  background: #ffcc40;
+  color: #081c40;
+}
+.tp .tp-layout {
+  display: grid;
+  grid-template-columns: 242px minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+.tp .progress {
+  padding: 4px 8px 14px;
+}
+.tp progress {
+  width: 100%;
+  accent-color: #176d62;
+  display: block;
+  margin-top: 6px;
+  height: 10px;
+}
+.tp aside nav {
+  display: grid;
+  gap: 4px;
+}
+.tp aside nav button {
+  background: white;
+  text-align: left;
+  justify-content: start;
+  color: #455c80;
+}
+.tp aside nav button[aria-current] {
+  color: var(--blue);
+  background: #e9efff;
+}
+.tp aside nav svg:nth-of-type(2) {
+  margin-left: auto;
+  color: #00735b;
+}
+.tp .preview {
+  margin-top: 18px;
+  width: 100%;
+  background: #102958;
+  color: white;
+}
+.tp .preview:hover {
+  background: #203964;
+}
+.tp .sheet,
+.tp .paper {
+  padding: 28px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tp .sheet > small {
+  color: var(--blue);
+  letter-spacing: 0.1em;
+}
+.tp .sheet > p,
+.tp legend,
+.tp .tp-bottom {
+  color: #516586;
+}
+.tp fieldset {
+  padding: 0;
+  margin: 0;
+  border: none;
+  min-width: 0;
+}
+.tp legend {
+  font-size: 12px;
+}
+.tp .entry {
+  margin: 16px 0;
+  border-top: 1px solid var(--edge);
+  padding-top: 18px;
+}
+.tp .entry-top {
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.tp .entry-top button,
+.tp .tp-bottom button {
+  background: none;
+  color: #ab293c;
+}
+.tp .fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.tp .fields .wide {
+  grid-column: 1/-1;
+}
+.tp label {
+  display: block;
+  margin-bottom: 6px;
+  font-weight: 750;
+}
+.tp .fields :is(select, input, textarea) {
+  width: 100%;
+  border: 1px solid #bccce2;
+  background: white;
+  border-radius: 9px;
+  font: inherit;
+  color: inherit;
+  min-height: 46px;
+  padding: 10px;
+  box-sizing: border-box;
+}
+.tp .fields small {
+  display: block;
+  margin-top: 6px;
+}
+.tp .fields :disabled {
+  background: #f0f3f9;
+}
+.tp .add {
+  width: 100%;
+  margin-top: 14px;
+  border: 1px dashed #7da1ef;
+  min-height: 52px;
+}
+.tp .stepper {
+  margin-top: 22px;
+  border-top: 1px solid var(--edge);
+  padding-top: 18px;
+}
+.tp .stepper .primary {
+  margin-left: auto;
+}
+.tp .tp-bottom {
+  padding: 18px 0 42px;
+  text-align: center;
+}
+.tp .tp-notice {
+  padding: 14px;
+  background: #fff4cf;
+  border-radius: 10px;
+}
+.tp .paper p {
+  white-space: pre-line;
+}
+.tp .paper h2 {
+  font-size: 19px;
+  border-bottom: 1px solid var(--edge);
+  margin: 20px 0 10px;
+}
+.tp .cv-entry {
+  break-inside: avoid;
+}
+@media (max-width: 800px) {
+  .tp .tp-layout {
+    display: block;
+  }
+  .tp aside {
+    margin-bottom: 12px;
+    padding: 12px;
+  }
+  .tp aside nav {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .tp aside nav button,
+  .tp .tp-tools button,
+  .tp-head a {
+    padding: 7px;
+    font-size: 12px;
+  }
+  .tp aside nav button {
+    flex: 1 1 110px;
+  }
+  .tp .preview {
+    margin-top: 6px;
+  }
+  .tp .tp-tools div {
+    width: 100%;
+  }
+  .tp .tp-hero {
+    padding: 20px;
+    background-size: 24%;
+    margin-top: 12px;
+  }
+  .tp .tp-hero p {
+    max-width: 80%;
+  }
+  .tp .sheet,
+  .tp .paper {
+    padding: 16px;
+  }
+  .tp-head > div {
+    justify-content: center;
+    gap: 0;
+  }
+  .tp-head img {
+    width: 120px;
+  }
+  .tp .fields {
+    grid-template-columns: 1fr;
+  }
+  .tp .fields :is(select, input, textarea) {
+    font-size: 16px;
+  }
+}
+@media (max-width: 470px) {
+  .tp-head a:first-child {
+    width: 100%;
+    justify-content: center;
+    padding: 14px 0 0;
+  }
+  .tp h1 {
+    font-size: 26px;
+  }
+  .tp .tp-tools {
+    gap: 5px;
+    padding: 9px;
+  }
+}
+@media print {
+  .tp-head,
+  .tp aside,
+  .tp .tp-tools,
+  .tp .tp-hero,
+  .tp .tp-notice,
+  .tp .tp-bottom,
+  .tp button {
+    display: none;
+  }
+  .tp .tp-layout {
+    display: block;
+  }
+  .tp .paper {
+    padding: 0;
+    border: 0;
+  }
+  body:has(.tp) {
+    background: white;
+    padding: 0;
+  }
+}

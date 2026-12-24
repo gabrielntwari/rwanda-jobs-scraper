@@ -1938,3 +1938,7 @@ header .post-vacancy:hover {
 @media(max-width:1060px){header .je-logo img{width:126px}}
 @media(max-width:620px){header .je-logo img{width:112px}}
 @media(max-width:370px){header .je-logo img{width:96px}}
+
+@media(max-width:940px){header nav .talent-tab{display:none}}
+@media(max-width:419px){.dock :is(button,a){font-size:11px;padding-inline:3px}}
+@media(min-width:941px) and (max-width:1460px){header .wrap{flex-wrap:wrap;height:auto;min-height:70px;gap:6px;padding-block:8px}header nav :is(a,button){padding-inline:7px}}

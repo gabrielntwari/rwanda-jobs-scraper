@@ -211,7 +211,7 @@ async function account(request, url) {
       headers: noStore,
     });
   }
-  if (url.search === "?planner" || url.search.startsWith("?report=")) {
+  if (url.search === "?talent" || url.search === "?planner" || url.search.startsWith("?report=")) {
     if (!res.headers.get("content-type")?.includes("application/json"))
       return new Response(null, {
         status: res.ok ? 503 : res.status,
@@ -239,7 +239,9 @@ async function account(request, url) {
   if (redirect) {
     out.set(
       "Location",
-      url.searchParams.get("next") === "rating" &&
+      url.searchParams.get("next") === "talent" && res.headers.get("x-rj-session") !== "clear"
+        ? "/talent/"
+        : url.searchParams.get("next") === "rating" &&
         /^[A-Za-z0-9_-]{43}$/.test(res.headers.get("x-rj-session") || "")
         ? "/#rating"
         : res.headers.get("x-saved") === "1"
@@ -279,6 +281,14 @@ async function account(request, url) {
       .replaceAll("your RwandaJobs email", "your JobEntra email");
   }
   if (body && (url.pathname === "/alerts" || url.pathname === "/vacancies")) body = accountView(body, employer);
+  if (body && url.pathname === "/alerts" && url.searchParams.get("next") === "talent") {
+    body = body.replaceAll('href="/alerts?mode=login"', 'href="/alerts?mode=login&amp;next=talent"')
+      .replaceAll('href="/alerts"', 'href="/alerts?next=talent"')
+      .replace("Find your job matches", "Your talent profile")
+      .replaceAll("Save your preferences to see matching jobs here.", "Sign in or register to save your private profile.")
+      .replace("Save your preferred roles, locations and sectors in one place.", "Use one JobEntra account for your profile and optional alerts.")
+      .replace("JOB ALERTS", "TALENT PROFILE");
+  }
   return new Response(body, {
     status: redirect ? 303 : res.status,
     headers: out,
@@ -768,6 +778,11 @@ export default {
     if (pathname === "/admin") {
       if (request.method !== "GET") return new Response(null, { status: 405 });
       url.search = "?admin";
+      return account(request, url);
+    }
+    if (pathname === "/api/talent") {
+      if (request.method === "POST" && request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") return new Response(null, {status: 415, headers: noStore});
+      url.search = "?talent";
       return account(request, url);
     }
     if (pathname === "/api/planner") {

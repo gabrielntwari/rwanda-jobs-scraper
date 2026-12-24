@@ -436,6 +436,7 @@ export default function Home() {
                   <BriefcaseBusiness />
                   {"Find jobs"}
                 </button>
+                <a href="/talent/" className="talent-tab">Talent profile</a>
                 <button
                   aria-pressed={view === "planner"}
                   onClick={() => openView("planner")}
@@ -1273,6 +1274,7 @@ export default function Home() {
           </button>
           <button onClick={() => openView("saved")}>{"Saved"}</button>
           <a href="/alerts">{"Alerts"}</a>
+          <a href="/talent/">Profile</a>
           <button onClick={() => openView("planner")}>Tracker</button>
         </div>
       )}

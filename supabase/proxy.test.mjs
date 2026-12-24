@@ -313,3 +313,18 @@ test("employer and seeker views return separate signed-in HTML", async t => {
     assert.equal(body.includes("Job preferences"), path === "/alerts");
   }
 });
+
+test("talent rejects foreign writes and form submissions", async () => {
+  const site = "https://jobentra.pages.dev";
+  for (const [origin, type, status] of [
+    ["https://example.org", "application/json", 403],
+    [site, "application/x-www-form-urlencoded", 415],
+  ]) {
+    const response = await worker.fetch(new Request(site + "/api/talent", {
+      method: "POST",
+      headers: {origin, "content-type": type},
+      body: "{}",
+    }));
+    assert.equal(response.status, status);
+  }
+});
