@@ -48,10 +48,6 @@ const pages = {
 type Page = keyof typeof pages;
 type Row = Record<string, string>;
 type Feed = { rows: Row[]; updated: number; boards: string[] };
-function employerMark(company:string) {
-  const words = company.trim().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-  return words.length > 1 ? (words[0][0]+words[1][0]).toUpperCase() : company.slice(0,2).toUpperCase();
-}
 function destination(link:string) {
   try { return new URL(link).hostname.replace(/^www\./,""); }
   catch { return ""; }
@@ -526,7 +522,7 @@ export default function Home() {
           </div>
         </div>
       </header>
-      <main className={jobs && more && !compact && !tracker ? "wrap with-sidebar" : "wrap"}>
+      <main className="wrap">
         {tracker && (
           <>
             <div className="track-intro">
@@ -732,8 +728,8 @@ export default function Home() {
             )}
             <section className={jobs ? "finder discovery" : "finder"}>
               <div>
-                <h1>{jobs ? <>Find your next role <em>in Rwanda.</em></> : pages[page]}</h1>
-                {jobs && <p>Explore jobs, internships, tenders and more. Browse freely without an account.</p>}
+                <h1>{jobs ? <>Your next move <em>starts here.</em></> : pages[page]}</h1>
+                {jobs && <p>Find jobs, internships, consultancies and tenders across Rwanda.</p>}
                 {!jobs && (
                   <p>
                     {archive
@@ -753,7 +749,7 @@ export default function Home() {
                     sources
                       ? "Search sources…"
                       : jobs || archive
-                        ? "Search by job title, company or skill"
+                        ? "Title, company, skill"
                         : "Search employers…"
                   }
                   value={q}
@@ -867,8 +863,8 @@ export default function Home() {
                 );
               })}
               {jobs && (
-                <button className="advanced" aria-expanded={more} onClick={() => moreFilters(!more)}>
-                  {more ? "Fewer filters" : "More filters"}
+                <button onClick={() => moreFilters(!more)}>
+                  {more ? "Less" : "More filters"}
                 </button>
               )}
               {expanded && (
@@ -964,7 +960,7 @@ export default function Home() {
           </>
         )}
         {(!tracker || terms.length > 0) && (
-          <div className="result-set">
+          <>
             <div className="bar" role="status" tabIndex={-1}>
               <h2>
                 {onlySaved
@@ -1109,7 +1105,6 @@ export default function Home() {
                     ) : (
                       <article key={savedKey(r)} className="job">
                         <div className="line">
-                          {r.company && <span aria-hidden="true" className="company-mark" data-tone={r.company.charCodeAt(0)%5}>{employerMark(r.company)}</span>}
                           <h3 title={r.title}>
                             {jobs && /^https?:\/\//i.test(r.source_url) ? (
                               <a style={{ color: "inherit" }} href={jobPath(r)}>
@@ -1119,21 +1114,6 @@ export default function Home() {
                               r.title
                             )}
                           </h3>
-                            {jobs && r.source_url && (
-                              <button className="pin" title={saved.includes(savedKey(r)) ? "Remove bookmark" : "Save listing"}
-                                aria-label={
-                                  saved.includes(savedKey(r))
-                                    ? "Remove bookmark"
-                                    : "Save listing"
-                                }
-                                aria-pressed={saved.includes(savedKey(r))}
-                                disabled={!ready}
-                                onClick={() => toggle(savedKey(r))}
-                              >
-                                <Bookmark />
-
-                              </button>
-                            )}
                         </div>
                         <div className="meta">
                           {r.company && (
@@ -1155,7 +1135,9 @@ export default function Home() {
                           {jobs && r.posted === today && (
                             <small>Posted today</small>
                           )}
-
+                          {jobs && r.deadline?.startsWith(today) && (
+                            <small className="urgent">Closing today</small>
+                          )}
                           {jobs &&
                             r.deadline?.startsWith(
                               new Date(now + 93600000)
@@ -1215,11 +1197,11 @@ export default function Home() {
                                 Dates differ · verify at source
                               </span>
                             )}
-                            <span className="origin" title={r.source_url}>
+                            <span>
                               {r.source === r.company
                                 ? "Employer website"
                                 : r.source}
-                              {destination(r.source_url) && " · " + destination(r.source_url)}
+                              {destination(r.source_url) && <span style={{overflowWrap:"anywhere"}}> · {destination(r.source_url)}</span>}
                             </span>
                           </div>
                           {/^https?:\/\//i.test(r.source_url) && (
@@ -1235,6 +1217,21 @@ export default function Home() {
                         </footer>
                         {/^https?:\/\//i.test(r.source_url) && (
                           <div className="listing-actions">
+                            {jobs && r.source_url && (
+                              <button
+                                aria-label={
+                                  saved.includes(savedKey(r))
+                                    ? "Remove bookmark"
+                                    : "Save listing"
+                                }
+                                aria-pressed={saved.includes(savedKey(r))}
+                                disabled={!ready}
+                                onClick={() => toggle(savedKey(r))}
+                              >
+                                <Bookmark />
+                                {saved.includes(savedKey(r)) ? "Saved" : "Save"}
+                              </button>
+                            )}
                             <button
                               className="share-action"
                               onClick={() => share(r)}
@@ -1261,7 +1258,7 @@ export default function Home() {
                 )}
               </>
             )}
-            </div>
+          </>
         )}
         {jobs && (
           <Reminders
