@@ -911,7 +911,8 @@ export default function Editor() {
           <h1>Talent profile</h1>
           <p>
             Build your CV at your own pace. You can browse and apply for jobs
-            without a profile.
+            without a profile. Authorized administrators can review all profiles
+            saved online, including private ones.
           </p>
         </div>
         {mode === "loading" ? (
@@ -1197,8 +1198,9 @@ export default function Editor() {
               )}
             </div>
             <div className="tp-bottom">
-              Your editor stays private. Keep downloaded files
-              private.{" "}
+              Authorized JobEntra administrators can view all online profiles,
+              including private profiles, contact details and references. Keep
+              downloaded files private.{" "}
               {rev && (
                 <button disabled={busy} onClick={() => save(true)}>
                   Delete profile

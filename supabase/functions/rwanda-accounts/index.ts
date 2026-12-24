@@ -450,6 +450,44 @@ async function handle(req: Request) {
   if (post && !equal(get("csrf"), csrf)) {
     return respond("Reload the page and try again.", 403);
   }
+  if (url.searchParams.has("profiles")) {
+    const [admin] = await sql`SELECT id,email FROM job_alerts.accounts
+      WHERE session_hash=${sid} AND expires>now() AND verified`;
+    if (!cookie("session") || !admin || !adminHashes.has(hash(admin.email))) {
+      return respond('<p>Verified administrator access required. <a href="/alerts?mode=login">Sign in</a></p>',403);
+    }
+    const q = get("q").trim().slice(0,100);
+    const offset = /^\d{1,8}$/.test(get("offset")) ? Number(get("offset")) : 0;
+    const id = get("profile");
+    const context = {csrf,q,offset};
+    if (id) {
+      if (!/^[1-9]\d{0,18}$/.test(id)) return respond("Invalid profile",400);
+      const [person] = await sql`WITH viewed AS (
+        INSERT INTO job_alerts.profile_views(admin_id,owner_id)
+        SELECT ${admin.id},owner_id FROM job_alerts.talent_profiles WHERE owner_id::text=${id}
+        RETURNING owner_id)
+        SELECT a.email,t.profile,t.profile#>>'{overview,0,name}' AS name,
+        to_char(t.updated_at AT TIME ZONE 'Africa/Kigali','YYYY-MM-DD HH24:MI') AS updated,
+        CASE WHEN t.discoverable THEN 'Employers' WHEN t.link_hash IS NOT NULL THEN 'Link only' ELSE 'Private' END AS visibility
+        FROM viewed JOIN job_alerts.talent_profiles t USING(owner_id) JOIN job_alerts.accounts a ON a.id=t.owner_id`;
+      if (!person) return respond("Profile unavailable",400);
+      const titles:Record<string,string>={overview:"Overview",experience:"Experience",education:"Education",skills:"Skills",languages:"Languages",certificates:"Certifications",projects:"Projects",awards:"Awards & honors",publications:"Publications & research",memberships:"Professional memberships",volunteering:"Volunteering & leadership",references:"References"};
+      const groups=Object.entries(titles).filter(([k])=>person.profile[k]?.length).map(([k,title])=>({
+        title,entries:person.profile[k].map((entry:Record<string,string>)=>Object.entries(entry)
+          .filter(([,v])=>v?.trim()).map(([key,v])=>({label:key[0].toUpperCase()+key.slice(1),lines:v.split(/\r?\n/)})))
+      }));
+      return respond(render.renderString(view.profiles,{...context,person,groups}));
+    }
+    const rows=await sql`SELECT t.owner_id::text AS id, a.email, t.profile#>>'{overview,0,name}' AS name,
+      t.profile#>>'{overview,0,headline}' AS headline, count(*) OVER()::int AS total,
+      to_char(t.updated_at AT TIME ZONE 'Africa/Kigali','YYYY-MM-DD HH24:MI') AS updated,
+      CASE WHEN t.discoverable THEN 'Employers' WHEN t.link_hash IS NOT NULL THEN 'Link only' ELSE 'Private' END AS visibility
+      FROM job_alerts.talent_profiles t JOIN job_alerts.accounts a ON t.owner_id=a.id
+      WHERE strpos(lower(concat_ws(' ',a.email,t.profile#>>'{overview,0,name}',t.profile#>>'{overview,0,email}',
+        t.profile#>>'{overview,0,headline}',t.profile->>'skills')),lower(${q}))>0
+      ORDER BY t.updated_at DESC,t.owner_id LIMIT 20 OFFSET ${offset}`;
+    return respond(render.renderString(view.profiles,{...context,rows,total:rows[0]?.total||0}));
+  }
   const action = get("action");
   const email = get("email").toLowerCase().trim();
   const stop = url.searchParams.get("unsubscribe");

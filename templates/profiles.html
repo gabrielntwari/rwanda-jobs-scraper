@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>Talent profiles · JobEntra Admin</title>
+<link rel="stylesheet" href="/assets/operations.css"></head>
+<body><main>
+<header><a href="/admin">JobEntra Admin</a><a href="/vacancies?reviews#reviews">Review vacancies</a><a href="/alerts">My account</a></header>
+<div class="hero"><h1>Talent profiles</h1>Administrator access · Read only</div>
+{% macro state() %}
+<input type="hidden" name="csrf" value="{{csrf}}">
+<input type="hidden" name="q" value="{{q}}">
+{% endmacro %}
+{% if person %}
+<nav><form method="post" action="/alerts?profiles">{{state()}}<button name="offset" value="{{offset}}">← Back to results</button></form></nav>
+<section><h2>{{person.name}}</h2><div class="row">{{person.email}} · {{person.visibility}} · Updated {{person.updated}} CAT</div>
+<p>Confidential information. This view is logged. Profile visibility and employer access are unchanged.</p></section>
+{% for group in groups %}
+<section><h2>{{group.title}}</h2>
+{% for entry in group.entries %}<article><div>
+{% for item in entry %}<div><b>{{item.label}}</b> · {% for line in item.lines %}{{line}}{% if not loop.last %}<br>{% endif %}{% endfor %}</div>{% endfor %}
+</div></article>{% endfor %}</section>
+{% endfor %}
+{% else %}
+<section><h2>Saved profiles</h2>
+<p>Includes private, link-only and employer-visible profiles. Drafts kept only on a device are excluded. Opening a full profile is logged.</p>
+<form method="post" action="/alerts?profiles"><input type="hidden" name="csrf" value="{{csrf}}">
+<label>Find by name, email, headline or skill <input name="q" maxlength="100" value="{{q}}"></label>
+<button>Search</button> <a href="/alerts?profiles">Clear</a></form>
+<p>{{total}} matching profile{% if total != 1 %}s{% endif %}</p>
+{% for row in rows %}
+<article><div><b>{{row.name}}</b> · {{row.visibility}}<br>{{row.headline}}<br>{{row.email}} · Updated {{row.updated}} CAT</div>
+<form method="post" action="/alerts?profiles">{{state()}}<input type="hidden" name="offset" value="{{offset}}"><button name="profile" value="{{row.id}}">View full profile</button></form></article>
+{% endfor %}
+<form method="post" action="/alerts?profiles">{{state()}}
+{% if offset > 0 %}<button name="offset" value="{{offset - 20}}">Previous</button>{% endif %}
+{% if offset + 20 < total %}<button name="offset" value="{{offset + 20}}">Next</button>{% endif %}
+</form></section>
+{% endif %}
+</main></body></html>

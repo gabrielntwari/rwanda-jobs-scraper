@@ -41,3 +41,12 @@ CREATE TABLE IF NOT EXISTS job_alerts.recruiters (
 );
 ALTER TABLE job_alerts.recruiters ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON job_alerts.recruiters FROM PUBLIC, anon, authenticated;
+
+-- Record access without copying CV content into logs.
+CREATE TABLE IF NOT EXISTS job_alerts.profile_views (
+  admin_id bigint NOT NULL REFERENCES job_alerts.accounts(id) ON DELETE CASCADE,
+  owner_id bigint NOT NULL REFERENCES job_alerts.talent_profiles(owner_id) ON DELETE CASCADE,
+  viewed_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE job_alerts.profile_views ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON job_alerts.profile_views FROM PUBLIC, anon, authenticated;
