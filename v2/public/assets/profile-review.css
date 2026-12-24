@@ -1,0 +1,300 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  color: #122a4c;
+  background: #f3f6fa;
+  font:
+    15px/1.5 system-ui,
+    sans-serif;
+}
+main,
+header > div {
+  width: min(1120px, 94%);
+  margin: auto;
+}
+main {
+  padding: 26px 0 60px;
+  overflow-wrap: anywhere;
+}
+header {
+  background: #0a2043;
+  color: white;
+}
+header > div,
+.bar,
+.search,
+.actions,
+.role,
+.identity,
+nav,
+footer {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+header > div,
+.bar,
+.role,
+footer {
+  justify-content: space-between;
+}
+header > div {
+  padding: 17px 0;
+}
+header a {
+  color: white;
+}
+header a:first-child {
+  font-size: 19px;
+  font-weight: 800;
+}
+header span {
+  color: #ffce4c;
+}
+a {
+  color: #2051ae;
+  text-decoration: none;
+  font-weight: 650;
+}
+a:hover {
+  text-decoration: underline;
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+h1 {
+  font-size: clamp(24px, 3vw, 32px);
+  letter-spacing: -0.04em;
+}
+h2 {
+  font-size: 18px;
+  letter-spacing: -0.02em;
+  margin-bottom: 12px;
+}
+h3 {
+  font-size: 16px;
+}
+small,
+.sub,
+footer {
+  color: #526783;
+  font-size: 13px;
+}
+small {
+  display: block;
+}
+button,
+input {
+  font: inherit;
+  padding: 10px 15px;
+  border-radius: 8px;
+  border: 1px solid #c5d2e5;
+  min-width: 0;
+}
+button {
+  font-size: 14px;
+  cursor: pointer;
+  background: #eaf0ff;
+  color: #1e4596;
+  border: 0;
+  font-weight: 650;
+}
+button:hover {
+  background: #d6e3ff;
+}
+.primary {
+  background: #006e65;
+  color: white;
+}
+.primary:hover {
+  background: #005750;
+}
+.box,
+section,
+aside {
+  background: white;
+  border: 1px solid #dae3ef;
+  border-radius: 15px;
+  padding: 22px;
+  margin-top: 18px;
+  box-shadow: 0 3px 12px #13326004;
+}
+.directory {
+  padding: 0;
+  overflow: hidden;
+}
+.search,
+footer {
+  padding: 18px 22px;
+}
+.search input {
+  flex: 1 1 220px;
+}
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 145px 165px 145px;
+  align-items: center;
+  padding: 17px 22px;
+  gap: 14px;
+  border-top: 1px solid #e4ebf4;
+}
+.labels {
+  padding-block: 10px;
+  background: #f7f9fd;
+  color: #516884;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-weight: 700;
+}
+.grid > form {
+  text-align: right;
+}
+.identity {
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+.identity > div {
+  min-width: 0;
+}
+.initial {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 50%;
+  background: #e5effe;
+  color: #224ba0;
+  font-size: 19px;
+  font-weight: 750;
+}
+.badge {
+  display: inline-block;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 700;
+  background: #eef2f7;
+  color: #425675;
+  padding: 5px 11px;
+}
+.open {
+  background: #dcf6ef;
+  color: #04645a;
+}
+.link {
+  background: #ffefc2;
+  color: #784400;
+}
+footer {
+  border-top: 1px solid #e4ebf4;
+}
+.split {
+  display: grid;
+  grid-template-columns: 285px minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+aside {
+  position: sticky;
+  top: 10px;
+}
+.field {
+  margin: 10px 0;
+}
+.field small {
+  font-weight: 600;
+}
+.role {
+  align-items: baseline;
+  gap: 5px 15px;
+}
+.entry + .entry {
+  border-top: 1px solid #e4ebf4;
+  margin-top: 14px;
+  padding-top: 14px;
+}
+.entry p,
+section p {
+  white-space: pre-line;
+  margin-top: 6px;
+}
+.meta {
+  color: #365987;
+  font-size: 14px;
+}
+.tags {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.tags span {
+  padding: 6px 10px;
+  border-radius: 7px;
+  background: #eff5ff;
+  font-size: 14px;
+}
+section h2 {
+  border-left: 3px solid #05867b;
+  padding-left: 10px;
+}
+.empty {
+  text-align: center;
+  padding: 34px 12px;
+}
+@media (max-width: 850px) {
+  .grid {
+    grid-template-columns: 1fr 1fr;
+    padding: 15px;
+    gap: 10px;
+  }
+  .labels {
+    display: none;
+  }
+  .grid .identity {
+    grid-column: 1/-1;
+  }
+  .grid form {
+    text-align: left;
+    grid-column: 1/-1;
+  }
+  .grid button {
+    width: 100%;
+  }
+  .split {
+    display: block;
+  }
+  aside {
+    position: static;
+  }
+  .box,
+  aside,
+  section {
+    padding: 16px;
+  }
+  .directory {
+    padding: 0;
+  }
+  .search,
+  footer {
+    padding: 15px;
+  }
+  .search input {
+    flex-basis: 100%;
+  }
+  nav {
+    font-size: 13px;
+  }
+  header > div {
+    gap: 5px;
+  }
+  .bar {
+    gap: 8px;
+  }
+}
