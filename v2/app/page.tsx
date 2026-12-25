@@ -729,7 +729,6 @@ export default function Home() {
             <section className={jobs ? "finder discovery" : "finder"}>
               <div>
                 <h1>{jobs ? <>Your next move <em>starts here.</em></> : pages[page]}</h1>
-                {jobs && <p>Find jobs, internships, consultancies and tenders across Rwanda.</p>}
                 {!jobs && (
                   <p>
                     {archive

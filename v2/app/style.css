@@ -1948,3 +1948,29 @@ header .post-vacancy:hover {
 .job .other-sources summary{cursor:pointer;color:var(--blue);font-weight:700}
 .job .other-sources a{display:block;padding:6px 0;text-decoration:underline}
 .report-error{padding:24px;border:1px solid var(--line);border-radius:15px;background:var(--surface)}
+
+/* Keep the vacancy search compact so results stay above the fold. */
+.finder.discovery {
+  margin-top: 12px;
+  padding: 10px 18px;
+  gap: 6px 18px;
+  grid-template-columns: auto minmax(0, 1fr);
+}
+.discovery h1 {font-size: clamp(19px, 1.5vw, 24px);letter-spacing: -.035em}
+.discovery .search {height: 46px;padding: 3px 3px 3px 12px;width: 100%;max-width: 760px;justify-self: end}
+.discovery .search button {height: 40px}
+.discovery .market-links {gap: 4px 16px;margin-right: 0}
+.discovery .market-links :is(button,label) {min-height: 34px;background: none;border: 0;padding: 2px 0;font-size: 13px}
+.discovery .market-links b {font-size: 14px}
+.discovery .market-links :is(button,label):is(:hover,:focus-within) {text-decoration: underline;text-underline-offset: 3px}
+.finder.discovery::after {display: none}
+main:has(.discovery) .bar {margin: 12px 0 8px}
+@media(min-width: 761px){
+  .discovery .market-links {display: flex;justify-content: flex-start}
+}
+@media(max-width: 760px){
+  .finder.discovery {grid-template-columns: minmax(0,1fr);padding: 8px 12px;gap: 5px}
+  .discovery h1 {position: absolute;width: 1px;height: 1px;overflow: hidden;clip-path: inset(50%)}
+  .discovery .market-links {gap: 0 6px}
+  .discovery .market-links :is(button,label) {font-size: 12px}
+}
