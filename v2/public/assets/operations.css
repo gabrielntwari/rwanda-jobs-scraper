@@ -177,3 +177,21 @@ main:has(> .stats) nav a:hover {background:#e7efff;color:#153f99;text-decoration
 .stats section small{font-weight:400}
 .stats strong,.row b {font-variant-numeric:tabular-nums}
 @media(max-width:620px){main:has(> .stats) .hero{padding-right:14px;padding-bottom:58px}}
+.ops .ops-links summary {font-weight:750;padding:12px;color:#194184}
+.ops .ops-links nav {margin:4px 0;gap:6px}
+.ops .pending-review {display:block;border-radius:10px;background:#fff0c0;color:#694100;padding:12px 16px;margin:14px 0}
+.ops .ops-controls,.ops .run-day:not([hidden]) {display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;margin:12px 0}
+.ops .run-day meter {flex:1;min-width:80px;height:20px}
+.ops .run-day span {width:230px;font-size:14px}
+.ops :is(select,input){font:inherit;max-width:100%;min-height:44px;border:1px solid #bdcce3;border-radius:9px;color:#102749;padding:8px;background:white}
+.ops input {flex:1;min-width:min(170px,100%)}
+.ops .ops-table .row>*{min-width:0}
+.ops #totals {font-weight:650;color:#00665d}
+@media(min-width:1000px){
+ .ops main:has(.ops-links[open]) {display:grid;grid-template-columns:190px minmax(0,1fr);column-gap:18px;align-items:start}
+ .ops main:has(.ops-links[open])>* {grid-column:2}
+ .ops main:has(.ops-links[open]) header {grid-column:1/-1;grid-row:1}
+ .ops main:has(.ops-links[open]) .ops-links {grid-column:1;grid-row:2/span 7;position:sticky;top:10px}
+ .ops .ops-links nav {flex-direction:column}
+ .ops .ops-links nav a {justify-content:flex-start}
+}

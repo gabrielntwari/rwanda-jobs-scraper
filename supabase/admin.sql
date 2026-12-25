@@ -50,3 +50,14 @@ CREATE TABLE IF NOT EXISTS job_alerts.profile_views (
 );
 ALTER TABLE job_alerts.profile_views ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON job_alerts.profile_views FROM PUBLIC, anon, authenticated;
+
+-- Keep only internal references and action types. Do not copy profile contents.
+CREATE TABLE IF NOT EXISTS job_alerts.review_events(
+ admin_id bigint NOT NULL REFERENCES job_alerts.accounts(id) ON DELETE CASCADE,
+ action text NOT NULL,
+ subject_id bigint NOT NULL,
+ recorded_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE job_alerts.review_events ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON job_alerts.review_events FROM PUBLIC, anon, authenticated;
+CREATE INDEX IF NOT EXISTS recent_reviews ON job_alerts.review_events(recorded_at DESC);

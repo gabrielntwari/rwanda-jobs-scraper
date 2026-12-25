@@ -133,8 +133,27 @@ export default function Home() {
     [limit, show] = useState(24),
     [refresh, retry] = useState(0),
     [sort, order] = useState("Closing soon");
-  const manualRefresh = useRef(false);
   const [expanded, expand] = useState(false);
+  const [scrolled, pin] = useState(false);
+  useEffect(()=>{
+    const scroll=()=>pin(window.scrollY>350 || !!document.activeElement?.closest(".mini-find"));
+    scroll();
+    window.addEventListener("scroll",scroll,{passive:true});
+    return ()=>window.removeEventListener("scroll",scroll);
+  },[]);
+  useEffect(()=>{
+    if(!expanded)return;
+    function escape(e: KeyboardEvent){
+      if(e.key==="Escape" && !e.defaultPrevented){
+        expand(false);
+        document.querySelector<HTMLButtonElement>(".showfilters")?.focus();
+      }
+    }
+    document.addEventListener("keydown",escape);
+    return ()=>document.removeEventListener("keydown",escape);
+  },[expanded]);
+  const manualRefresh = useRef(false);
+
   const {
     account,
     transfer,
@@ -190,6 +209,7 @@ export default function Home() {
     restore.current = history.state?.rjY ?? null;
     show(history.state?.rjLimit || 24);
     try {
+      if(!params.has("sort") && localStorage.getItem("rj:sort")==="Newest first") order("Newest first");
       compactMode(localStorage.getItem("rj:compact") === "1");
 
       setRecent(JSON.parse(localStorage.getItem("rj:recent") || "[]"));
@@ -245,7 +265,7 @@ export default function Home() {
     search("");
     set({});
     show(24);
-    order("Closing soon");
+
     setTerms([]);
   }
   function openView(name: string) {
@@ -285,6 +305,16 @@ export default function Home() {
     } catch {}
     const force = page === "jobs" && manualRefresh.current;
     manualRefresh.current = false;
+    // On slow initial connections, show a recent public snapshot while updating.
+    const fallback = page==="jobs" && !force && !feed ? window.setTimeout(()=>{
+      try {
+        const cached = JSON.parse(localStorage.getItem(key)||"null");
+        if(!Array.isArray(cached?.rows) || !Number.isFinite(cached.updated) ||
+          Date.now()/1000-cached.updated>3600 || ctrl.signal.aborted)return;
+        setFeed({...cached,rows:cached.rows.filter((r:Row)=>typeof r?.source_url==="string" && r.source!=="Employer submission")});
+        setStatus("Showing recent listings · Updating…");
+      }catch{}
+    },500):undefined;
     fetch("./api/" + page + (force ? "?refresh=1" : ""), {
       signal: ctrl.signal,
       cache: "no-store",
@@ -297,6 +327,7 @@ export default function Home() {
         return r.json();
       })
       .then((data) => {
+        window.clearTimeout(fallback);
         if (ctrl.signal.aborted) return;
         if (!Array.isArray(data?.rows) || !Number.isFinite(data.updated) ||
             data.rows.some((r: Row) => !r || typeof r !== "object" ||
@@ -310,6 +341,7 @@ export default function Home() {
         } catch {}
       })
       .catch(() => {
+        window.clearTimeout(fallback);
         if (ctrl.signal.aborted) return;
         if (page !== "jobs") setFeed(undefined);
         setStatus(page === "jobs" ? "Update unavailable" : "Report unavailable. Check your admin session and refresh.");
@@ -330,6 +362,7 @@ export default function Home() {
     document.addEventListener("visibilitychange", reload);
     const timer = setInterval(() => retry((v) => v + 1), page === "jobs" ? 60000 : 300000);
     return () => {
+      window.clearTimeout(fallback);
       document.removeEventListener("visibilitychange", reload);
       ctrl.abort();
       clearInterval(timer);
@@ -357,6 +390,7 @@ export default function Home() {
   const today = new Date(now + 7200000).toISOString().slice(0, 10);
   const due = dueSoon(page,rows,now,(r:Row)=>saved.includes(savedKey(r)));
   const employers = jobs ? tally(overview, "company").sort(([a],[b]) => a.localeCompare(b)) : [];
+  const suggestions = jobs && q.trim().length>=2 ? Array.from(new Set(overview.flatMap(r=>[r.title,r.company]).filter(x=>x?.toLowerCase().includes(q.trim().toLowerCase())))).slice(0,8):[];
   function showResults() {
     const bar = document.querySelector<HTMLElement>(".bar");
     bar?.focus({preventScroll:true});
@@ -722,6 +756,18 @@ export default function Home() {
                 ← Job tracker
               </button>
             )}
+            {jobs && <>
+              <datalist id="job-hints">{suggestions.map(v=><option key={v} value={v}/>)}</datalist>
+              {scrolled && !expanded && <form className="mini-find" role="search" onSubmit={e=>{e.preventDefault();showResults()}}>
+                <input type="search" aria-label="Search listings" list="job-hints" placeholder="Title or company" value={q} onChange={e=>{search(e.target.value);show(24)}}/>
+                <button aria-label="Show results"><Search/> {results.length}</button>
+                <button type="button" onClick={()=>{
+                  if(matchMedia("(max-width:940px)").matches) expand(true);
+                  window.scrollTo(0,0);
+                  requestAnimationFrame(()=>document.querySelector<HTMLElement>(".filters :is(.showfilters[aria-expanded=true],input)")?.focus());
+                }}><SlidersHorizontal/> Filters</button>
+              </form>}
+            </>}
             <section className={jobs ? "finder discovery" : "finder"}>
               <div>
                 <h1>{jobs ? <>Your next move <em>starts here.</em></> : pages[page]}</h1>
@@ -740,6 +786,7 @@ export default function Home() {
                 <input
                   type="search"
                   aria-label="Search"
+                  list={jobs ? "job-hints":undefined}
                   placeholder={
                     sources
                       ? "Search sources…"
@@ -809,7 +856,7 @@ export default function Home() {
                 aria-expanded={expanded}
                 onClick={() => expand(!expanded)}
               >
-                <SlidersHorizontal /> Filters{" "}
+                <SlidersHorizontal /> {expanded?"Close filters":"Filters"}{" "}
                 {Object.values(filters).filter(Boolean).length || ""}
                 <ChevronDown />
               </button>
@@ -863,7 +910,7 @@ export default function Home() {
                 </button>
               )}
               {expanded && (
-                <button className="showfilters" onClick={() => expand(false)}>
+                <button className="showfilters" onClick={() => {expand(false);requestAnimationFrame(showResults)}}>
                   Show {results.length} results
                 </button>
               )}
@@ -987,7 +1034,7 @@ export default function Home() {
                     label="Sort"
                     value={sort}
                     choices={["Closing soon", "Newest first"]}
-                    choose={order}
+                    choose={v=>{order(v);try{localStorage.setItem("rj:sort",v)}catch{}}}
                   />
                   <ChevronDown />
                 </label>
@@ -1019,7 +1066,8 @@ export default function Home() {
                 <RefreshCw />
               </button>
             </div>
-            {jobs && feed && <div className="feed-stamp"><span>Updated {fmt.format(new Date(feed.updated*1000))} CAT</span>{now-feed.updated*1000>7200000 && <b>Updates delayed · Verify deadlines at the source</b>}</div>}
+            {jobs && feed && <div className="feed-stamp"><span>Updated {fmt.format(new Date(feed.updated*1000))} CAT</span>{recent.length>0 && view!=="recent" && <button onClick={()=>openView("recent")}>Recently viewed</button>}{now-feed.updated*1000>7200000 && <b>Updates delayed · Verify deadlines at the source</b>}</div>}
+            {jobs && !feed && (status==="Loading…" || !status) && <div className="loading-grid" aria-hidden="true"><i/><i/><i/></div>}
             {warning}
             {onlySaved && (
               <p>
@@ -1098,7 +1146,7 @@ export default function Home() {
                         </footer>
                       </article>
                     ) : (
-                      <article key={savedKey(r)} className="job">
+                      <article key={savedKey(r)} className="job" data-saved={saved.includes(savedKey(r))} data-applied={applied.includes(savedKey(r))}>
                         <div className="line">
                           <h3 title={r.title}>
                             {jobs && /^https?:\/\//i.test(r.source_url) ? (
@@ -1127,6 +1175,7 @@ export default function Home() {
                             )}
                             {r.category}
                           </small>
+                          {jobs && applied.includes(savedKey(r)) && <small className="applied-label">Applied</small>}
                           {jobs && r.posted === today && (
                             <small>Posted today</small>
                           )}
@@ -1261,6 +1310,7 @@ export default function Home() {
           />
         )}
       </main>
+      {jobs && scrolled && !expanded && <button className="desktop-top" aria-label="Back to top" onClick={()=>window.scrollTo(0,0)}>↑</button>}
       {sharing && (
         <ShareListing
           title={sharing.title}
@@ -1269,7 +1319,8 @@ export default function Home() {
         />
       )}
       {jobs && (
-        <div className="dock">
+        <div className="dock" data-view={view}>
+          {scrolled && !expanded && <button className="to-top" aria-label="Back to top" onClick={()=>window.scrollTo(0,0)}>↑</button>}
           <button onClick={() => openView("all")}>{"Jobs"}</button>
           <button
             onClick={() => {

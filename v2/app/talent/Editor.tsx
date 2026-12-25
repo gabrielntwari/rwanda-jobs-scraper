@@ -280,29 +280,36 @@ function headlineFor(profile: Data) {
       ?.title?.trim()
   );
 }
+const standardOrder: Key[] = [
+  "experience",
+  "education",
+  "skills",
+  "languages",
+  "certificates",
+  "projects",
+  "awards",
+  "publications",
+  "memberships",
+  "volunteering",
+  "references",
+];
 function CV({
+  customOrder,
   profile,
   educationFirst = false,
   references = true,
 }: {
   profile: Data;
+  customOrder?: Key[];
   educationFirst?: boolean;
   references?: boolean;
 }) {
   const person = profile.overview[0];
-  const order: Key[] = [
-    educationFirst ? "education" : "experience",
-    educationFirst ? "experience" : "education",
-    "skills",
-    "languages",
-    "certificates",
-    "projects",
-    "awards",
-    "publications",
-    "memberships",
-    "volunteering",
-    "references",
-  ];
+  const order =
+    customOrder ||
+    (educationFirst
+      ? ["education" as Key, "experience" as Key, ...standardOrder.slice(2)]
+      : standardOrder);
   return (
     <div className="resume">
       <div className="cv-heading">
@@ -421,6 +428,31 @@ export function Directory({
   recruiter: boolean;
   expanded?: boolean;
 }) {
+  const [keys, setKeys] = useState<string[]>([]);
+  const [picks, pick] = useState<string[]>([]);
+  const [compare, display] = useState<Data[]>([]);
+  async function comparePicks() {
+    loading(true);
+    try {
+      const a = await requestTalent("compare", { keys: picks });
+      const matches = a.list.map((v: { cv: Data }) => clean(v.cv));
+      display(matches);
+      pick(a.list.map((v: { key: string }) => v.key));
+      say(
+        matches.length !== picks.length
+          ? "Changed or unavailable CVs were removed from the shortlist."
+          : "",
+      );
+      if (matches.length !== picks.length) list([]);
+    } catch {
+      pick([]);
+      display([]);
+      list([]);
+      say("Unable to confirm access. Search again.");
+    } finally {
+      loading(false);
+    }
+  }
   const [people, list] = useState<Data[]>([]),
     [employers, accounts] = useState<Employer[]>([]),
     [filters, setFilters] = useState({
@@ -434,6 +466,7 @@ export function Directory({
     [more, next] = useState(false),
     [notice, say] = useState("");
   function change(values: typeof filters) {
+    display([]);
     setFilters(values);
     list([]);
     next(false);
@@ -444,6 +477,7 @@ export function Directory({
     if (busy) return;
     loading(true);
     try {
+      display([]);
       say("Loading…");
       if (start < 0) {
         if (employer)
@@ -456,6 +490,7 @@ export function Directory({
         say(a.list.length ? "" : "No eligible employers.");
       } else {
         const a = await requestTalent("browse", { ...filters, offset: start });
+        setKeys(a.list.map((v: { key: string }) => v.key));
         list(a.list.map((v: { cv: Data }) => clean(v.cv)));
         page(start);
         next(a.more);
@@ -468,6 +503,7 @@ export function Directory({
     } catch {
       list([]);
       accounts([]);
+      pick([]);
       next(false);
       page(0);
       say("Access unavailable. Sign in again and check your permissions.");
@@ -593,27 +629,111 @@ export function Directory({
             </button>
           </form>
           <p role="status">{notice}</p>
+          {picks.length > 0 && (
+            <div className="shortlist">
+              <strong>Shortlisted · {picks.length} of 3</strong>
+              <p>Only in this page. Refresh to clear your selection.</p>
+              <button disabled={busy} onClick={comparePicks}>
+                Review shortlist
+              </button>
+              <button
+                disabled={busy}
+                onClick={() => {
+                  pick([]);
+                  display([]);
+                }}
+              >
+                Clear shortlist
+              </button>
+              <div className="compare-grid">
+                {compare.map((p, i) => (
+                  <div key={i}>
+                    <strong>{p.overview[0].name}</strong>
+                    <p>{headlineFor(p)}</p>
+                    {(
+                      [
+                        "experience",
+                        "education",
+                        "skills",
+                        "languages",
+                      ] as Key[]
+                    ).map((k) => (
+                      <div key={k}>
+                        <b>{sections.find(([id]) => id === k)?.[1]}</b>
+                        <p>
+                          {p[k]
+                            .map((r) =>
+                              [
+                                r[fields[k][0]],
+                                r.field,
+                                r.company,
+                                r.fluency,
+                                r.proficiency,
+                              ]
+                                .filter(Boolean)
+                                .join(" · "),
+                            )
+                            .filter(Boolean)
+                            .join(", ") || "Not provided"}
+                        </p>
+                      </div>
+                    ))}
+                    <button
+                      disabled={busy}
+                      onClick={() => {
+                        pick(picks.filter((_, j) => j !== i));
+                        display(compare.filter((_, j) => j !== i));
+                      }}
+                    >
+                      Remove
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           {people.map((p, i) => (
-            <details className="candidate" key={offset + i}>
-              <summary>
-                <strong>{p.overview[0].name || "Shared CV"}</strong>
-                <span>{headlineFor(p) || p.experience[0]?.title || ""}</span>
-                <span>
-                  {p.skills
-                    .map((s) => s.skill)
-                    .filter(Boolean)
-                    .slice(0, 5)
-                    .join(" · ")}
-                </span>
-                <span>
-                  {p.languages
-                    .map((s) => s.language)
-                    .filter(Boolean)
-                    .join(", ")}
-                </span>
-              </summary>
-              <CV profile={p} />
-            </details>
+            <div key={keys[i] || offset + i}>
+              {keys[i] && (
+                <button
+                  className="pick-cv"
+                  disabled={
+                    busy || (!picks.includes(keys[i]) && picks.length >= 3)
+                  }
+                  aria-pressed={picks.includes(keys[i])}
+                  onClick={() => {
+                    display([]);
+                    pick(
+                      picks.includes(keys[i])
+                        ? picks.filter((k) => k !== keys[i])
+                        : [...picks, keys[i]],
+                    );
+                  }}
+                >
+                  {picks.includes(keys[i]) ? "Shortlisted ✓" : "Shortlist"}
+                </button>
+              )}
+              <details className="candidate">
+                <summary>
+                  <strong>{p.overview[0].name || "Shared CV"}</strong>
+                  <span>{headlineFor(p) || p.experience[0]?.title || ""}</span>
+                  <span>
+                    {p.skills
+                      .map((s) => s.skill)
+                      .filter(Boolean)
+                      .slice(0, 5)
+                      .join(" · ")}
+                  </span>
+                  <span>
+                    {p.languages
+                      .map((s) => s.language)
+                      .filter(Boolean)
+                      .join(", ")}
+                  </span>
+                </summary>
+                <CV profile={p} />
+              </details>
+            </div>
           ))}
           {offset > 0 && (
             <button disabled={busy} onClick={() => run(offset - 10)}>
@@ -699,6 +819,18 @@ export default function Editor() {
   const checks = cvChecks(profile, headlineFor(profile));
   const [design, setDesign] = useState("modern");
   const [educationFirst, prioritize] = useState(false);
+  const [layout, arrange] = useState<Key[]>(standardOrder);
+  const [live, setLive] = useState(false);
+  const [fullOpen, setFullOpen] = useState(false);
+  const full = useRef<HTMLDialogElement>(null);
+  const dragged = useRef(-1);
+  function moveSection(from: number, to: number) {
+    if (from < 0 || to < 0 || to >= layout.length) return;
+    const copy = layout.slice();
+    copy.splice(to, 0, ...copy.splice(from, 1));
+    arrange(copy);
+    prioritize(copy.indexOf("education") < copy.indexOf("experience"));
+  }
   const [references, includeRefs] = useState(true);
   function moveEntry(i: number, dir: number) {
     const rows = [...profile[key]];
@@ -1299,13 +1431,60 @@ export default function Editor() {
                 </button>
               ))}
             </details>
-            <div className="tp-layout">
+            <div className="preview-tools">
+              {!preview && (
+                <button aria-pressed={live} onClick={() => setLive(!live)}>
+                  {live ? "Hide live preview" : "Live preview"}
+                </button>
+              )}
+              <button
+                onClick={() => {
+                  setFullOpen(true);
+                  full.current?.showModal();
+                }}
+              >
+                Full-screen CV
+              </button>
+              <span role="status">
+                {dirty
+                  ? "Unsaved edits"
+                  : rev
+                    ? "Saved profile"
+                    : "Local draft"}
+              </span>
+            </div>
+            <dialog
+              className={"cv-full " + design}
+              ref={full}
+              onClose={() => setFullOpen(false)}
+              aria-label="Full-screen CV"
+            >
+              <button onClick={() => full.current?.close()}>
+                Close preview
+              </button>
+              {fullOpen && (
+                <CV
+                  profile={profile}
+                  customOrder={layout}
+                  references={references}
+                />
+              )}
+            </dialog>
+            <div
+              className={"tp-layout" + (live && !preview ? " split-edit" : "")}
+            >
               <aside>
                 <div className="progress">
                   <strong>
-                    {completed} of {sections.length} sections started
+                    {Math.round((100 * checks.count) / checks.total)}% of CV
+                    basics complete
                   </strong>
-                  <progress max={sections.length} value={completed} />
+                  <progress
+                    aria-label="CV basics"
+                    max={checks.total}
+                    value={checks.count}
+                  />
+                  <span>{completed} sections started</span>
                 </div>
                 <select
                   aria-label="Go to CV section"
@@ -1383,9 +1562,17 @@ export default function Editor() {
                       Section order
                       <select
                         value={educationFirst ? "education" : "experience"}
-                        onChange={(e) =>
-                          prioritize(e.target.value === "education")
-                        }
+                        onChange={(e) => {
+                          const first = e.target.value === "education";
+                          prioritize(first);
+                          arrange([
+                            first ? "education" : "experience",
+                            first ? "experience" : "education",
+                            ...layout.filter(
+                              (k) => k !== "education" && k !== "experience",
+                            ),
+                          ]);
+                        }}
                       >
                         <option value="experience">Experience first</option>
                         <option value="education">Education first</option>
@@ -1407,7 +1594,45 @@ export default function Editor() {
                       These settings apply to this preview and PDF only.
                     </span>
                   </div>
+                  <details className="section-sort">
+                    <summary>Arrange CV sections</summary>
+                    <p>
+                      Drag a section or use the arrows. Empty sections stay
+                      hidden on your CV.
+                    </p>
+                    {layout.map((id, i) => (
+                      <div
+                        key={id}
+                        draggable
+                        onDragStart={() => (dragged.current = i)}
+                        onDragEnd={() => (dragged.current = -1)}
+                        onDragOver={(e) => e.preventDefault()}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          moveSection(dragged.current, i);
+                          dragged.current = -1;
+                        }}
+                      >
+                        <span>{sections.find(([k]) => k === id)?.[1]}</span>
+                        <button
+                          aria-label={"Move " + id + " up"}
+                          disabled={!i}
+                          onClick={() => moveSection(i, i - 1)}
+                        >
+                          ↑
+                        </button>
+                        <button
+                          aria-label={"Move " + id + " down"}
+                          disabled={i === layout.length - 1}
+                          onClick={() => moveSection(i, i + 1)}
+                        >
+                          ↓
+                        </button>
+                      </div>
+                    ))}
+                  </details>
                   <CV
+                    customOrder={layout}
                     profile={profile}
                     educationFirst={educationFirst}
                     references={references}
@@ -1512,6 +1737,15 @@ export default function Editor() {
                       {sections[step + 1]?.[1] || "Preview CV"} <ArrowRight />
                     </button>
                   </div>
+                </div>
+              )}
+              {live && !preview && (
+                <div className={"paper live-paper " + design}>
+                  <CV
+                    profile={profile}
+                    customOrder={layout}
+                    references={references}
+                  />
                 </div>
               )}
             </div>

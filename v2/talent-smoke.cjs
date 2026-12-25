@@ -83,12 +83,13 @@ const profile = {
     let params;
     await p.route("**/api/talent", (r) => {
       const a = r.request().postDataJSON();
-      if (a?.action === "browse") {
+      if (a?.action === "browse" || a?.action === "compare") {
         params = a;
         return r.fulfill({
           json: {
             list: [
               {
+                key: "demo-1",
                 cv: {
                   ...profile,
                   references: [],
@@ -112,14 +113,16 @@ const profile = {
     });
     await p.goto(base + "talent/");
     await p.locator("#overview0name").waitFor();
-    await p
-      .locator("input[type=file]")
-      .setInputFiles({
-        name: "sample.json",
-        mimeType: "application/json",
-        buffer: Buffer.from(JSON.stringify(profile)),
-      });
+    await p.locator("input[type=file]").setInputFiles({
+      name: "sample.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(profile)),
+    });
     await p.getByText("File opened.", { exact: false }).waitFor();
+    await p.getByText("Live preview", { exact: true }).click();
+    await p.locator(".live-paper").waitFor();
+    await p.getByText("Full-screen CV").click();
+    await p.getByText("Close preview").click();
     await p.locator(".preview").click();
     await p.getByLabel("Include references").uncheck();
     await p.getByLabel("Section order").selectOption("education");
@@ -169,6 +172,10 @@ const profile = {
         String(width),
       );
     }
+    await p.locator(".pick-cv").click();
+    await p.getByText("Review shortlist").click();
+    await p.locator(".compare-grid strong").waitFor();
+    await p.getByText("Clear shortlist").click();
     await p.getByText("Clear filters").click();
     assert.equal(await p.locator(".candidate").count(), 0);
     console.log("CV and recruiter search passed");

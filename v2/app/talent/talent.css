@@ -753,3 +753,37 @@
   .tp .paper:not(.classic) .resume h2 {letter-spacing:.055em}
   .tp .resume .compact .cv-meta {break-after:auto}
 }
+.tp .preview-tools,.tp .section-sort>div,.stage-counts {display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0}
+.tp .preview-tools span {margin-left:auto;color:#425776}
+.tp .section-sort {margin-bottom:12px}
+.tp .section-sort summary {font-weight:750;cursor:pointer;padding:10px;color:#15428d}
+.tp .section-sort>div {cursor:grab;padding:5px 10px;background:#f3f7fd;border-radius:9px;margin:4px 0}
+.tp .section-sort span {flex:1;min-width:90px}
+.tp .section-sort button {min-width:44px;justify-content:center}
+.tp .cv-full {width:100%;height:100dvh;max-width:none;max-height:none;margin:0;padding:16px max(5%,(100% - 800px)/2);border:0;overflow:auto}
+.tp .cv-full button {position:sticky;top:0;background:#102958;color:white;margin-bottom:16px}
+.tp .live-paper {position:sticky;top:12px;max-height:91vh;overflow:auto}
+.tp .progress span {font-size:12px;color:#48617b}
+.tp .compare-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px}
+.tp .compare-grid>div {min-width:0;padding:14px;background:#f3f7fc;border-radius:12px}
+.tp .compare-grid b {color:#00685f}
+.tp .shortlist {padding:14px;border:1px solid #badbd4;border-radius:12px;margin-bottom:12px}
+.tp .pick-cv {float:right;position:relative;z-index:1}
+.tp .candidate {display:flow-root}
+.tp :is(.preview-tools,.stage-counts,.sharing) button[aria-pressed=true] {background:#103466;color:white}
+@media screen and (min-width:1100px){
+ .tp main:has(.split-edit){width:min(96%,1580px)}
+ .tp .split-edit {grid-template-columns:200px minmax(0,1fr) minmax(0,1fr)}
+ .tp .split-edit .sheet .fields {grid-template-columns:minmax(0,1fr)}
+}
+@media screen and (max-width:1099px){
+ .tp .live-paper {position:static;grid-column:1/-1;margin-top:12px}
+}
+@media(max-width:540px){
+ .tp .pick-cv {float:none;margin:12px 0 0}
+}
+@media print{
+ .tp .preview-tools,.tp .section-sort,.tp .cv-full:not([open]) {display:none!important}
+ body:has(.cv-full[open]) .tp main>*:not(.cv-full){display:none!important}
+ .tp .cv-full[open]{position:static;overflow:visible;height:auto;padding:0}
+}

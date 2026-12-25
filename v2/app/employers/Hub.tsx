@@ -38,6 +38,7 @@ export default function Hub() {
       });
     return () => controller.abort();
   }, []);
+  const [stage, select] = useState("");
   const eligible = account?.jobs?.some((j) => j.status === "Approved");
   return (
     <div className="tp hiring">
@@ -100,20 +101,40 @@ export default function Hub() {
             {account?.jobs?.length ? (
               <>
                 <p>Latest 50 submissions · Deadlines in Rwanda time</p>
-                {account.jobs.map((job, i) => (
-                  <div className="hire-job" key={i}>
-                    <small data-state={job.status}>{job.status}</small>
-                    <h3>{job.title}</h3>
-                    <p>
-                      {job.company} · {job.deadline}
-                    </p>
-                    {job.status === "Approved" && (
-                      <a href={"/?q=" + encodeURIComponent(job.title)}>
-                        Find in job search →
-                      </a>
-                    )}
-                  </div>
-                ))}
+                <div className="stage-counts">
+                  {["", ...new Set(account.jobs.map((j) => j.status))].map(
+                    (status) => (
+                      <button
+                        key={status}
+                        aria-pressed={stage === status}
+                        onClick={() => select(status)}
+                      >
+                        {status || "All"} ·{" "}
+                        {
+                          account.jobs?.filter(
+                            (j) => !status || j.status === status,
+                          ).length
+                        }
+                      </button>
+                    ),
+                  )}
+                </div>
+                {account.jobs
+                  .filter((j) => !stage || j.status === stage)
+                  .map((job, i) => (
+                    <div className="hire-job" key={i}>
+                      <small data-state={job.status}>{job.status}</small>
+                      <h3>{job.title}</h3>
+                      <p>
+                        {job.company} · {job.deadline}
+                      </p>
+                      {job.status === "Approved" && (
+                        <a href={"/?q=" + encodeURIComponent(job.title)}>
+                          Find in job search →
+                        </a>
+                      )}
+                    </div>
+                  ))}
                 <p>
                   After approval, refresh the job list to see new vacancies. Use
                   Manage submissions to withdraw a listing.

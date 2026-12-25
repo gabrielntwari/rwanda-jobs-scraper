@@ -228,7 +228,17 @@ async function dashboard() {
  else 'Check logs' end reason
  from (select distinct on (lower(source)) source,status,started_at,error_message from public.scraper_runs
  order by lower(source),started_at desc) latest where status='failed' order by started_at desc limit 50`;
+  const [queue]=await sql`SELECT count(*)::int AS pending FROM job_alerts.submissions WHERE status='Pending' AND deadline >= (now() AT TIME ZONE 'Africa/Kigali')::date`;
+  const history=await sql`SELECT admin_id::text AS actor,action,subject_id::text AS subject,
+    to_char(recorded_at AT TIME ZONE 'Africa/Kigali','YYYY-MM-DD HH24:MI') AS stamp
+    FROM (SELECT admin_id,action,subject_id,recorded_at FROM job_alerts.review_events
+      UNION ALL SELECT admin_id,'Viewed profile',owner_id,viewed_at FROM job_alerts.profile_views) events
+    ORDER BY recorded_at DESC LIMIT 100`;
+  const trend=await sql`SELECT to_char(started_at AT TIME ZONE 'Africa/Kigali','YYYY-MM-DD') AS day,
+    count(*) filter(where status='failed')::int AS failed,count(*) filter(where status='completed')::int AS completed
+    FROM public.scraper_runs WHERE started_at>=now()-interval '31 days' GROUP BY 1 ORDER BY 1`;
   return render.renderString(view.admin, {
+    queue,history,trend,
     a,
     d,
     ratings,
@@ -308,9 +318,19 @@ async function handle(req: Request) {
       return reply({list});
     }
     if(admin && data.action==="permission" && typeof data.enabled==="boolean" && /^\d{1,18}$/.test(data.id)){
-      if(data.enabled) await sql`INSERT INTO job_alerts.recruiters(owner_id) SELECT DISTINCT owner_id FROM job_alerts.submissions WHERE owner_id=${data.id} AND status='Approved' ON CONFLICT DO NOTHING`;
-      else await sql`DELETE FROM job_alerts.recruiters WHERE owner_id=${data.id}`;
+      if(data.enabled) await sql`WITH granted AS (INSERT INTO job_alerts.recruiters(owner_id) SELECT DISTINCT owner_id FROM job_alerts.submissions WHERE owner_id=${data.id} AND status='Approved' ON CONFLICT DO NOTHING RETURNING owner_id)
+        INSERT INTO job_alerts.review_events SELECT ${user.id},'Granted recruiter access',owner_id,now() FROM granted`;
+      else await sql`WITH removed AS (DELETE FROM job_alerts.recruiters WHERE owner_id=${data.id} RETURNING owner_id)
+        INSERT INTO job_alerts.review_events SELECT ${user.id},'Revoked recruiter access',owner_id,now() FROM removed`;
       return reply({ok:true});
+    }
+    if(data.action==="compare"){
+      if(!user.recruiter)return reply({},403);
+      if(!Array.isArray(data.keys)||data.keys.length>3||!data.keys.every((k:unknown)=>typeof k==="string" && /^[a-f0-9-]{36}$/.test(k)))return reply({},400);
+      const list=await sql`SELECT revision::text AS key,shared_cv AS cv FROM job_alerts.talent_profiles
+        WHERE discoverable AND shared_cv IS NOT NULL AND revision::text=ANY(${data.keys}::text[])
+        ORDER BY array_position(${data.keys}::text[],revision::text) LIMIT 3`;
+      return reply({list});
     }
     if(data.action==="browse"){
       if(!user.recruiter)return reply({},403);
@@ -318,7 +338,7 @@ async function handle(req: Request) {
       const q=term(data.query),skill=term(data.skill),language=term(data.language),level=term(data.level);
       const offset=Number.isSafeInteger(data.offset)&&data.offset>=0?data.offset:0;
       // Only search the shared snapshot. Match values, never JSON keys or contact fields.
-      const list=await sql`SELECT shared_cv AS cv, count(*) OVER()::int AS total
+      const list=await sql`SELECT revision::text AS key,shared_cv AS cv, count(*) OVER()::int AS total
         FROM job_alerts.talent_profiles
         WHERE discoverable AND shared_cv IS NOT NULL
           AND (${skill}::text='' OR EXISTS (
@@ -338,7 +358,7 @@ async function handle(req: Request) {
               CROSS JOIN LATERAL jsonb_each_text(entry) field
               WHERE field.key NOT IN ('phone','email') AND strpos(lower(field.value),word)>0)))
         ORDER BY updated_at DESC,owner_id LIMIT 11 OFFSET ${offset}`;
-      return reply({list:list.slice(0,10).map(({cv})=>({cv})),more:list.length>10,total:list[0]?.total||0});
+      return reply({list:list.slice(0,10).map(({key,cv})=>({key,cv})),more:list.length>10,total:list[0]?.total||0});
     }
     if(data.action==="review" && user.profile)return reply({cv:sharedProfile(user.profile,data),revision:user.revision});
     if(data.action==="visibility" && user.profile && ["private","link","employers"].includes(data.visibility)){
@@ -702,15 +722,17 @@ async function handle(req: Request) {
       if(!/^\d{1,18}$/.test(id))return respond("Invalid submission",400);
       if(action==="withdraw_job")await sql`UPDATE job_alerts.submissions SET status='Withdrawn' WHERE id=${id} AND owner_id=${a.id} AND status IN ('Approved','Pending')`;
       else if(canReview&&action==="approve_job"){
-        const changed=await sql`UPDATE job_alerts.submissions SET status='Approved' WHERE id=${id} AND status='Pending' AND owner_id<>${a.id}
-          AND deadline >= (now() AT TIME ZONE 'Africa/Kigali')::date RETURNING id`;
+        const changed=await sql`WITH approved AS (UPDATE job_alerts.submissions SET status='Approved' WHERE id=${id} AND status='Pending' AND owner_id<>${a.id}
+          AND deadline >= (now() AT TIME ZONE 'Africa/Kigali')::date RETURNING id)
+          INSERT INTO job_alerts.review_events SELECT ${a.id},'Approved vacancy',id,now() FROM approved RETURNING subject_id`;
         if(!changed.length){
           submissions=await mine();
           reviews=await queue();
           return page("Approval failed. Another administrator must approve your own vacancy. Otherwise check whether the listing has closed or already been reviewed.");
         }
       }
-      else if(canReview&&action==="decline_job")await sql`UPDATE job_alerts.submissions SET status='Declined' WHERE id=${id} AND status IN ('Pending','Approved')`;
+      else if(canReview&&action==="decline_job")await sql`WITH declined AS (UPDATE job_alerts.submissions SET status='Declined' WHERE id=${id} AND status IN ('Pending','Approved') RETURNING id)
+        INSERT INTO job_alerts.review_events SELECT ${a.id},'Declined or removed vacancy',id,now() FROM declined`;
       else return respond("Restricted",403);
     }
     return redirect();
