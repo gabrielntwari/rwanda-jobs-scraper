@@ -243,6 +243,7 @@ test("sitemap and vacancy pages follow active listings and verified descriptions
   assert.match(map,/location\/kigali/);
   assert.match(map,/industry\/healthcare/);
   const path=map.match(/\/opportunity\/health-officer-\w+\//)[0];
+  assert.match(await (await get(path)).text(), /<strong>Application website<\/strong>jobnziza\.com<\/article>/);
   assert.match(await (await get(path)).text(),/JobPosting/);
   schema.title="Different role";
   assert.doesNotMatch(await (await get(path)).text(),/JobPosting/);

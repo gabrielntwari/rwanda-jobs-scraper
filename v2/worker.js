@@ -672,6 +672,7 @@ async function directory(request) {
     const post = await posting(r);
     const share = encodeURIComponent(canonical);
     const exp = r.experience;
+    const applicationHost = URL.canParse(r.source_url) ? new URL(r.source_url).hostname : "";
     content =
       `<nav class="apply" data-job="${esc(JSON.stringify([listingIdentity(r), r.title, r.company]))}">${link(r.source_url, r.source_url.startsWith("https://careers.mtn.co.rw/#:~:text=") ? "Find on MTN ↗" : "View & apply ↗")}<button disabled data-field="saved">Save</button><button disabled data-field="applied">Mark applied</button></nav><div role="status" id="planner-status"></div>` +
       "<section><h2>Listing details</h2>" +
@@ -695,6 +696,7 @@ async function directory(request) {
             }) + " CAT"
           : "Check with the employer",
         Source: r.source,
+        "Application website": applicationHost,
       })
         .filter(([, v]) => v)
         .map(

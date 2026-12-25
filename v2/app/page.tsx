@@ -48,10 +48,6 @@ const pages = {
 type Page = keyof typeof pages;
 type Row = Record<string, string>;
 type Feed = { rows: Row[]; updated: number; boards: string[] };
-function destination(link:string) {
-  try { return new URL(link).hostname.replace(/^www\./,""); }
-  catch { return ""; }
-}
 function tally(rows: Row[], field: string) {
   const counts = new Map<string, number>();
   for (const r of rows)
@@ -1200,7 +1196,6 @@ export default function Home() {
                               {r.source === r.company
                                 ? "Employer website"
                                 : r.source}
-                              {destination(r.source_url) && <span style={{overflowWrap:"anywhere"}}> · {destination(r.source_url)}</span>}
                             </span>
                           </div>
                           {/^https?:\/\//i.test(r.source_url) && (
