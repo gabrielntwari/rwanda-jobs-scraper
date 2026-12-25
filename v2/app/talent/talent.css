@@ -698,3 +698,58 @@
 .tp .paper:not(.classic) .resume h2 {letter-spacing:.12em;padding-bottom:.4em;border-color:#9dbab9}
 .tp .paper:not(.classic) .resume .cv-entry + .cv-entry {margin-top:.85em}
 @media screen {.tp .sheet > small {display:inline-block;background:transparent;padding:0;color:#194bbb}}
+
+/* Search only the CVs shared with recruiters. */
+.tp .talent-search {padding:16px;background:#f4f7fc;border-radius:12px;margin:10px 0}
+.tp .talent-search fieldset {margin:0 0 8px;padding:0;border:0;min-width:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px}
+.tp .talent-search :is(input,select),.tp .cv-options select {
+ display:block;margin-top:5px;background:white;color:#10264c;min-height:44px;
+ width:100%;padding:9px;border-radius:8px;border:1px solid #a7bbd6;font:inherit;font-weight:500;
+}
+.tp .talent-search label {min-width:0}
+.tp .talent-search button {margin-left:0}
+.tp .talent-search :focus-visible {outline:3px solid #5688f2;outline-offset:2px}
+.tp .candidate {border:1px solid var(--edge);margin-top:12px;border-radius:12px;padding:8px}
+.tp .candidate[open] {border-color:#6992cc}
+.tp .candidate summary strong {display:inline;font-size:17px;color:#112c55}
+.tp .candidate summary span {display:block;padding-left:18px;font-weight:500;color:#425978}
+.tp .candidate summary span:first-of-type {color:#006b65;font-weight:750}
+.tp .candidate summary:hover {background:#f4f8fd}
+.tp .candidate .resume {padding:16px 6px;border-top:1px solid var(--edge)}
+.tp .cv-options {display:flex;align-items:center;gap:8px 18px;flex-wrap:wrap;padding:12px 0;border-bottom:1px solid var(--edge);margin-bottom:20px}
+.tp .cv-options span {color:#48607c;font-size:13px}
+.tp .resume .contact-row {display:flex;gap:.25em 0;flex-wrap:wrap;line-height:1.4}
+.tp .resume .contact-row span {padding:0 .7em;border-left:1px solid #96aabe;min-width:0}
+.tp .resume .contact-row span:first-child {padding-left:0;border-left:0}
+.tp .sharing .contact-row {justify-content:center}
+.tp .resume .cv-heading strong {display:block;letter-spacing:.01em}
+.tp .resume .cv-line strong {min-width:0;flex:1 1 65%}
+.tp .resume time {font-variant-numeric:tabular-nums}
+.tp .paper:not(.classic) .resume .compact .cv-entry {margin:0}
+.tp .paper.concise .resume {font-size:13px;line-height:1.35}
+.tp .paper.concise .resume .cv-heading {border:0;border-bottom:2px solid #193967;margin:0;padding:0 0 .6em}
+.tp .paper.concise .resume :is(.cv-heading strong,h2) {color:#193967}
+.tp .paper.concise .resume h2 {margin:.8em 0 .25em;letter-spacing:.07em;padding:0;border:none}
+.tp .paper.concise .resume .cv-entry {margin:0}
+.tp .paper.concise .resume .cv-entry + .cv-entry {margin-top:.38em}
+.tp .paper.concise .resume .compact {display:flex;flex-wrap:wrap;gap:.15em 1.2em}
+.tp .paper.concise .resume .compact .cv-entry {margin:0}
+@media screen and (max-width:640px) {
+ .tp .resume .contact-row {display:block}
+ .tp .resume .contact-row span {display:block;border:0;padding:0}
+ .tp .talent-search {padding:12px}
+}
+@media print {
+ .tp .cv-options {display:none}
+ .tp .paper.concise .resume {font-size:10pt;line-height:1.25}
+ .tp .resume .cv-heading h1 {break-after:avoid}
+ .tp .resume .cv-entry {orphans:2;widows:2}
+ .tp .resume .cv-line,.tp .resume .cv-meta {break-inside:avoid;break-after:avoid}
+ .tp .resume .compact .cv-entry {break-inside:avoid}
+}
+@media print {
+  .tp {min-height:0}
+  .tp .paper:not(.classic) .resume .cv-heading {margin-top:0}
+  .tp .paper:not(.classic) .resume h2 {letter-spacing:.055em}
+  .tp .resume .compact .cv-meta {break-after:auto}
+}

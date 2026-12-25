@@ -314,10 +314,31 @@ async function handle(req: Request) {
     }
     if(data.action==="browse"){
       if(!user.recruiter)return reply({},403);
-      const q=String(data.query||"").trim().slice(0,100);
+      const term=(value:unknown)=>typeof value==="string"?value.trim().slice(0,100):"";
+      const q=term(data.query),skill=term(data.skill),language=term(data.language),level=term(data.level);
       const offset=Number.isSafeInteger(data.offset)&&data.offset>=0?data.offset:0;
-      const list=await sql`SELECT shared_cv AS cv FROM job_alerts.talent_profiles WHERE discoverable AND shared_cv IS NOT NULL AND strpos(lower(shared_cv::text),lower(${q}))>0 ORDER BY updated_at DESC,owner_id LIMIT 11 OFFSET ${offset}`;
-      return reply({list:list.slice(0,10),more:list.length>10});
+      // Only search the shared snapshot. Match values, never JSON keys or contact fields.
+      const list=await sql`SELECT shared_cv AS cv, count(*) OVER()::int AS total
+        FROM job_alerts.talent_profiles
+        WHERE discoverable AND shared_cv IS NOT NULL
+          AND (${skill}::text='' OR EXISTS (
+            SELECT FROM jsonb_array_elements(shared_cv->'skills') s
+            WHERE strpos(lower(s->>'skill'),lower(${skill}))>0))
+          AND (${language}::text='' OR EXISTS (
+            SELECT FROM jsonb_array_elements(shared_cv->'languages') l
+            WHERE lower(l->>'language')=lower(${language})))
+          AND (${level}::text='' OR EXISTS (
+            SELECT FROM jsonb_array_elements(shared_cv->'education') e
+            WHERE e->>'level'=${level}))
+          AND (${q}::text='' OR NOT EXISTS (
+            SELECT FROM regexp_split_to_table(lower(${q}), '[[:space:]]+') word
+            WHERE NOT EXISTS (
+              SELECT FROM jsonb_each(shared_cv) section
+              CROSS JOIN LATERAL jsonb_array_elements(section.value) entry
+              CROSS JOIN LATERAL jsonb_each_text(entry) field
+              WHERE field.key NOT IN ('phone','email') AND strpos(lower(field.value),word)>0)))
+        ORDER BY updated_at DESC,owner_id LIMIT 11 OFFSET ${offset}`;
+      return reply({list:list.slice(0,10).map(({cv})=>({cv})),more:list.length>10,total:list[0]?.total||0});
     }
     if(data.action==="review" && user.profile)return reply({cv:sharedProfile(user.profile,data),revision:user.revision});
     if(data.action==="visibility" && user.profile && ["private","link","employers"].includes(data.visibility)){

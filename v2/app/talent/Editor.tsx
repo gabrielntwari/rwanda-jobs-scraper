@@ -280,11 +280,19 @@ function headlineFor(profile: Data) {
       ?.title?.trim()
   );
 }
-function CV({ profile }: { profile: Data }) {
+function CV({
+  profile,
+  educationFirst = false,
+  references = true,
+}: {
+  profile: Data;
+  educationFirst?: boolean;
+  references?: boolean;
+}) {
   const person = profile.overview[0];
   const order: Key[] = [
-    "experience",
-    "education",
+    educationFirst ? "education" : "experience",
+    educationFirst ? "experience" : "education",
     "skills",
     "languages",
     "certificates",
@@ -300,10 +308,12 @@ function CV({ profile }: { profile: Data }) {
       <div className="cv-heading">
         <h1>{person.name || "Your name"}</h1>
         {headlineFor(profile) && <strong>{headlineFor(profile)}</strong>}
-        <div>
-          {[person.phone, person.email, person.address, person.portfolio]
-            .filter(Boolean)
-            .join("  |  ")}
+        <div className="contact-row">
+          {[person.email, person.phone, person.address, person.portfolio]
+            .filter((v) => v?.trim())
+            .map((v, i) => (
+              <span key={i}>{v}</span>
+            ))}
         </div>
       </div>
       {person.summary && (
@@ -313,6 +323,7 @@ function CV({ profile }: { profile: Data }) {
         </div>
       )}
       {order.map((k) => {
+        if (k === "references" && !references) return null;
         const rows = profile[k].filter((r) => r[fields[k][0]]?.trim());
         if (!rows.length) return null;
         const compact = k === "skills" || k === "languages";
@@ -403,18 +414,35 @@ type Employer = {
 };
 export function Directory({
   admin,
-  recruiter, expanded = false,
+  recruiter,
+  expanded = false,
 }: {
   admin: boolean;
-  recruiter: boolean; expanded?: boolean;
+  recruiter: boolean;
+  expanded?: boolean;
 }) {
   const [people, list] = useState<Data[]>([]),
     [employers, accounts] = useState<Employer[]>([]),
-    [query, search] = useState(""),
+    [filters, setFilters] = useState({
+      query: "",
+      skill: "",
+      language: "",
+      level: "",
+    }),
+    [busy, loading] = useState(false),
     [offset, page] = useState(0),
     [more, next] = useState(false),
     [notice, say] = useState("");
+  function change(values: typeof filters) {
+    setFilters(values);
+    list([]);
+    next(false);
+    page(0);
+    say("");
+  }
   async function run(start: number, employer?: Employer) {
+    if (busy) return;
+    loading(true);
     try {
       say("Loading…");
       if (start < 0) {
@@ -427,16 +455,24 @@ export function Directory({
         accounts(a.list);
         say(a.list.length ? "" : "No eligible employers.");
       } else {
-        const a = await requestTalent("browse", { query, offset: start });
+        const a = await requestTalent("browse", { ...filters, offset: start });
         list(a.list.map((v: { cv: Data }) => clean(v.cv)));
         page(start);
         next(a.more);
-        say(a.list.length ? "" : "No shared profiles match. Try a broader search or clear the search field.");
+        say(
+          a.list.length
+            ? `Showing ${start + 1}–${start + a.list.length} of ${a.total ?? start + a.list.length} shared profiles · Recently updated first`
+            : "No shared profiles match. Clear a filter or try fewer keywords.",
+        );
       }
     } catch {
       list([]);
       accounts([]);
+      next(false);
+      page(0);
       say("Access unavailable. Sign in again and check your permissions.");
+    } finally {
+      loading(false);
     }
   }
   return (
@@ -473,34 +509,125 @@ export function Directory({
       )}
       {recruiter && (
         <>
-          <input
-            aria-label="Search talent"
-            onKeyDown={(e) => { if(e.key==="Enter") run(0); }}
-            placeholder="Search by skill or role"
-            value={query}
-            onChange={(e) => {
-              search(e.target.value);
-              list([]);
-              next(false);
-              page(0);
+          <form
+            className="talent-search"
+            onSubmit={(e) => {
+              e.preventDefault();
+              run(0);
             }}
-          />
-          <button onClick={() => run(0)}>Search talent</button>
+          >
+            <p>
+              Each word must appear somewhere in the shared CV. Leave all fields
+              blank to browse everyone who opted in.
+            </p>
+            <fieldset disabled={busy}>
+              <label>
+                Keywords
+                <input
+                  aria-label="Search talent"
+                  maxLength={100}
+                  placeholder="e.g. analyst SQL"
+                  value={filters.query}
+                  onChange={(e) =>
+                    change({ ...filters, query: e.target.value })
+                  }
+                />
+              </label>
+              <label>
+                Skill
+                <input
+                  list="skill-options"
+                  maxLength={100}
+                  placeholder="Any skill"
+                  value={filters.skill}
+                  onChange={(e) =>
+                    change({ ...filters, skill: e.target.value })
+                  }
+                />
+              </label>
+              <label>
+                Qualification
+                <select
+                  value={filters.level}
+                  onChange={(e) =>
+                    change({ ...filters, level: e.target.value })
+                  }
+                >
+                  <option value="">Any qualification</option>
+                  {levels.map((v) => (
+                    <option key={v}>{v}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Language
+                <input
+                  list="language-options"
+                  maxLength={100}
+                  placeholder="Any language"
+                  value={filters.language}
+                  onChange={(e) =>
+                    change({ ...filters, language: e.target.value })
+                  }
+                />
+              </label>
+              {["skill", "language"].map((key) => (
+                <datalist id={key + "-options"} key={key}>
+                  {suggestions[key].map((v) => (
+                    <option key={v} value={v} />
+                  ))}
+                </datalist>
+              ))}
+            </fieldset>
+            <button disabled={busy} className="primary">
+              Search talent
+            </button>
+            <button
+              disabled={busy}
+              type="button"
+              onClick={() =>
+                change({ query: "", skill: "", language: "", level: "" })
+              }
+            >
+              Clear filters
+            </button>
+          </form>
+          <p role="status">{notice}</p>
           {people.map((p, i) => (
-            <details key={i}>
+            <details className="candidate" key={offset + i}>
               <summary>
-                {p.overview[0].name} · {p.overview[0].headline}
+                <strong>{p.overview[0].name || "Shared CV"}</strong>
+                <span>{headlineFor(p) || p.experience[0]?.title || ""}</span>
+                <span>
+                  {p.skills
+                    .map((s) => s.skill)
+                    .filter(Boolean)
+                    .slice(0, 5)
+                    .join(" · ")}
+                </span>
+                <span>
+                  {p.languages
+                    .map((s) => s.language)
+                    .filter(Boolean)
+                    .join(", ")}
+                </span>
               </summary>
               <CV profile={p} />
             </details>
           ))}
           {offset > 0 && (
-            <button onClick={() => run(offset - 10)}>Previous</button>
+            <button disabled={busy} onClick={() => run(offset - 10)}>
+              Previous
+            </button>
           )}
-          {more && <button onClick={() => run(offset + 10)}>Next</button>}
+          {more && (
+            <button disabled={busy} onClick={() => run(offset + 10)}>
+              Next
+            </button>
+          )}
         </>
       )}
-      <p role="status">{notice}</p>
+      {!recruiter && <p role="status">{notice}</p>}
     </details>
   );
 }
@@ -570,7 +697,9 @@ export default function Editor() {
     }
   }
   const checks = cvChecks(profile, headlineFor(profile));
-  const [classic, classicSet] = useState(false);
+  const [design, setDesign] = useState("modern");
+  const [educationFirst, prioritize] = useState(false);
+  const [references, includeRefs] = useState(true);
   function moveEntry(i: number, dir: number) {
     const rows = [...profile[key]];
     [rows[i], rows[i + dir]] = [rows[i + dir], rows[i]];
@@ -1220,15 +1349,16 @@ export default function Editor() {
                 </button>
               </aside>
               {preview ? (
-                <div className={classic ? "paper classic" : "paper"}>
+                <div className={"paper " + design}>
                   <select
                     className="cv-theme"
                     aria-label="CV design"
-                    value={classic ? "classic" : "modern"}
-                    onChange={(e) => classicSet(e.target.value === "classic")}
+                    value={design}
+                    onChange={(e) => setDesign(e.target.value)}
                   >
                     <option value="modern">Modern · Teal</option>
                     <option value="classic">Classic · Black</option>
+                    <option value="concise">Compact · Navy</option>
                   </select>
                   <button className="primary" onClick={() => window.print()}>
                     <Printer />
@@ -1248,7 +1378,40 @@ export default function Editor() {
                       in Overview
                     </button>
                   )}
-                  <CV profile={profile} />
+                  <div className="cv-options">
+                    <label>
+                      Section order
+                      <select
+                        value={educationFirst ? "education" : "experience"}
+                        onChange={(e) =>
+                          prioritize(e.target.value === "education")
+                        }
+                      >
+                        <option value="experience">Experience first</option>
+                        <option value="education">Education first</option>
+                      </select>
+                    </label>
+                    {profile.references.some((r) =>
+                      r[fields.references[0]]?.trim(),
+                    ) && (
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={references}
+                          onChange={(e) => includeRefs(e.target.checked)}
+                        />{" "}
+                        Include references
+                      </label>
+                    )}
+                    <span>
+                      These settings apply to this preview and PDF only.
+                    </span>
+                  </div>
+                  <CV
+                    profile={profile}
+                    educationFirst={educationFirst}
+                    references={references}
+                  />
                 </div>
               ) : (
                 <div className="sheet">
